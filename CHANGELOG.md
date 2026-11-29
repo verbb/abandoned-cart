@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The abandoned cart list now requires a control panel request and the “Access Abandoned Cart” permission.
+
+### Fixed
+- Fixed a high-severity database query vulnerability.
+
 ## 3.0.11 - 2026-10-17
 
 ### Fixed
