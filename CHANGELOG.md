@@ -6,7 +6,7 @@
 - The abandoned cart list now requires a control panel request and the “Access Abandoned Cart” permission.
 
 ### Fixed
-- Fixed a high-severity database query vulnerability.
+- Fixed a high-severity database query vulnerability. ([GHSA-64c9-6vf2-3894](https://github.com/verbb/abandoned-cart/security/advisories/GHSA-64c9-6vf2-3894))
 
 ## 3.0.11 - 2026-10-17
 
