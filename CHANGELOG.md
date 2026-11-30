@@ -109,7 +109,7 @@
 - Route plugin settings through the plugin’s authorized settings controller.
 
 ### Fixed
-- Fixed a high-severity database query vulnerability.
+- Fixed a high-severity database query vulnerability. ([GHSA-64c9-6vf2-3894](https://github.com/verbb/abandoned-cart/security/advisories/GHSA-64c9-6vf2-3894))
 - Fixed a moderate-severity authorization bypass vulnerability.
 
 ## 4.0.14 - 2026-09-23
