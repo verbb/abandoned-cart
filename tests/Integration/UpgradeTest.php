@@ -431,6 +431,57 @@ it('imports every marked 4.x reminder as sent when upgrading from a release befo
     }
 });
 
+it('keeps one customer’s newest part-way 4.x cart active and ends the earlier one', function() {
+    $orders = [];
+
+    try {
+        // Before per-recipient limits, 4.x reminded a customer about each cart they left, such as one per device.
+        $orders['phone'] = $this->createCart('two.carts@example.test', $this->createVariant(100), idleMinutes: 300);
+        $orders['laptop'] = $this->createCart('two.carts@example.test', $this->createVariant(40), idleMinutes: 240);
+
+        rebuildLegacyInstall([
+            'restoreExpiryHours' => 48,
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        $hoursAgo = static fn(int $hours): DateTime => new DateTime("-$hours hours");
+        insertLegacyCart($orders['phone'], ['firstReminder' => true, 'isSent' => true, 'recipientKey' => null, 'dateCreated' => $hoursAgo(4), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(3))]);
+        // 4.x kept the address as it was typed, so the same customer can appear with different capitalisation.
+        insertLegacyCart($orders['laptop'], ['email' => 'Two.Carts@example.test', 'firstReminder' => true, 'isSent' => true, 'recipientKey' => null, 'dateCreated' => $hoursAgo(3), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(2))]);
+
+        upgradeToFive();
+
+        $phone = recoveryForOrder($orders['phone']);
+        $laptop = recoveryForOrder($orders['laptop']);
+
+        expect($laptop->customerId)->toBe($phone->customerId)
+            ->and($phone->status)->toBe(Recovery::STATUS_ENDED)
+            ->and($phone->endReason)->toBe(Recovery::END_NEWER_CART)
+            ->and(array_map(fn(Attempt $attempt) => $attempt->status, $phone->getAttempts()))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED])
+            ->and($laptop->status)->toBe(Recovery::STATUS_ACTIVE)
+            ->and(array_map(fn(Attempt $attempt) => $attempt->status, $laptop->getAttempts()))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED]);
+
+        // Email 2 goes once, and an order from the newest cart counts once.
+        $before = $this->sentMailCount();
+        AbandonedCart::$plugin->getRecoveries()->run(new DateTime('+10 hours'));
+        $sent = $this->sentMailCount() - $before;
+
+        $this->completeOrder($orders['laptop']);
+        $summary = AbandonedCart::$plugin->getReports()->getSummary(new DateTime('-30 days'), new DateTime('tomorrow'));
+
+        expect($sent)->toBe(1)
+            ->and(recoveryForOrder($orders['laptop'])->status)->toBe(Recovery::STATUS_RECOVERED)
+            ->and(recoveryForOrder($orders['phone'])->status)->toBe(Recovery::STATUS_ENDED)
+            ->and((int)$summary['recovered'])->toBe(1)
+            ->and((float)$summary['revenue'])->toBe(40.0);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
 it('runs safely on a fresh 5.0 install', function() {
     $sequences = count(AbandonedCart::$plugin->getSequences()->getAllSequences());
 

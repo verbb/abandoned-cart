@@ -41,6 +41,7 @@
 - Fixed a queued “Sending abandoned cart emails” job getting stuck and erroring on every queue run after Abandoned Cart was disabled or uninstalled.
 - Fixed Send Now, Retry, Run Now, sending test emails, creating a sequence, and deleting a customer, sequence or email template showing an error page instead of their message when the action couldn’t be completed, such as while sending is paused.
 - Fixed the upgrade from 4.x importing reminders that a `beforeMailSend` listener cancelled or that failed to send as sent emails, which counted them on the Overview, counted later orders from those carts as recovered and held back the customer’s next cart under the Contact Limit.
+- Fixed upgrading from Abandoned Cart 3 or 4 putting a customer into recovery once for each of their carts that was waiting for its second reminder, which sent them email 2 for every cart.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

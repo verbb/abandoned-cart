@@ -414,6 +414,9 @@ class m261106_000000_upgrade_to_5 extends Migration
         $attributionWindow = $settings->attributionWindowMinutes;
         $sentTrackedFrom = $this->_sentTrackedFrom();
 
+        // The recovery left active for each customer so far, by customer ID.
+        $activeByCustomer = [];
+
         $rows = (new Query())
             ->select([
                 'carts.*',
@@ -524,6 +527,17 @@ class m261106_000000_upgrade_to_5 extends Migration
                 }
             }
 
+            // 4.x could remind one customer about several carts, but in 5.0 a customer follows one cart at a time. Rows
+            // come oldest first, so the newest part-way cart stays active and an earlier one ends as a newer cart would
+            // end it. The customer is then sent email 2 once, rather than once for each cart.
+            if ($status === Recovery::STATUS_ACTIVE) {
+                if (isset($activeByCustomer[$customer->id])) {
+                    $this->_endForNewerCart($activeByCustomer[$customer->id]);
+                }
+
+                $activeByCustomer[$customer->id] = $recoveryId;
+            }
+
             $creditedId = $attemptIds ? end($attemptIds) : null;
 
             if ($row['clicked'] && $creditedId) {
@@ -561,6 +575,27 @@ class m261106_000000_upgrade_to_5 extends Migration
             ->scalar($this->db);
 
         return $appliedAt ? $this->_date($appliedAt) : null;
+    }
+
+    /**
+     * Ends an imported recovery that was left active, with what `Recoveries::endRecovery()` records for a newer cart.
+     */
+    private function _endForNewerCart(int $recoveryId): void
+    {
+        $label = Recovery::endReasonLabels()[Recovery::END_NEWER_CART];
+
+        $this->update(Table::RECOVERIES, [
+            'status' => Recovery::STATUS_ENDED,
+            'endReason' => Recovery::END_NEWER_CART,
+            'endedAt' => Db::prepareDateForDb($this->_now),
+        ], ['id' => $recoveryId], [], false);
+
+        $this->update(Table::ATTEMPTS, [
+            'status' => Attempt::STATUS_CANCELLED,
+            'failureReason' => mb_strtolower($label),
+        ], ['recoveryId' => $recoveryId, 'status' => Attempt::STATUS_SCHEDULED], [], false);
+
+        $this->_activity($recoveryId, Activities::TYPE_ENDED, $this->_now, null, ['reason' => $label]);
     }
 
     private function _attempt(int $recoveryId, Email $email, string $status, DateTime $dueAt, ?DateTime $sentAt): int
