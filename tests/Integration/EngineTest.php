@@ -1191,6 +1191,34 @@ it('points the older cart at the recovery that carried on after a takeover', fun
         ->and($activities[0]['data']['recoveryId'])->toBe($original->id);
 });
 
+it('looks for idle carts through an indexed Commerce column, not by reading every order', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $cart = $this->createCart('amelia.hart@example.test', idleMinutes: 90);
+    $paid = $this->completeOrder($this->createCart('paid.up@example.test', idleMinutes: 90));
+    $this->backdateCart($paid, 90);
+
+    // The SQL that narrows the carts, as the element query builds it.
+    $sql = [];
+    $capture = function(craft\events\CancelableEvent $event) use (&$sql) {
+        $sql[] = $event->sender->subQuery->createCommand()->getRawSql();
+    };
+
+    yii\base\Event::on(craft\commerce\elements\db\OrderQuery::class, craft\elements\db\ElementQuery::EVENT_AFTER_PREPARE, $capture);
+
+    try {
+        $found = engine()->discover(new DateTime());
+    } finally {
+        yii\base\Event::off(craft\commerce\elements\db\OrderQuery::class, craft\elements\db\ElementQuery::EVENT_AFTER_PREPARE, $capture);
+    }
+
+    // Neither `elements.dateUpdated` nor `commerce_orders.isCompleted` is indexed, so without a condition on an
+    // indexed column the database reads every order the store has ever taken. Carts have no order status, and
+    // Commerce indexes that column.
+    expect(array_map(fn($order) => $order->id, $found))->toBe([$cart->id])
+        ->and($sql)->toHaveCount(1)
+        ->and($sql[0])->toContain(Craft::$app->getDb()->quoteColumnName('commerce_orders.orderStatusId') . ' IS NULL');
+});
+
 it('keeps a stopped cart’s history while its sequence could still pick the cart up again', function() {
     AbandonedCart::$plugin->getSettings()->historyRetentionDays = 30;
     $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();

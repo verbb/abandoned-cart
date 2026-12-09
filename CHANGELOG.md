@@ -63,6 +63,7 @@
 - Fixed a customer’s record and their user account’s Abandoned Carts tab showing no lifetime orders in Commerce after the customer changed their account’s email address.
 - Fixed an email whose sending was interrupted, such as by a server restart, showing as Failed on the cart’s page without a matching line in its Full History.
 - Fixed recovery emails showing “US” as the store’s address in the footer when the store’s location in Commerce hadn’t been filled in.
+- Fixed background runs getting slower as a store's order history grew, because finding abandoned carts read every order the store had taken.
 
 ## 5.0.2 - 2026-11-29
 

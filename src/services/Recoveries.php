@@ -290,6 +290,10 @@ class Recoveries extends Component
             ->isCompleted(false)
             ->hasLineItems(true)
             ->email(':notempty:')
+            // Neither `dateUpdated` nor `isCompleted` is indexed, so on their own every order the store has ever taken
+            // is read on each run. Commerce only gives an order a status when it's completed, and indexes that column,
+            // so this finds the carts through the index.
+            ->andWhere(['commerce_orders.orderStatusId' => null])
             ->dateUpdated(['and', '<= ' . $latest->format(DATE_ATOM), '>= ' . $earliest->format(DATE_ATOM)])
             ->andWhere(['not exists', $handled(Table::RECOVERIES)])
             ->andWhere(['not exists', $handled(Table::SKIPPED_CARTS)])
