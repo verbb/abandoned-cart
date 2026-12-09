@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Fixed a cart with a Commerce custom line item stopping every scheduled run while a Products sequence was switched on, failing each of its recovery emails, and erroring on its Abandoned Carts page.
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.
 - Fixed carts with an internationalised email address, such as `jörg@example.de` or one at an IDN domain, being skipped as “Excluded by a plugin” instead of emailed, and the reminder preferences form failing for those customers. Do Not Email and Blocked Domains match these addresses in Unicode or punycode (`xn--`) form, including Do Not Email addresses already saved in punycode form.

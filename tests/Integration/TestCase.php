@@ -132,6 +132,40 @@ abstract class TestCase extends BaseTestCase
         return Order::find()->id($order->id)->status(null)->one();
     }
 
+    /**
+     * An incomplete cart with a Commerce custom line item, which has no purchasable, plus a line item for `$variant`
+     * when one is given. Commerce 5.1+ only.
+     */
+    protected function createCustomItemCart(string $email, ?Variant $variant = null, int $idleMinutes = 120): Order
+    {
+        $commerce = Commerce::getInstance();
+        $order = new Order([
+            'number' => $commerce->getCarts()->generateCartNumber(),
+            'orderSiteId' => Craft::$app->getSites()->getPrimarySite()->id,
+            'storeId' => $commerce->getStores()->getPrimaryStore()->id,
+        ]);
+        $order->setCustomer(Craft::$app->getUsers()->ensureUserByEmail($email));
+
+        $lineItem = $commerce->getLineItems()->resolveCustomLineItem($order, 'ENGRAVE-' . strtoupper(bin2hex(random_bytes(4))));
+        $lineItem->setDescription('Engraving');
+        $lineItem->setPrice(10);
+        $lineItem->taxCategoryId = $commerce->getTaxCategories()->getDefaultTaxCategory()->id;
+        $lineItem->shippingCategoryId = $commerce->getShippingCategories()->getDefaultShippingCategory($order->storeId)->id;
+        $order->addLineItem($lineItem);
+
+        if ($variant) {
+            $order->addLineItem($commerce->getLineItems()->create($order, ['purchasableId' => $variant->id]));
+        }
+
+        if (!Craft::$app->getElements()->saveElement($order, false)) {
+            self::fail('Unable to save the test cart: ' . Json::encode($order->getErrors()));
+        }
+
+        $this->backdateCart($order, $idleMinutes);
+
+        return Order::find()->id($order->id)->status(null)->one();
+    }
+
     protected function backdateCart(Order $order, int $idleMinutes): void
     {
         $date = Db::prepareDateForDb((new DateTime())->sub(new DateInterval('PT' . $idleMinutes . 'M')));

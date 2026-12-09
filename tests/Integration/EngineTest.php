@@ -175,6 +175,32 @@ it('ignores a malformed enrolment cursor and enrols as usual', function(mixed $c
     'not a cursor' => ['2000-01-01 00:00:00'],
 ]);
 
+it('enrols and emails carts with a custom line item while a Products sequence is on', function() {
+    $presets = AbandonedCart::$plugin->getPresets();
+    $variant = $this->createVariant();
+    $products = $presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_THREE_REMINDERS), [
+        'name' => 'Bag Carts',
+        'audienceType' => Sequence::AUDIENCE_PRODUCTS,
+        'audienceSettings' => ['match' => 'any', 'productIds' => [$variant->primaryOwnerId]],
+    ]);
+    $this->turnOn($products);
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+
+    // Custom line items have no purchasable, so they don't count as any product.
+    $this->createCustomItemCart('engraving@example.test');
+    $this->createCustomItemCart('engraved.bag@example.test', $variant);
+    $this->createCart('plain@example.test');
+
+    $summary = engine()->run();
+    $recoveryFor = fn(string $email) => engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email)->id)[0];
+
+    expect($summary)->toMatchArray(['enrolled' => 3, 'sent' => 3, 'failed' => 0])
+        ->and($recoveryFor('engraving@example.test')->sequenceId)->toBe(AbandonedCart::$plugin->getSequences()->getFallbackSequence()->id)
+        ->and($recoveryFor('engraved.bag@example.test')->sequenceId)->toBe($products->id)
+        ->and(attemptStatuses($recoveryFor('engraving@example.test'))[0])->toBe(Attempt::STATUS_SENT)
+        ->and(attemptStatuses($recoveryFor('engraved.bag@example.test'))[0])->toBe(Attempt::STATUS_SENT);
+});
+
 it('only takes carts abandoned after a sequence was turned on', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), 'now');
     $this->createCart('old.cart@example.test', idleMinutes: 180);

@@ -3,6 +3,7 @@ namespace verbb\abandonedcart\services;
 
 use verbb\abandonedcart\events\MatchAudienceEvent;
 use verbb\abandonedcart\events\RegisterAudiencesEvent;
+use verbb\abandonedcart\helpers\LineItems;
 use verbb\abandonedcart\models\Sequence;
 
 use Craft;
@@ -159,8 +160,9 @@ class Audiences extends Component
 
         $cartProductIds = [];
 
+        // A custom line item has no purchasable, so it doesn't count as any product.
         foreach ($order->getLineItems() as $lineItem) {
-            $purchasable = $lineItem->getPurchasable();
+            $purchasable = LineItems::getPurchasable($lineItem);
 
             if ($purchasable instanceof Variant) {
                 $cartProductIds[] = (int)$purchasable->primaryOwnerId;

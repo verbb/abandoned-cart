@@ -103,7 +103,7 @@ The `cart` variable holds plain values, so your template works the same for real
 
 | Property | Contains |
 | --- | --- |
-| `cart.items` | The cart's items. Each has `title`, `description` (such as a variant's title or chosen options, or `null`), `qty`, `price`, `subtotal`, `url` (the product's page, or `null`) and `purchasableId` (the variant's ID, or `null` for the sample cart). |
+| `cart.items` | The cart's items. Each has `title`, `description` (such as a variant's title or chosen options, or `null`), `qty`, `price`, `subtotal`, `url` (the product's page, or `null`) and `purchasableId` (the variant's ID, or `null` for the sample cart and for custom line items added in Commerce). |
 | `cart.total` | The cart's total, as a number. |
 | `cart.subtotal` | The total of the items before shipping, tax and discounts. |
 | `cart.itemCount` | The number of items, counting quantities. |
@@ -124,7 +124,7 @@ The `cart` summary doesn't include images, because each store keeps them in a di
 ```twig
 {% if order %}
     {% for lineItem in order.lineItems %}
-        {% set product = lineItem.purchasable.owner ?? null %}
+        {% set product = lineItem.purchasableId ? lineItem.purchasable.owner ?? null : null %}
         {% set image = product ? product.productImage.one() : null %}
 
         <p>
@@ -141,7 +141,7 @@ The `cart` summary doesn't include images, because each store keeps them in a di
 {% endif %}
 ```
 
-Previews and tests with the sample cart have no `order`, so the `else` branch shows the item titles instead. Email clients need absolute image URLs, so check that the asset volume's base URL includes your domain.
+Previews and tests with the sample cart have no `order`, so the `else` branch shows the item titles instead. A custom line item added in Commerce has no product, so the example checks `lineItem.purchasableId` before asking for one. Email clients need absolute image URLs, so check that the asset volume's base URL includes your domain.
 
 ## The Plain Text Template
 

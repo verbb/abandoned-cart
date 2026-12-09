@@ -48,7 +48,7 @@ To stop every email from every sequence at once, use **Pause All Sending** inste
 - **Cart Value** matches carts whose total is at least an amount, less than an amount, or between two amounts. The total is the order total, including shipping, tax and discounts once the customer has chosen them. Until you enter an amount, it matches nothing.
 - **Returning Customers** matches customers who have completed at least a set number of orders with the same email address.
 - **First-Time Customers** matches customers with no completed orders, including guests.
-- **Products** matches carts containing any, or all, of the products you choose. A variant in the cart counts as its product. Until you choose a product, it matches nothing.
+- **Products** matches carts containing any, or all, of the products you choose. A variant in the cart counts as its product, and a custom line item added in Commerce doesn't count as any product. Until you choose a product, it matches nothing.
 - **Custom Rules** uses Commerce's order condition builder, so you can match any order condition Commerce offers, such as the total quantity, the shipping method, a coupon code or particular purchasables, along with the order's custom fields. A rule set with no rules matches every cart.
 
 On a store that sells in more than one currency, the **Cart Value** amount is shown in your primary store's currency, but it's compared with each cart's total in that cart's own currency, without conversion. An amount of 200 matches a cart of 200 in any currency. If your stores' currencies differ much in value, give each store its own **Cart Value** sequence, limited to that store's sites with **Sites**.

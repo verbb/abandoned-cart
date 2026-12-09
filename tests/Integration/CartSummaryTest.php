@@ -69,6 +69,16 @@ it('gives sample cart items the same keys as real ones', function() {
         ->and($sample['purchasableId'])->toBeNull();
 });
 
+it('shows a custom line item by its own description and price', function() {
+    $variant = $this->createVariant();
+    $cart = CartSummary::fromOrder($this->createCustomItemCart('custom.item@example.test', $variant));
+    $custom = array_values(array_filter($cart->items, fn(array $item) => $item['purchasableId'] === null))[0] ?? null;
+
+    expect($cart->items)->toHaveCount(2)
+        ->and($custom)->toMatchArray(['title' => 'Engraving', 'description' => null, 'qty' => 1, 'price' => 10.0, 'subtotal' => 10.0, 'url' => null])
+        ->and($cart->getItemThumbHtml($custom))->toBeNull();
+});
+
 it('prices the sample cart in the store’s currency', function() {
     $site = Craft::$app->getSites()->getPrimarySite();
     $store = Commerce::getInstance()->getStores()->getPrimaryStore();

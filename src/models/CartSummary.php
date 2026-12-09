@@ -1,6 +1,8 @@
 <?php
 namespace verbb\abandonedcart\models;
 
+use verbb\abandonedcart\helpers\LineItems;
+
 use Craft;
 use craft\base\Model;
 
@@ -60,7 +62,7 @@ class CartSummary extends Model
                 'qty' => (int)$item->qty,
                 'price' => (float)$item->getSalePrice(),
                 'subtotal' => (float)$item->getSubtotal(),
-                'url' => $item->getPurchasable()?->getUrl(),
+                'url' => LineItems::getPurchasable($item)?->getUrl(),
                 'purchasableId' => $item->purchasableId,
             ], $order->getLineItems()),
         ]);
@@ -131,7 +133,7 @@ class CartSummary extends Model
 
     private static function _title(LineItem $item): string
     {
-        $purchasable = $item->getPurchasable();
+        $purchasable = LineItems::getPurchasable($item);
 
         return $purchasable instanceof Variant ? (string)($purchasable->getOwner()?->title ?? $purchasable->title) : (string)$item->getDescription();
     }
@@ -141,7 +143,7 @@ class CartSummary extends Model
      */
     private static function _variant(LineItem $item): ?string
     {
-        $purchasable = $item->getPurchasable();
+        $purchasable = LineItems::getPurchasable($item);
 
         if (!$purchasable instanceof Variant || $purchasable->title === ($purchasable->getOwner()?->title)) {
             return null;
