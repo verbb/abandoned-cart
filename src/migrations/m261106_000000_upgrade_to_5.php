@@ -107,7 +107,11 @@ class m261106_000000_upgrade_to_5 extends Migration
         $configIsCurrent = version_compare((string)$projectConfig->get('plugins.abandoned-cart.schemaVersion', true), '5.0.0', '>=');
 
         if ($configIsCurrent) {
-            $projectConfig->processConfigChanges(EmailTemplates::CONFIG_KEY);
+            // Craft only applies incoming config after migrations, so the templates are applied now for the default
+            // sequence's emails to link to below. Each one is applied by UID so it reaches the template handler.
+            foreach (array_keys((array)$projectConfig->get(EmailTemplates::CONFIG_KEY, true)) as $uid) {
+                $projectConfig->processConfigChanges(EmailTemplates::CONFIG_KEY . '.' . $uid, true);
+            }
         } else {
             $this->_createEmailTemplates();
             $this->_saveSettings();

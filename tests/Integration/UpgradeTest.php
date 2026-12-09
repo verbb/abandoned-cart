@@ -351,3 +351,55 @@ it('runs safely on a fresh 5.0 install', function() {
     expect((new verbb\abandonedcart\migrations\m261106_000000_upgrade_to_5())->safeUp())->toBeTrue()
         ->and(AbandonedCart::$plugin->getSequences()->getAllSequences())->toHaveCount($sequences);
 });
+
+it('links the 4.x reminder templates on an environment that receives the upgrade through project config', function() {
+    $projectConfig = Craft::$app->getProjectConfig();
+
+    // Stands in for the incoming project config YAML, which Craft reads into its external config.
+    $setIncomingConfig = static function(?array $config) use ($projectConfig): void {
+        (function() use ($config): void {
+            $this->_externalConfig = $config === null ? null : Craft::createObject(craft\models\ReadOnlyProjectConfigData::class, [
+                'data' => $config,
+                'projectConfig' => $this,
+            ]);
+        })->call($projectConfig);
+    };
+
+    // A path no other test converts, so its template can't already be in Craft's loaded config.
+    $settings = [
+        'firstReminderTemplate' => '_emails/second-environment',
+        'secondReminderTemplate' => 'abandoned-cart/emails/second',
+        'disableSecondReminder' => false,
+        'blacklist' => '',
+    ];
+
+    try {
+        // The environment that upgrades first converts the templates and writes them to project config, along with
+        // the new schema version Craft records once the migrations have run.
+        rebuildLegacyInstall($settings, true);
+        upgradeToFive();
+        $incoming = $projectConfig->get();
+        $incoming['plugins']['abandoned-cart']['schemaVersion'] = AbandonedCart::$plugin->schemaVersion;
+
+        // Another environment with the same 4.x data runs the migrations with that config incoming, as `craft up`
+        // does, then applies the incoming email templates. Unlike `craft up`, it doesn't save and reset the project
+        // config between the two steps, so the apply may skip paths the migration already committed.
+        rebuildLegacyInstall($settings, true);
+        $setIncomingConfig($incoming);
+        upgradeToFive();
+        $projectConfig->applyConfigChanges(array_merge($projectConfig->get(), ['abandoned-cart' => $incoming['abandoned-cart']]));
+        resetPluginComponents();
+
+        $plugin = AbandonedCart::$plugin;
+        $emails = $plugin->getSequences()->getFallbackSequence()->getEmails();
+        $template = $emails[0]->emailTemplateId ? $plugin->getEmailTemplates()->getTemplateById((int)$emails[0]->emailTemplateId) : null;
+
+        expect($template?->handle)->toBe('reminder1from4x')
+            ->and($template?->htmlTemplate)->toBe('_emails/second-environment')
+            ->and($emails[1]->emailTemplateId)->toBeNull()
+            ->and($plugin->getEmailTemplates()->getAllTemplates())->toHaveCount(2);
+    } finally {
+        $setIncomingConfig(null);
+        restoreFreshInstall([]);
+    }
+});
