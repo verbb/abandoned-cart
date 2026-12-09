@@ -21,7 +21,7 @@ Every cart has one of four statuses:
 
 ![The Carts screen with a sidebar of statuses and sequences, each with its number of carts, a Search by email box, and a table of carts showing the customer, cart value, sequence, email progress, status, a detail such as Email 2 in 15 hours or All emails sent, and when each cart was abandoned](../../screenshots/carts.png)
 
-The Carts screen lists carts newest first. Each row shows the customer, the cart's value, the sequence it entered, its progress through that sequence's emails, its status and when it was abandoned. The **Detail** column adds what you'd most likely want to know next, such as when the next email is due or that it's held, **All emails sent**, or why the cart wasn't recovered or was skipped. You can sort by customer, cart value or abandoned date.
+The Carts screen lists carts newest first. Each row shows the customer, the cart's value, the sequence it entered, its progress through that sequence's emails, its status and when it was abandoned. The **Detail** column adds what you'd most likely want to know next, such as when the next email is due or that it's held, **All emails sent**, which email failed to send, or why the cart wasn't recovered or was skipped. You can sort by customer, cart value or abandoned date.
 
 Use the sidebar to show carts with one status, or only the carts that entered one of your sequences. Each shows how many carts it holds.
 
@@ -46,7 +46,7 @@ If the cart is listed under **Skipped**, its page gives the reason it wasn't ema
 
 ## Following a Cart Through Recovery
 
-Select a cart to open its page. The heading shows where the cart is up to: when the next email goes out, how much was recovered and from which order, or why recovery ended. For a cart that has sent all its emails, it says how long an order still counts as recovered. While sending is paused or the cart's sequence is switched off, the heading says the next email is held instead, and the Carts screen's **Detail** column says the same. A cart whose remaining emails were deleted, including when its whole sequence was, shows **No more emails to send** in both places.
+Select a cart to open its page. The heading shows where the cart is up to: when the next email goes out, how much was recovered and from which order, or why recovery ended. For a cart that has sent all its emails, it says how long an order still counts as recovered. While sending is paused or the cart's sequence is switched off, the heading says the next email is held instead, and the Carts screen's **Detail** column says the same. A cart whose remaining emails were deleted, including when its whole sequence was, shows **No more emails to send** in both places. When nothing more is scheduled but an email failed to send, the heading and the Carts screen's **Detail** column say which email failed instead, such as **Email 3 failed to send**, so staff can choose **Retry** before the recovery period ends.
 
 ![The page for a cart in recovery, headed Email 1 sends on the next run with a Send Now button, a Journey showing when the cart was abandoned and the due dates of its three scheduled emails, the Cart Contents with each item's quantity and price, a Full History section, a Stop Emails button, and a sidebar with the Can be emailed switch and the cart's status, customer, sequence, audience, value and dates](../../screenshots/cart-in-recovery.png)
 
@@ -125,7 +125,7 @@ When a cart leaves recovery without being recovered, its page and the **Not reco
 | Reason | What Happened |
 | --- | --- |
 | Emails finished | Every email in the sequence was sent, and the recovery period ended without an order. |
-| Recovery period ended | The recovery period ended before every email could be sent. |
+| Recovery period ended | The recovery period ended before every email could be sent, including when an email failed to send. The Overview counts a cart whose email failed under **Email failed to send**. |
 | Started a newer cart | The customer abandoned another cart, which took over this cart's recovery and its remaining emails. A cart the customer left at or before their latest change to the cart in recovery, while that cart still has items and hasn't been deleted, also ends with this reason, without any emails. |
 | Unsubscribed | The customer unsubscribed from cart reminders. |
 | Added to Do Not Email | Staff added the customer to Do Not Email. |

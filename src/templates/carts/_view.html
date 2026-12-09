@@ -59,12 +59,24 @@
                     {% endif %}
                     <p>{{ '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.' | t('abandoned-cart', { subject: nextAttempt.email.subject ?? '', date: nextAttempt.dueAt | datetime('short') }) }}</p>
                 {% else %}
-                    {% if emailsDeleted %}
+                    {# Nothing is scheduled, but an email that failed wasn't sent, and staff can still retry it. A failure comes first, because it can still be retried. #}
+                    {% set failedAttempts = attempts | filter(attempt => attempt.status == 'failed') %}
+
+                    {% if failedAttempts | length == 1 %}
+                        <h2>{{ 'Email {position} failed to send' | t('abandoned-cart', { position: (failedAttempts | first).position }) }}</h2>
+                    {% elseif failedAttempts %}
+                        <h2>{{ '{count} emails failed to send' | t('abandoned-cart', { count: failedAttempts | length }) }}</h2>
+                    {% elseif emailsDeleted %}
                         <h2>{{ 'No more emails to send' | t('abandoned-cart') }}</h2>
                         <p>{{ 'This cart’s remaining emails were deleted, so it receives nothing more.' | t('abandoned-cart') }}</p>
                     {% else %}
                         <h2>{{ 'All emails sent' | t('abandoned-cart') }}</h2>
                     {% endif %}
+
+                    {% if failedAttempts and canManage %}
+                        <p>{{ '{count, plural, =1{Choose Retry beside it in the Journey to send it again.} other{Choose Retry beside each one in the Journey to send them again.}}' | t('abandoned-cart', { count: failedAttempts | length }) }}</p>
+                    {% endif %}
+
                     {# A retried email can go out after a later one, so the last email sent is the latest, not the highest position. #}
                     {% set lastSent = recovery.attempts | filter(attempt => attempt.status == 'sent') | multisort(['sentAt', 'position']) | last %}
 

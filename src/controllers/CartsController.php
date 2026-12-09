@@ -415,6 +415,15 @@ class CartsController extends BaseCpController
             }
         }
 
+        // Nothing is scheduled, but an email that failed to send wasn't sent, and staff can still retry it.
+        $failed = array_values(array_filter($steps, static fn(array $step): bool => $step['status'] === Attempt::STATUS_FAILED));
+
+        if ($failed) {
+            return count($failed) === 1
+                ? Craft::t('abandoned-cart', 'Email {position} failed to send', ['position' => $failed[0]['position']])
+                : Craft::t('abandoned-cart', '{count} emails failed to send', ['count' => count($failed)]);
+        }
+
         if ($deleted) {
             return Craft::t('abandoned-cart', 'No more emails to send');
         }

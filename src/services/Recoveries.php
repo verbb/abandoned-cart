@@ -608,7 +608,9 @@ class Recoveries extends Component
             if (!$recovery->orderId || $isTrashed) {
                 $this->endRecovery($recovery, Recovery::END_ORDER_REMOVED);
             } else {
-                $unsent = (int)(new Query())->from([Table::ATTEMPTS])->where(['recoveryId' => $recovery->id, 'status' => [Attempt::STATUS_SCHEDULED, Attempt::STATUS_SENDING]])->count();
+                // A failed email wasn't sent either, so its recovery ran out before every email went out rather than
+                // finishing them, which is how the Overview counts it too.
+                $unsent = (int)(new Query())->from([Table::ATTEMPTS])->where(['recoveryId' => $recovery->id, 'status' => [Attempt::STATUS_SCHEDULED, Attempt::STATUS_SENDING, Attempt::STATUS_FAILED]])->count();
                 $this->endRecovery($recovery, $unsent ? Recovery::END_EXPIRED : Recovery::END_FINISHED);
             }
 
