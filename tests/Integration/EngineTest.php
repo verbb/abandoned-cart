@@ -848,6 +848,107 @@ it('credits an order from a new cart to one recovery when the customer has two r
         ->and((float)$summary['revenue'])->toEqual(60.0);
 });
 
+it('credits an ended recovery when the customer orders from another cart within the attribution window', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $left = $this->createCart('fresh.cart@example.test', $this->createVariant(60), idleMinutes: 90);
+    engine()->run();
+
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('fresh.cart@example.test')->id)[0];
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['dueAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['recoveryId' => $recovery->id]);
+    AbandonedCart::$plugin->getAttempts()->sendDue(new DateTime());
+
+    // Every email went out and the recovery period is over, but the last email's attribution window is still open.
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::RECOVERIES, ['expiresAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['id' => $recovery->id]);
+    engine()->sweep(new DateTime());
+
+    expect(engine()->getRecoveryById($recovery->id)->endReason)->toBe(Recovery::END_FINISHED);
+
+    $bought = $this->completeOrder($this->createCart('fresh.cart@example.test', $this->createVariant(40), idleMinutes: 0));
+    $recovery = engine()->getRecoveryById($recovery->id);
+
+    expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($recovery->endReason)->toBeNull()
+        ->and($recovery->orderId)->toBe($left->id)
+        ->and($recovery->recoveredOrderId)->toBe($bought->id)
+        ->and($recovery->orderTotal)->toEqual(40.0)
+        ->and($recovery->creditedAttemptId)->toBe($recovery->getAttempts()[2]->id);
+});
+
+it('doesn’t credit an ended recovery when the customer orders from another cart after the attribution window', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('late.buyer@example.test', idleMinutes: 90);
+    engine()->run();
+
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('late.buyer@example.test')->id)[0];
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::RECOVERIES, ['expiresAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['id' => $recovery->id]);
+    engine()->sweep(new DateTime());
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['sentAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-30 days'))], ['recoveryId' => $recovery->id, 'status' => Attempt::STATUS_SENT]);
+
+    $this->completeOrder($this->createCart('late.buyer@example.test', idleMinutes: 0));
+    $recovery = engine()->getRecoveryById($recovery->id);
+
+    expect($recovery->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($recovery->endReason)->toBe(Recovery::END_EXPIRED)
+        ->and($recovery->recoveredOrderId)->toBeNull();
+});
+
+it('credits only a cart’s newest recovery when the customer orders from another cart', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $left = $this->createCart('came.back@example.test', idleMinutes: 300);
+    engine()->run();
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('came.back@example.test');
+    $first = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    engine()->endRecovery($first, Recovery::END_STOPPED);
+
+    // The customer changes the same cart and leaves it again, so it enters the sequence again while the first
+    // recovery's email is still within its attribution window.
+    $this->backdateCart($left, 90);
+    engine()->run();
+
+    $second = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->id !== $first->id))[0];
+
+    expect($second->orderId)->toBe($left->id)
+        ->and(attemptStatuses($second)[0])->toBe(Attempt::STATUS_SENT)
+        ->and(attemptStatuses(engine()->getRecoveryById($first->id))[0])->toBe(Attempt::STATUS_SENT);
+
+    $bought = $this->completeOrder($this->createCart('came.back@example.test', idleMinutes: 0));
+    $first = engine()->getRecoveryById($first->id);
+    $second = engine()->getRecoveryById($second->id);
+    $credited = array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->recoveredOrderId === $bought->id);
+
+    expect($second->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($second->recoveredOrderId)->toBe($bought->id)
+        ->and($first->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($first->endReason)->toBe(Recovery::END_STOPPED)
+        ->and($first->recoveredOrderId)->toBeNull()
+        ->and($credited)->toHaveCount(1);
+});
+
+it('leaves the older cart’s record alone after a takeover when the customer orders from another cart', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $older = $this->createCart('took.over@example.test', idleMinutes: 300);
+    engine()->run();
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('took.over@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $newer = $this->createCart('took.over@example.test', idleMinutes: 90);
+    engine()->run();
+
+    $bought = $this->completeOrder($this->createCart('took.over@example.test', idleMinutes: 0));
+    $original = engine()->getRecoveryById($original->id);
+    $replaced = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->orderId === $older->id))[0];
+    $credited = array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->recoveredOrderId === $bought->id);
+
+    expect($original->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($original->orderId)->toBe($newer->id)
+        ->and($original->recoveredOrderId)->toBe($bought->id)
+        ->and($replaced->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($replaced->endReason)->toBe(Recovery::END_NEWER_CART)
+        ->and($replaced->recoveredOrderId)->toBeNull()
+        ->and($credited)->toHaveCount(1);
+});
+
 it('credits only a click that restored the cart', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('signed.out@example.test', idleMinutes: 90);

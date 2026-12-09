@@ -504,8 +504,9 @@ class Recoveries extends Component
      * Ends recoveries when a customer completes an order. A recovery is credited to the email that earned it: the
      * last one whose link restored the cart, or else the last one sent, as long as the order came within the
      * attribution window of that email. The customer may buy from another cart, such as on another device or after
-     * signing in, so any order by the same customer ends their recovery too, and earns the same credit. An order is
-     * credited to one recovery only, so once one has it, the customer's other recoveries end without it.
+     * signing in, so any order by the same customer ends their recovery too, and earns the same credit, even once
+     * the recovery period has ended. An order is credited to one recovery only, so once one has it, the customer's
+     * other recoveries end without it.
      */
     public function handleCompletedOrder(Order $order): void
     {
@@ -535,21 +536,10 @@ class Recoveries extends Component
 
         // The customer's account may have its own customer record, under the email it had when the cart was left.
         $customerIds = array_filter([$customer?->id, $order->getCustomerId() ? $this->_getCustomerIdByUserId($order->getCustomerId()) : null]);
-        $others = [];
-
-        foreach (array_unique($customerIds) as $customerId) {
-            foreach ($this->_getActiveRecoveriesForCustomer($customerId) as $recovery) {
-                if ($recovery->orderId !== $order->id) {
-                    $others[] = $recovery;
-                }
-            }
-        }
 
         // When the order can only credit one of these, the newest cart takes it, whichever of the customer's records
-        // it's under, so the result doesn't depend on the order the database returns rows in.
-        usort($others, static fn(Recovery $a, Recovery $b): int => [$b->abandonedAt, $b->id] <=> [$a->abandonedAt, $a->id]);
-
-        foreach ($others as $recovery) {
+        // it's under. They come newest first.
+        foreach ($this->_getUnsettledRecoveriesForCustomers(array_unique($customerIds), $order) as $recovery) {
             $credited = $this->_settleRecovery($recovery, $order, !$credited) || $credited;
         }
     }
@@ -1113,6 +1103,80 @@ class Recoveries extends Component
         $rows = $this->_createRecoveryQuery()->where(['customerId' => $customerId, 'status' => Recovery::STATUS_ACTIVE])->all();
 
         return array_map(static fn(array $row): Recovery => new Recovery($row), $rows);
+    }
+
+    /**
+     * The customer's recoveries that an order from another cart can still settle. As with an order from the same cart,
+     * only a cart's newest recovery counts, and one that has ended, such as when its emails finished, is still credited
+     * within its attribution window. One that an earlier order already settled is left alone, as is one a newer cart
+     * replaced, since its emails moved to the recovery that carried on.
+     */
+    private function _getUnsettledRecoveriesForCustomers(array $customerIds, Order $order): array
+    {
+        if (!$customerIds) {
+            return [];
+        }
+
+        // Recovered rows are read too, so a cart whose newest recovery was credited isn't credited again through an
+        // older one.
+        $rows = $this->_createRecoveryQuery()
+            ->where(['customerId' => $customerIds])
+            ->orderBy(['abandonedAt' => SORT_DESC, 'id' => SORT_DESC])
+            ->all();
+
+        // The order's own cart was settled already, so none of its recoveries are settled again here.
+        $seenOrderIds = [$order->id => true];
+        $recoveries = [];
+
+        foreach ($rows as $row) {
+            $recovery = new Recovery($row);
+
+            // A recovery whose cart was deleted has no cart to share, so it counts on its own.
+            if ($recovery->orderId) {
+                if (isset($seenOrderIds[$recovery->orderId])) {
+                    continue;
+                }
+
+                $seenOrderIds[$recovery->orderId] = true;
+            }
+
+            if ($recovery->status === Recovery::STATUS_RECOVERED || in_array($recovery->endReason, [Recovery::END_NEWER_CART, Recovery::END_COMPLETED_BEFORE_EMAIL, Recovery::END_COMPLETED_OUTSIDE_WINDOW, Recovery::END_CREDITED_TO_ANOTHER_CART], true)) {
+                continue;
+            }
+
+            $recoveries[] = $recovery;
+        }
+
+        $endedIds = array_column(array_filter($recoveries, static fn(Recovery $recovery): bool => !$recovery->getIsActive()), 'id');
+
+        if (!$endedIds) {
+            return $recoveries;
+        }
+
+        // This runs at checkout and a customer can build up many ended recoveries, so one query drops those whose
+        // latest email's window closed before this order, rather than reading each one's emails. Settling would leave
+        // them as they are anyway.
+        $lastSentAts = (new Query())
+            ->select(['recoveryId', 'lastSentAt' => 'MAX([[sentAt]])'])
+            ->from([Table::ATTEMPTS])
+            ->where(['recoveryId' => $endedIds, 'status' => Attempt::STATUS_SENT])
+            ->groupBy(['recoveryId'])
+            ->pairs();
+        $orderedAt = DateTimeHelper::toDateTime($order->dateOrdered) ?: new DateTime();
+
+        foreach ($recoveries as $key => $recovery) {
+            if ($recovery->getIsActive()) {
+                continue;
+            }
+
+            $lastSentAt = DateTimeHelper::toDateTime($lastSentAts[$recovery->id] ?? null);
+
+            if (!$lastSentAt || $lastSentAt->add(new DateInterval('PT' . $recovery->attributionWindowMinutes . 'M')) < $orderedAt) {
+                unset($recoveries[$key]);
+            }
+        }
+
+        return array_values($recoveries);
     }
 
     private function _createRecoveryQuery(): Query

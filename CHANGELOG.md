@@ -35,6 +35,7 @@
 - Fixed a cart the customer had left before changing the cart in recovery, such as one a recovery link replaced in their browser, taking over or replacing that recovery, so the remaining emails showed and restored the cart they’d stopped using.
 - Fixed an order counting twice in the Overview when it fell within the attribution window of two of the customer’s carts, such as when buying an earlier cart after a newer one had started its emails. This applies to orders placed after updating, so earlier figures aren’t recalculated.
 - Fixed recovery links saying the order was already complete, and not restoring the cart, after the customer completed a different cart, such as on another device.
+- Fixed an order from a different cart not counting as recovered when it came within the attribution window but after the recovery period had ended.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.
