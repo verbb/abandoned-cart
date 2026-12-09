@@ -47,6 +47,7 @@
 - Fixed pressing Escape in the email editor’s Send a Test dialog also closing the email panel and losing its unsaved changes.
 - Fixed choosing a period from the Overview’s date range menu leaving the control panel on sites that don’t omit `index.php` from URLs.
 - Fixed System Status reporting Sending as ready, with an “Everything’s working” verdict, when Craft’s sender address was missing or invalid, such as an unset environment variable. It now flags the problem as the Overview’s setup checklist does.
+- Fixed an email message containing a “<”, such as “We <3 our customers” or “Orders <$50 ship free”, losing its paragraphs and being cut off at the “<” in the plain text version.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

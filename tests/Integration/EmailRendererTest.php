@@ -192,6 +192,59 @@ it('renders Twig carried over in 4.x subjects inside the sandbox', function() {
     expect($rendered->subject)->toBe('Still deciding, FRIEND?');
 });
 
+it('keeps a plain message with a "<" as plain text, with its paragraphs', function() {
+    $rendered = renderEmail(['message' => "We <3 our customers, {firstName}.\n\nOrders <\$50 ship free.\n\nQuestions? Email <help@shop.test>.\nThanks"]);
+
+    expect($rendered->html)->toContain('<p>We &lt;3 our customers, Amelia.</p><p>Orders &lt;$50 ship free.</p><p>Questions? Email &lt;help@shop.test&gt;.<br />' . "\n" . 'Thanks</p>')
+        ->and($rendered->text)->toContain('3 our customers, Amelia.')
+        ->and($rendered->text)->toContain('50 ship free.')
+        ->and($rendered->text)->toContain('help@shop.test')
+        ->and($rendered->text)->toContain('Return to your cart: https://shop.test/recover/abc');
+});
+
+it('decides whether a message is HTML before replacing its tokens', function() {
+    $cart = CartSummary::sample();
+    $cart->firstName = 'Amy <3';
+    $rendered = renderEmail([], $cart);
+
+    expect($rendered->html)->toContain('<p>Hi Amy &lt;3,</p><p>Your cart is still waiting.</p>');
+
+    // A value that looks like a tag doesn't make the message HTML either.
+    $cart->firstName = '<i>Amy</i>';
+    $rendered = renderEmail([], $cart);
+
+    expect($rendered->html)->toContain('<p>Hi &lt;i&gt;Amy&lt;/i&gt;,</p><p>Your cart is still waiting.</p>');
+});
+
+it('renders a message that holds markup as HTML', function() {
+    $rendered = renderEmail(['message' => "<p>Hi {firstName},</p>\n<p>Your <strong>cart</strong> is still waiting.<br>See you soon.</p>"]);
+
+    expect($rendered->html)->toContain("<p>Hi Amelia,</p>\n<p>Your <strong>cart</strong> is still waiting.<br>See you soon.</p>");
+});
+
+it('keeps text after a "<" when converting HTML to plain text', function() {
+    $path = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/html-only.twig';
+    @mkdir(dirname($path), 0775, true);
+    file_put_contents($path, '<h1>{{ heading }}</h1>{{ message }}<p><a href="{{ recoverUrl }}">{{ buttonLabel }}</a></p>');
+
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'HTML only', 'handle' => 'htmlOnly', 'htmlTemplate' => '_emails/html-only']);
+    $templates->saveTemplate($template);
+
+    try {
+        $rendered = renderEmail(['emailTemplateId' => $template->id, 'message' => "We <3 our customers, {firstName}.\n\nYour cart is saved for you."]);
+
+        expect($rendered->text)->toBe("You left something behind\n\nWe <3 our customers, Amelia.\n\nYour cart is saved for you.\n\nReturn to your cart (https://shop.test/recover/abc)");
+
+        $rendered = renderEmail(['emailTemplateId' => $template->id, 'message' => '<p><strong>Sale!</strong> Orders <$50 ship free.</p>']);
+
+        expect($rendered->text)->toBe("You left something behind\n\nSale! Orders <\$50 ship free.\n\nReturn to your cart (https://shop.test/recover/abc)");
+    } finally {
+        $templates->deleteTemplate($templates->getTemplateByHandle('htmlOnly'));
+        @unlink($path);
+    }
+});
+
 it('formats money in each email’s own language and restores the app formatter afterwards', function() {
     // A cron run or Run Now has usually created the app formatter before the first email renders.
     $formatter = Craft::$app->getFormatter();

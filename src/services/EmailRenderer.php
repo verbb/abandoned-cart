@@ -210,6 +210,10 @@ class EmailRenderer extends Component
     public function htmlToText(string $html): string
     {
         $html = preg_replace('#<(head|style|script)\b[^>]*>.*?</\1>#is', '', $html) ?? $html;
+        // A `<` that can't start a tag, as in "Orders <$50 ship free", is text in a browser. Encode it so
+        // `strip_tags()` keeps it rather than removing everything up to the next `>`, and the entity decode below
+        // restores it.
+        $html = preg_replace('#<(?![a-z/!?])#i', '&lt;', $html) ?? $html;
         $html = preg_replace_callback('#<a\b[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', static function(array $match): string {
             $label = trim(strip_tags($match[3]));
             $url = html_entity_decode($match[2]);
@@ -234,10 +238,11 @@ class EmailRenderer extends Component
         $templates = AbandonedCart::$plugin->getTemplates();
         $message = $templates->renderTokens((string)$email->message, $tokens);
 
-        // A message without markup is plain text from the editor or the 4.x upgrade, so keep its paragraphs. Plain text
-        // templates get `messageText` as well, because Twig can strip the HTML version's tags but can't decode the
-        // entities that encoding leaves, such as `&#039;` for an apostrophe.
-        if ($message !== '' && $message === strip_tags($message)) {
+        // A message without markup is plain text from the editor or the 4.x upgrade, so keep its paragraphs. Check the
+        // message as written, before tokens are replaced, so a customer's name or another value can't change how it
+        // renders. Plain text templates get `messageText` as well, because Twig can strip the HTML version's tags but
+        // can't decode the entities that encoding leaves, such as `&#039;` for an apostrophe.
+        if ($message !== '' && !$this->_hasMarkup((string)$email->message)) {
             $paragraphs = array_map('trim', preg_split('/\n\s*\n/', trim(str_replace(["\r\n", "\r"], "\n", $message))) ?: []);
             $messageText = implode("\n\n", $paragraphs);
             $message = implode('', array_map(static fn(string $paragraph): string => '<p>' . nl2br(Html::encode($paragraph)) . '</p>', $paragraphs));
@@ -288,6 +293,16 @@ class EmailRenderer extends Component
         }
 
         return $variables;
+    }
+
+    /**
+     * Whether a message holds HTML tags or comments. A `<` only counts as a tag when a tag name and a closing `>`
+     * follow it, so text such as "We <3 our customers", "Orders <$50 ship free" or an address in angle brackets stays
+     * plain. `strip_tags()` treats every one of those as a tag.
+     */
+    private function _hasMarkup(string $message): bool
+    {
+        return (bool)preg_match('#</?[a-z][a-z0-9-]*(?:[\s/][^>]*)?>|<!--#i', $message);
     }
 
     private function _renderText(string $text, array $tokens, ?Order $order): string
