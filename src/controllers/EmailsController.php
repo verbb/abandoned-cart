@@ -48,7 +48,14 @@ class EmailsController extends BaseCpController
         $email = $this->_populate();
 
         if (!AbandonedCart::$plugin->getEmails()->saveEmail($email)) {
-            return $this->asModelFailure($email, Craft::t('abandoned-cart', 'Couldn’t save email.'), 'email', ['errors' => $email->getErrors()]);
+            // The email panel only shows the message, so it carries the reasons. A `beforeSaveEmail` handler can cancel
+            // without adding an error, which keeps the plain message.
+            $errors = $email->getFirstErrors();
+            $message = $errors
+                ? Craft::t('abandoned-cart', 'Couldn’t save email: {error}', ['error' => implode(' ', $errors)])
+                : Craft::t('abandoned-cart', 'Couldn’t save email.');
+
+            return $this->asModelFailure($email, $message, 'email', ['errors' => $email->getErrors()]);
         }
 
         return $this->asSuccess(Craft::t('abandoned-cart', 'Email saved.'), ['email' => $this->_serialize($email)]);

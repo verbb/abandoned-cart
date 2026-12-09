@@ -135,7 +135,7 @@
                 {% if canManage and not loop.first %}
                     <li class="ac-tl ac-tl--add">
                         <span class="ac-tl__node" aria-hidden="true"></span>
-                        <div class="ac-tl__body"><button type="button" class="ac-add-between" data-ac-add-email="{{ email.position }}">{{ '+ Add email here' | t('abandoned-cart') }}</button></div>
+                        <div class="ac-tl__body"><button type="button" class="ac-add-between" data-ac-add-email="{{ email.position }}"{% if schedule | length >= editorConfig.maxEmails %} disabled{% endif %}>{{ '+ Add email here' | t('abandoned-cart') }}</button></div>
                     </li>
                 {% endif %}
                 <li class="ac-tl ac-tl--email" data-ac-email-row="{{ email.id }}">

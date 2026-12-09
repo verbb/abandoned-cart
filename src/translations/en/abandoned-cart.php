@@ -164,6 +164,7 @@ return [
   'Couldn’t delete sequence.' => 'Couldn’t delete sequence.',
   'Couldn’t remove {email} from Do Not Email.' => 'Couldn’t remove {email} from Do Not Email.',
   'Couldn’t save email.' => 'Couldn’t save email.',
+  'Couldn’t save email: {error}' => 'Couldn’t save email: {error}',
   'Couldn’t save email template.' => 'Couldn’t save email template.',
   'Couldn’t save preset.' => 'Couldn’t save preset.',
   'Couldn’t save sequence.' => 'Couldn’t save sequence.',
