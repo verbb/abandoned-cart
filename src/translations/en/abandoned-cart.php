@@ -754,6 +754,7 @@ return [
   '{count} sent' => '{count} sent',
   '{done} of {total} done' => '{done} of {total} done',
   '{email} can be emailed again.' => '{email} can be emailed again.',
+  '{email} is already on Do Not Email.' => '{email} is already on Do Not Email.',
   '{email} removed from Do Not Email. They’re still unsubscribed.' => '{email} removed from Do Not Email. They’re still unsubscribed.',
   '{email} won’t be emailed.' => '{email} won’t be emailed.',
   '{handle} (not found)' => '{handle} (not found)',

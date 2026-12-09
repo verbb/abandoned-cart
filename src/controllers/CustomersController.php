@@ -181,6 +181,13 @@ class CustomersController extends BaseCpController
 
         $customers = AbandonedCart::$plugin->getCustomers();
         $customer = $customers->getOrCreateCustomer($email);
+
+        // Adding the address again would replace the entry's note, and who added it and when, so leave it as it is,
+        // as Add to Do Not Email does.
+        if ($customer->status === Customer::STATUS_DO_NOT_EMAIL) {
+            return $this->asSuccess(Craft::t('abandoned-cart', '{email} is already on Do Not Email.', ['email' => $customer->email]));
+        }
+
         $customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, trim((string)$this->request->getBodyParam('note')) ?: null);
 
         return $this->asSuccess(Craft::t('abandoned-cart', '{email} won’t be emailed.', ['email' => $customer->email]));

@@ -40,7 +40,7 @@ The same record appears on the customer's Craft user account, under **Users**, i
 
 Use Do Not Email when a customer asks you directly to stop, such as by phone, or for an address that should never receive reminders, such as a staff member who places test orders. You'll need the **Manage Do Not Email** permission.
 
-On a customer's record, enter an optional note in the sidebar's **Do Not Email Note**, such as "Asked by phone", then switch off **Can be emailed**. The note and the person who added it are shown there afterwards. To add several customers at once, select them on the Customers screen and choose **Add to Do Not Email**, which doesn't take a note. To block an address that hasn't abandoned a cart yet, open the **Do not email** view and choose **Add Address**.
+On a customer's record, enter an optional note in the sidebar's **Do Not Email Note**, such as "Asked by phone", then switch off **Can be emailed**. The note and the person who added it are shown there afterwards. To add several customers at once, select them on the Customers screen and choose **Add to Do Not Email**, which doesn't take a note. To block an address that hasn't abandoned a cart yet, open the **Do not email** view and choose **Add Address**. An address that's already on Do Not Email keeps its note and the person who added it.
 
 You can also switch off **Can be emailed** in a cart's sidebar.
 

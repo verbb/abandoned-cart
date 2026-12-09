@@ -76,6 +76,7 @@
 - Fixed Try It With a Real Cart warning that a sequence lower in the list, such as the default sequence, would take the cart first when the sequence being tried was switched off.
 - Fixed a cart’s page and the Carts screen saying its next email sends on the next run while sending is paused or its sequence is switched off, and misreporting emails that were deleted from its sequence.
 - Fixed the `afterEnroll` event and `Recoveries::enroll()` giving a recovery whose `abandonedAt` was moved later by the sequence’s Abandoned After time.
+- Fixed Add Address replacing an address's Do Not Email note, and who added it and when, when the address was already on Do Not Email.
 
 ## 5.0.2 - 2026-11-29
 
