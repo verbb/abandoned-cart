@@ -129,6 +129,7 @@ When a cart leaves recovery without being recovered, its page and the **Not reco
 | Added to Do Not Email | Staff added the customer to Do Not Email. |
 | Ordered before any email | The customer completed an order, from this cart or another, before the first email was sent. |
 | Ordered after the attribution window | The customer completed an order, from this cart or another, but too long after the last email to count. |
+| Order credited to another cart | The customer completed an order within this cart's attribution window, but another of their carts was credited with it, usually the one they bought. An order only counts once. |
 | Cart emptied | All the items were removed from the cart, which is noticed when its next email falls due. |
 | Cart deleted | The Commerce order was deleted. |
 | Stopped by staff | Someone chose **Stop Emails**. |

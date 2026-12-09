@@ -447,6 +447,7 @@ return [
   'Open the full customer profile' => 'Open the full customer profile',
   'Open the latest' => 'Open the latest',
   'Optional. Leave blank and the plain text version is made from the HTML.' => 'Optional. Leave blank and the plain text version is made from the HTML.',
+  'Order credited to another cart' => 'Order credited to another cart',
   'Ordered' => 'Ordered',
   'Ordered, but not from an email' => 'Ordered, but not from an email',
   'Ordered after the attribution window' => 'Ordered after the attribution window',

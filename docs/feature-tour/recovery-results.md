@@ -12,6 +12,8 @@ The recovery is credited to the last email whose link restored the customer's ca
 
 A cart whose customer completed an order before any email was sent isn't counted as recovered, and nor is one whose order was completed after the attribution window closed. Both appear under **Not recovered** on the Carts screen, with the reason, so they don't inflate the results.
 
+Each order counts once. A customer can have two carts whose attribution windows are open at the same time, such as when they buy an earlier cart after a newer one has started its own emails. The cart they bought is credited when it can be, and otherwise their most recently abandoned other cart is. The cart that isn't credited ends with the reason **Order credited to another cart**.
+
 ## Choosing a Period to Compare
 
 Choose the last 7, 30 or 90 days from the menu at the top of the Overview. Each figure is compared with the period before it, so you can see whether a change to your emails made a difference. In your first period there's nothing to compare with, so most figures show no change, and **Recovery Rate** shows its whole value as a rise.
@@ -49,7 +51,7 @@ When most recoveries name an email, your emails are bringing people back directl
 
 ## Why Carts Didn't Recover
 
-**Why Carts Didn't Recover** groups the carts that left recovery without a credited order: the sequence finished without a purchase, the customer started a newer cart, they unsubscribed or were added to Do Not Email, the cart was emptied or deleted, they ordered without an email's help, staff stopped the emails, or an email failed to send. Carts that were skipped before any email are in the funnel instead. [Why Recovery Ends](carts.md#why-recovery-ends) explains each reason a cart can leave recovery.
+**Why Carts Didn't Recover** groups the carts that left recovery without a credited order: the sequence finished without a purchase, the customer started a newer cart, they unsubscribed or were added to Do Not Email, the cart was emptied or deleted, they ordered without an email's help, staff stopped the emails, or an email failed to send. Carts that were skipped before any email are in the funnel instead. A cart that ended with **Order credited to another cart** isn't in the chart either, because the customer's order already counts in **Recovered Orders** and **Recovered Revenue** through the cart it was credited to. [Why Recovery Ends](carts.md#why-recovery-ends) explains each reason a cart can leave recovery.
 
 Most stores see **Sequence finished without a purchase** at the top, because most abandoned carts aren't recovered. A large share for another reason is a prompt to review the matching setting, such as the timing of your first email when many customers unsubscribe.
 

@@ -504,7 +504,8 @@ class Recoveries extends Component
      * Ends recoveries when a customer completes an order. A recovery is credited to the email that earned it: the
      * last one whose link restored the cart, or else the last one sent, as long as the order came within the
      * attribution window of that email. The customer may buy from another cart, such as on another device or after
-     * signing in, so any order by the same customer ends their recovery too, and earns the same credit.
+     * signing in, so any order by the same customer ends their recovery too, and earns the same credit. An order is
+     * credited to one recovery only, so once one has it, the customer's other recoveries end without it.
      */
     public function handleCompletedOrder(Order $order): void
     {
@@ -528,19 +529,28 @@ class Recoveries extends Component
             ->orderBy(['abandonedAt' => SORT_DESC])
             ->one();
 
-        if ($row) {
-            $this->_settleRecovery(new Recovery($row), $order);
-        }
+        // The order's own cart comes first, so when the order also falls within another cart's attribution window, such
+        // as one that started after this cart's recovery ended, the cart that was bought keeps the credit.
+        $credited = $row && $this->_settleRecovery(new Recovery($row), $order);
 
         // The customer's account may have its own customer record, under the email it had when the cart was left.
         $customerIds = array_filter([$customer?->id, $order->getCustomerId() ? $this->_getCustomerIdByUserId($order->getCustomerId()) : null]);
+        $others = [];
 
         foreach (array_unique($customerIds) as $customerId) {
             foreach ($this->_getActiveRecoveriesForCustomer($customerId) as $recovery) {
                 if ($recovery->orderId !== $order->id) {
-                    $this->_settleRecovery($recovery, $order);
+                    $others[] = $recovery;
                 }
             }
+        }
+
+        // When the order can only credit one of these, the newest cart takes it, whichever of the customer's records
+        // it's under, so the result doesn't depend on the order the database returns rows in.
+        usort($others, static fn(Recovery $a, Recovery $b): int => [$b->abandonedAt, $b->id] <=> [$a->abandonedAt, $a->id]);
+
+        foreach ($others as $recovery) {
+            $credited = $this->_settleRecovery($recovery, $order, !$credited) || $credited;
         }
     }
 
@@ -999,9 +1009,11 @@ class Recoveries extends Component
 
     /**
      * Credits or ends a recovery once the customer has completed `$order`, which may be the recovery's own cart or
-     * another one.
+     * another one. Returns whether the recovery was credited with the order. When `$canCredit` is false, the order
+     * already recovered another cart, so a recovery it would have credited ends instead, and the order counts once in
+     * the results.
      */
-    private function _settleRecovery(Recovery $recovery, Order $order): void
+    private function _settleRecovery(Recovery $recovery, Order $order, bool $canCredit = true): bool
     {
         $attempts = AbandonedCart::$plugin->getAttempts()->getAttemptsByRecoveryId($recovery->id);
         $sent = array_values(array_filter($attempts, static fn(Attempt $attempt): bool => $attempt->status === Attempt::STATUS_SENT));
@@ -1012,7 +1024,7 @@ class Recoveries extends Component
                 $this->endRecovery($recovery, Recovery::END_COMPLETED_BEFORE_EMAIL);
             }
 
-            return;
+            return false;
         }
 
         $lastSent = end($sent);
@@ -1023,7 +1035,15 @@ class Recoveries extends Component
                 $this->endRecovery($recovery, Recovery::END_COMPLETED_OUTSIDE_WINDOW);
             }
 
-            return;
+            return false;
+        }
+
+        if (!$canCredit) {
+            if ($recovery->getIsActive()) {
+                $this->endRecovery($recovery, Recovery::END_CREDITED_TO_ANOTHER_CART);
+            }
+
+            return false;
         }
 
         // Only a visit that restored the cart counts as a click, as in the reports. Following an expired link, or one
@@ -1057,6 +1077,8 @@ class Recoveries extends Component
         if ($this->hasEventHandlers(self::EVENT_AFTER_RECOVER)) {
             $this->trigger(self::EVENT_AFTER_RECOVER, new RecoveryEvent(['recovery' => $this->getRecoveryById($recovery->id)]));
         }
+
+        return true;
     }
 
     private function _getCustomerIdByUserId(int $userId): ?int

@@ -27,6 +27,7 @@ class Recovery extends Model
     public const END_DO_NOT_EMAIL = 'doNotEmail';
     public const END_COMPLETED_BEFORE_EMAIL = 'completedBeforeEmail';
     public const END_COMPLETED_OUTSIDE_WINDOW = 'completedOutsideWindow';
+    public const END_CREDITED_TO_ANOTHER_CART = 'creditedToAnotherCart';
     public const END_CART_EMPTIED = 'cartEmptied';
     public const END_ORDER_REMOVED = 'orderRemoved';
     public const END_STOPPED = 'stopped';
@@ -75,6 +76,7 @@ class Recovery extends Model
             self::END_DO_NOT_EMAIL => Craft::t('abandoned-cart', 'Added to Do Not Email'),
             self::END_COMPLETED_BEFORE_EMAIL => Craft::t('abandoned-cart', 'Ordered before any email'),
             self::END_COMPLETED_OUTSIDE_WINDOW => Craft::t('abandoned-cart', 'Ordered after the attribution window'),
+            self::END_CREDITED_TO_ANOTHER_CART => Craft::t('abandoned-cart', 'Order credited to another cart'),
             self::END_CART_EMPTIED => Craft::t('abandoned-cart', 'Cart emptied'),
             self::END_ORDER_REMOVED => Craft::t('abandoned-cart', 'Cart deleted'),
             self::END_STOPPED => Craft::t('abandoned-cart', 'Stopped by staff'),

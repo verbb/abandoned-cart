@@ -277,7 +277,9 @@ class OverviewController extends BaseCpController
 
     /**
      * Recoveries that ended without an attributed order, in the groups the Overview shows. Skipped
-     * carts are in the funnel instead, and 4.x history doesn't say why it ended.
+     * carts are in the funnel instead, and 4.x history doesn't say why it ended. A recovery whose
+     * order was credited to another of the customer's carts is left out too, since that order
+     * already counts as recovered through the other cart.
      */
     private function _reasonData(array $reasons): array
     {
