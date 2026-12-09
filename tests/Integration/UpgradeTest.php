@@ -482,6 +482,40 @@ it('keeps one customer’s newest part-way 4.x cart active and ends the earlier 
     }
 });
 
+it('imports 4.x carts whose order belongs to a site deleted since', function() {
+    $orders = [];
+    $primarySiteId = Craft::$app->getSites()->getPrimarySite()->id;
+
+    try {
+        $orders['primary'] = $this->createCart('primary.site@example.test', idleMinutes: 300);
+        $orders['deletedSite'] = $this->createCart('deleted.site@example.test', idleMinutes: 300);
+        $this->completeOrder($orders['deletedSite']);
+
+        // Commerce keeps an order's site ID when the site is deleted and garbage collection removes its row, so the
+        // order points at a site that no longer exists.
+        $missingSiteId = (int)(new Query())->from(CraftTable::SITES)->max('id') + 100;
+        Db::update(CommerceTable::ORDERS, ['orderSiteId' => $missingSiteId], ['id' => $orders['deletedSite']->id], [], false);
+
+        rebuildLegacyInstall(['pluginName' => 'Abandoned Cart'], true);
+
+        insertLegacyCart($orders['deletedSite'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => true, 'dateCreated' => new DateTime('-45 days'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-44 days'))]);
+        insertLegacyCart($orders['primary'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => true, 'dateCreated' => new DateTime('-40 days'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-39 days'))]);
+
+        upgradeToFive();
+
+        expect(Craft::$app->getDb()->tableExists(Table::CARTS))->toBeFalse()
+            ->and(recoveryForOrder($orders['deletedSite']))->not->toBeNull()
+            ->and(recoveryForOrder($orders['deletedSite'])->siteId)->toBeNull()
+            ->and(recoveryForOrder($orders['primary'])?->siteId)->toBe($primarySiteId);
+    } finally {
+        if (isset($orders['deletedSite'])) {
+            Db::update(CommerceTable::ORDERS, ['orderSiteId' => $primarySiteId], ['id' => $orders['deletedSite']->id], [], false);
+        }
+
+        restoreFreshInstall($orders);
+    }
+});
+
 it('runs safely on a fresh 5.0 install', function() {
     $sequences = count(AbandonedCart::$plugin->getSequences()->getAllSequences());
 

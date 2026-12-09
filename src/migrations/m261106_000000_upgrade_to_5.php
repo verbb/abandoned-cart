@@ -425,7 +425,7 @@ class m261106_000000_upgrade_to_5 extends Migration
                 'orders.dateOrdered',
                 'orders.totalPrice',
                 'orders.currency',
-                'orders.orderSiteId',
+                'orderSiteId' => 'sites.id',
                 'orders.customerId',
                 'orders.number',
                 'orders.reference',
@@ -433,6 +433,10 @@ class m261106_000000_upgrade_to_5 extends Migration
             ])
             ->from(['carts' => Table::CARTS])
             ->innerJoin(['orders' => CommerceTable::ORDERS], '[[orders.id]] = [[carts.orderId]]')
+            // Commerce doesn't constrain an order's site, so an order keeps the ID of a site that garbage collection has
+            // since removed. Joining the sites table imports that cart with no site, as the recovery's foreign key does
+            // when a site is removed after the upgrade.
+            ->leftJoin(['sites' => CraftTable::SITES], '[[sites.id]] = [[orders.orderSiteId]]')
             ->where(['or', ['carts.firstReminder' => true], ['carts.secondReminder' => true], ['carts.isRecovered' => true]])
             ->orderBy(['carts.dateCreated' => SORT_ASC, 'carts.id' => SORT_ASC]);
 

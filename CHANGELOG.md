@@ -16,6 +16,7 @@
 - Fixed carts that were stopped, skipped or replaced by a newer cart being picked up again, with their overdue emails sent together, once Keep History For removed their records while a sequence’s Abandoned After and Recovery Ends After still reached them.
 - Fixed saving General Settings turning off consent checking when the chosen consent field had been deleted or its handle changed, as the Consent Field showed None instead of the missing field.
 - Fixed a recovery link from an email sent before a newer cart in another Commerce store took over the recovery showing an empty cart, and breaking add to cart in the first store for that browser.
+- Fixed the upgrade from Abandoned Cart 4 failing with a foreign key error, and leaving the site unavailable, when a 4.x cart belonged to an order from a site that has since been deleted.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.
