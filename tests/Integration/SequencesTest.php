@@ -6,6 +6,7 @@ use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\events\SequenceEvent;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Sequence;
+use verbb\abandonedcart\services\Presets;
 use verbb\abandonedcart\services\Sequences;
 
 use craft\db\Query;
@@ -160,6 +161,47 @@ function sequencePageEmailStats(Sequence $sequence): array
     return $stats;
 }
 
+/**
+ * Posts the New Sequence dialog the way a browser does: a plain form, so a failure would set a flash and return null
+ * rather than JSON. The console test app has no session, so the flash is kept on the controller.
+ */
+function postNewSequenceDialog(array $body): array
+{
+    $app = Craft::$app;
+    $user = new User(['username' => 'new-sequence-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setBodyParams($body);
+    $request->getHeaders()->set('X-Http-Method-Override', 'POST');
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+
+    $app->set('request', $request);
+    $app->set('response', new Response());
+    $app->getUser()->setIdentity($user);
+
+    try {
+        $controller = new class('sequences', AbandonedCart::$plugin) extends SequencesController {
+            public ?string $failFlash = null;
+
+            public function setFailFlash(?string $default = null, array $settings = []): void
+            {
+                $this->failFlash = $default;
+            }
+        };
+
+        return [$controller->actionCreate(), $controller->failFlash];
+    } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+}
+
 function versionCount(Sequence $sequence): int
 {
     return (int)(new Query())->from(Table::SEQUENCE_VERSIONS)->where(['sequenceId' => $sequence->id])->count();
@@ -174,6 +216,37 @@ it('generates a unique hidden handle and places new sequences above the default 
         ->and($second->handle)->toBe('highValueCarts2')
         ->and($order)->toBe(['highValueCarts', 'highValueCarts2', 'everyoneElse'])
         ->and(AbandonedCart::$plugin->getSequences()->getSequenceById($first->id)->audienceSettings)->toBe(['operator' => 'atLeast', 'amount' => 200]);
+});
+
+it('opens a new sequence from the Reminders, Then a Discount preset', function() {
+    [$response, $failFlash] = postNewSequenceDialog(['preset' => Presets::PRESET_REMINDERS_THEN_DISCOUNT]);
+    $sequence = AbandonedCart::$plugin->getSequences()->getSequenceByHandle('remindersThenADiscount');
+
+    expect($failFlash)->toBeNull()
+        ->and($sequence?->name)->toBe('Reminders, Then a Discount')
+        ->and($sequence->enabled)->toBeFalse()
+        ->and($sequence->getEmails())->toHaveCount(3)
+        ->and($response)->toBeInstanceOf(Response::class)
+        ->and($response->getStatusCode())->toBe(302)
+        ->and($response->getHeaders()->get('location'))->toEndWith('abandoned-cart/sequences/' . $sequence->id);
+});
+
+it('makes a valid handle from a name with punctuation', function() {
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $names = [
+        'Reminders, Then a Discount' => 'remindersThenADiscount',
+        'Valentine’s Day' => 'valentinesDay',
+        'Win-back (VIP)' => 'winBackVip',
+        'Spring Sale!' => 'springSale',
+        'Carts over $200' => 'cartsOver200',
+        'Black Friday / Cyber Monday' => 'blackFridayCyberMonday',
+        'Über Carts' => 'uberCarts',
+        'High-Value Carts' => 'highValueCarts',
+        '2024' => 'sequence',
+    ];
+
+    expect(array_map(fn(string $name) => $sequences->generateHandle($name), array_keys($names)))->toBe(array_values($names))
+        ->and(saveSequence(['name' => 'Spring Sale!'])->handle)->toBe('springSale');
 });
 
 it('keeps the default sequence last whatever order is saved', function() {

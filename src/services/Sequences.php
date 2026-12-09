@@ -256,8 +256,10 @@ class Sequences extends Component
 
     public function generateHandle(string $name, ?int $ignoreId = null): string
     {
-        $base = StringHelper::toCamelCase(StringHelper::toAscii($name)) ?: 'sequence';
-        $base = preg_replace('/^[^a-zA-Z]+/', '', $base) ?: 'sequence';
+        // Craft's handle rules drop punctuation such as the comma in "Reminders, Then a Discount", which would otherwise
+        // make an invalid handle that nobody can fix, as sequences have no handle field. Converting to ASCII first keeps
+        // letters like "Ü", whose bytes `toHandle()` can strip before it converts them.
+        $base = StringHelper::toHandle(StringHelper::toAscii($name)) ?: 'sequence';
         $handle = $base;
         $suffix = 1;
 
