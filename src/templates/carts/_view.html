@@ -46,14 +46,24 @@
             <span class="ac-outcome__icon" aria-hidden="true">{{ svg('@appicons/clock.svg') }}</span>
             <div>
                 {% if nextAttempt %}
-                    {% if nextAttempt.dueAt > now %}
+                    {# The run holds every email while sending is paused, and a switched-off sequence's emails until it's on again. #}
+                    {% if sendingPaused %}
+                        <h2>{{ 'Email {position} is held while sending is paused' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
+                    {% elseif sequence and not sequence.enabled %}
+                        <h2>{{ 'Email {position} is held while the sequence is off' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
+                    {% elseif nextAttempt.dueAt > now %}
                         <h2>{{ 'Email {position} sends {time}' | t('abandoned-cart', { position: nextAttempt.position, time: formatter.asRelativeTime(nextAttempt.dueAt) }) }}</h2>
                     {% else %}
                         <h2>{{ 'Email {position} sends on the next run' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
                     {% endif %}
                     <p>{{ '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.' | t('abandoned-cart', { subject: nextAttempt.email.subject ?? '', date: nextAttempt.dueAt | datetime('short') }) }}</p>
                 {% else %}
-                    <h2>{{ 'All emails sent' | t('abandoned-cart') }}</h2>
+                    {% if emailsDeleted %}
+                        <h2>{{ 'No more emails to send' | t('abandoned-cart') }}</h2>
+                        <p>{{ 'This cart’s remaining emails were deleted, so it receives nothing more.' | t('abandoned-cart') }}</p>
+                    {% else %}
+                        <h2>{{ 'All emails sent' | t('abandoned-cart') }}</h2>
+                    {% endif %}
                     {% set lastSent = recovery.attempts | filter(attempt => attempt.status == 'sent') | last %}
 
                     {% if lastSent and lastSent.sentAt %}

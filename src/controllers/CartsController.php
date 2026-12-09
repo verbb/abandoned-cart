@@ -120,15 +120,22 @@ class CartsController extends BaseCpController
         $recoveryIds = array_map(static fn(array $row): int => (int)$row['id'], array_filter($result['rows'], static fn(array $row): bool => $row['kind'] === 'recovery'));
         $progress = $plugin->getReports()->getEmailProgress($recoveryIds);
         $sequences = [];
+        $switchedOff = [];
 
         foreach ($plugin->getSequences()->getAllSequences() as $sequence) {
             $sequences[$sequence->id] = $sequence->name;
+
+            if (!$sequence->enabled) {
+                $switchedOff[$sequence->id] = true;
+            }
         }
+
+        $paused = $plugin->getSettings()->getDeliveryPaused();
 
         $formatter = Craft::$app->getFormatter();
         $users = $this->_userNames(array_filter(array_column($result['rows'], 'customerUserId')));
 
-        $rows = array_map(function(array $row) use ($progress, $sequences, $formatter, $users): array {
+        $rows = array_map(function(array $row) use ($progress, $sequences, $switchedOff, $paused, $formatter, $users): array {
             $isRecovery = $row['kind'] === 'recovery';
             $state = $row['state'];
 
@@ -144,7 +151,7 @@ class CartsController extends BaseCpController
                 'state' => $state,
                 'stateLabel' => self::stateLabels()[$state],
                 'detail' => $isRecovery
-                    ? ($row['reason'] ? (Recovery::endReasonLabels()[$row['reason']] ?? $row['reason']) : ($state === 'recovery' ? $this->_nextLabel($progress[(int)$row['id']] ?? []) : null))
+                    ? ($row['reason'] ? (Recovery::endReasonLabels()[$row['reason']] ?? $row['reason']) : ($state === 'recovery' ? $this->_nextLabel($progress[(int)$row['id']] ?? [], $paused, isset($switchedOff[(int)$row['sequenceId']])) : null))
                     : (SkippedCart::reasonLabels()[$row['reason']] ?? $row['reason']),
                 'abandonedAt' => $formatter->asDatetime(DateTimeHelper::toDateTime($row['abandonedAt']), 'short'),
             ];
@@ -171,13 +178,31 @@ class CartsController extends BaseCpController
         $customer = $recovery->getCustomer();
         $sequence = $recovery->getSequence();
 
+        // The next email that can still go out. A scheduled email deleted from its sequence is cancelled once it's
+        // due, so it's passed over. A cart whose emails after its last sent one were all deleted has no more to come,
+        // both before and after the run cancels them, which `_nextLabel()` mirrors for the Carts list.
+        $nextAttempt = null;
+        $emailsDeleted = false;
+
+        foreach ($attempts as $attempt) {
+            if ($attempt->status === Attempt::STATUS_SENT) {
+                $emailsDeleted = false;
+            } elseif ($attempt->emailId === null && in_array($attempt->status, [Attempt::STATUS_SCHEDULED, Attempt::STATUS_CANCELLED], true)) {
+                $emailsDeleted = true;
+            } elseif ($attempt->status === Attempt::STATUS_SCHEDULED) {
+                $nextAttempt ??= $attempt;
+            }
+        }
+
         return $this->renderTemplate('abandoned-cart/carts/_view', [
             'recovery' => $recovery,
             'order' => $order,
             'recoveredOrder' => $recovery->recoveredOrderId === $recovery->orderId ? $order : $recovery->getRecoveredOrder(),
             'cart' => $order ? CartSummary::fromOrder($order) : null,
             'attempts' => $attempts,
-            'nextAttempt' => $plugin->getAttempts()->getNextScheduledAttempt($recovery),
+            'nextAttempt' => $nextAttempt,
+            'emailsDeleted' => !$nextAttempt && $emailsDeleted,
+            'sendingPaused' => $plugin->getSettings()->getDeliveryPaused(),
             'creditedAttempt' => $recovery->creditedAttemptId ? $plugin->getAttempts()->getAttemptById($recovery->creditedAttemptId) : null,
             'activities' => array_map(static fn(array $activity): array => $activity + ['label' => $plugin->getActivities()->describe($activity)], $activities),
             'customer' => $customer,
@@ -344,10 +369,39 @@ class CartsController extends BaseCpController
         return $matches[1];
     }
 
-    private function _nextLabel(array $steps): ?string
+    /**
+     * The Carts list's detail for a cart in recovery. It follows what the next run will do, so a held email says why
+     * it's held, and a scheduled email deleted from its sequence, which is cancelled rather than sent, is passed over.
+     * A cart whose emails after its last sent one were all deleted, whether still scheduled or already cancelled, has
+     * no more emails to send.
+     */
+    private function _nextLabel(array $steps, bool $paused, bool $sequenceOff): ?string
     {
+        $deleted = false;
+
         foreach ($steps as $step) {
+            // A clicked email was sent.
+            if (in_array($step['status'], [Attempt::STATUS_SENT, 'clicked'], true)) {
+                $deleted = false;
+
+                continue;
+            }
+
+            if ($step['emailId'] === null && in_array($step['status'], [Attempt::STATUS_SCHEDULED, Attempt::STATUS_CANCELLED], true)) {
+                $deleted = true;
+
+                continue;
+            }
+
             if ($step['status'] === Attempt::STATUS_SCHEDULED) {
+                if ($paused) {
+                    return Craft::t('abandoned-cart', 'Email {position} is held while sending is paused', ['position' => $step['position']]);
+                }
+
+                if ($sequenceOff) {
+                    return Craft::t('abandoned-cart', 'Email {position} is held while the sequence is off', ['position' => $step['position']]);
+                }
+
                 $dueAt = DateTimeHelper::toDateTime($step['dueAt']);
 
                 if (!$dueAt || $dueAt <= DateTimeHelper::now()) {
@@ -359,6 +413,10 @@ class CartsController extends BaseCpController
                     'time' => Craft::$app->getFormatter()->asRelativeTime($dueAt),
                 ]);
             }
+        }
+
+        if ($deleted) {
+            return Craft::t('abandoned-cart', 'No more emails to send');
         }
 
         return $steps ? Craft::t('abandoned-cart', 'All emails sent') : null;

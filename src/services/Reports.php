@@ -304,7 +304,7 @@ class Reports extends Component
 
         $clicked = (new Query())->select(['attemptId'])->from([Table::VISITS])->where(['recoveryId' => $recoveryIds, 'result' => 'restored'])->column();
         $rows = (new Query())
-            ->select(['id', 'recoveryId', 'position', 'status', 'dueAt'])
+            ->select(['id', 'recoveryId', 'emailId', 'position', 'status', 'dueAt'])
             ->from([Table::ATTEMPTS])
             ->where(['recoveryId' => $recoveryIds])
             ->orderBy(['position' => SORT_ASC])
@@ -317,6 +317,8 @@ class Reports extends Component
                 'position' => (int)$row['position'],
                 'status' => in_array($row['id'], $clicked) ? 'clicked' : $row['status'],
                 'dueAt' => $row['dueAt'],
+                // Null once the email has been deleted from its sequence.
+                'emailId' => $row['emailId'] !== null ? (int)$row['emailId'] : null,
             ];
         }
 

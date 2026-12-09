@@ -73,6 +73,7 @@
 - Fixed background runs getting slower as a store's order history grew, because finding abandoned carts read every order the store had taken.
 - Fixed Try It With a Real Cart giving the audience as the reason a cart doesn’t match when the cart is from a site the sequence isn’t limited to. It now says which site the cart is from and which sites the sequence is for.
 - Fixed Try It With a Real Cart warning that a sequence lower in the list, such as the default sequence, would take the cart first when the sequence being tried was switched off.
+- Fixed a cart’s page and the Carts screen saying its next email sends on the next run while sending is paused or its sequence is switched off, and misreporting emails that were deleted from its sequence.
 
 ## 5.0.2 - 2026-11-29
 
