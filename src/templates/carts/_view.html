@@ -27,7 +27,8 @@
         <div class="ac-outcome ac-outcome--good">
             <span class="ac-outcome__icon" aria-hidden="true">{{ svg('@appicons/check.svg') }}</span>
             <div>
-                <h2>{{ 'Recovered {amount}' | t('abandoned-cart', { amount: formatter.asCurrency(recovery.orderTotal, currency) }) }}</h2>
+                {# The order can come from another store with its own currency, so its total is shown in that currency, not the cart's. #}
+                <h2>{{ 'Recovered {amount}' | t('abandoned-cart', { amount: formatter.asCurrency(recovery.orderTotal, recoveredOrder.currency ?? currency) }) }}</h2>
                 <p>{{ 'Order {number} on {date}.' | t('abandoned-cart', { number: recoveredOrder ? (recoveredOrder.reference ?: recoveredOrder.shortNumber) : '', date: recovery.recoveredAt | datetime('short') }) }}</p>
                 {% if recoveredOrder and recoveredOrder.id != recovery.orderId %}
                     <p class="light">{{ 'The customer completed a different cart from this one.' | t('abandoned-cart') }}</p>

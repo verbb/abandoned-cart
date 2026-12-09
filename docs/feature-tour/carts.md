@@ -96,7 +96,7 @@ Each item shows its product image, the same one Commerce shows in its product in
 
 ## Recovered Carts
 
-When a cart is recovered, its page shows the amount and the order, which email the order was credited to, whether the customer clicked before ordering or bought without clicking, whether it was their first order, and the discount code they used, if any. [How Recoveries Are Credited](recovery-results.md#how-recoveries-are-credited) explains how credit is decided.
+When a cart is recovered, its page shows the order and its amount in the order's own currency, which email the order was credited to, whether the customer clicked before ordering or bought without clicking, whether it was their first order, and the discount code they used, if any. [How Recoveries Are Credited](recovery-results.md#how-recoveries-are-credited) explains how credit is decided.
 
 ![The page for a recovered cart, headed Recovered $337.00 with the order number, labels reading Credited to "Still thinking it over?", Clicked before ordering, First order and No discount used, and a Journey showing Email 1 sent, Clicked email 2, Email 3 not sent because the order was completed, and Ordered](../../screenshots/cart-recovered.png)
 

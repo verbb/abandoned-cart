@@ -163,7 +163,7 @@
                                     {{- ' · ' ~ formatter.asRelativeTime(row.recoveredAt) -}}
                                 </span>
                             </a>
-                            <strong class="ac-num ac-feed__value">{{ formatter.asCurrency(row.orderTotal, row.currency ?: currency) }}</strong>
+                            <strong class="ac-num ac-feed__value">{{ formatter.asCurrency(row.orderTotal, row.orderCurrency ?: row.currency ?: currency) }}</strong>
                         </li>
                     {% endfor %}
                 </ul>

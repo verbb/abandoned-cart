@@ -645,11 +645,16 @@ class Reports extends Component
         return ['ended' => array_map('intval', $ended), 'skipped' => array_map('intval', $skipped), 'failed' => $failed];
     }
 
+    /**
+     * The latest recovered carts. `currency` is the cart's, and `orderCurrency` the recovering order's, which can
+     * differ when the customer bought from another store. It's null once Commerce has deleted the order.
+     */
     public function getRecentRecoveries(int $limit = 6): array
     {
         return (new Query())
-            ->select(['r.id', 'r.orderTotal', 'r.currency', 'r.recoveredAt', 'r.isFirstOrder', 'r.creditedAttemptId', 'r.clickedBeforeOrder', 'r.couponCode', 'c.email', 'name' => 'u.fullName', 'subject' => 'a.subject'])
+            ->select(['r.id', 'r.orderTotal', 'r.currency', 'orderCurrency' => 'o.currency', 'r.recoveredAt', 'r.isFirstOrder', 'r.creditedAttemptId', 'r.clickedBeforeOrder', 'r.couponCode', 'c.email', 'name' => 'u.fullName', 'subject' => 'a.subject'])
             ->from(['r' => Table::RECOVERIES])
+            ->leftJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[r.recoveredOrderId]]')
             ->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[r.customerId]]')
             ->leftJoin(['u' => '{{%users}}'], '[[u.id]] = [[c.userId]]')
             ->leftJoin(['a' => Table::ATTEMPTS], '[[a.id]] = [[r.creditedAttemptId]]')

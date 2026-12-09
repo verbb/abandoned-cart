@@ -45,7 +45,7 @@ Expand a sequence to compare its emails, with each one's sends, click rate, reco
 
 ## Recent Recoveries
 
-**Recent Recoveries** lists the latest recovered carts, newest first. Each one shows the email the customer clicked before ordering, or a note that they bought without clicking an email, any discount code they used, and a **First order** label for a customer who hadn't ordered before. Select one to open its cart.
+**Recent Recoveries** lists the latest recovered carts, newest first, with each order's amount in its own currency. Each one shows the email the customer clicked before ordering, or a note that they bought without clicking an email, any discount code they used, and a **First order** label for a customer who hadn't ordered before. Select one to open its cart.
 
 When most recoveries name an email, your emails are bringing people back directly. When most say the customer bought without clicking, the reminders may still be helping, but some of those customers would probably have bought anyway.
 
@@ -63,7 +63,7 @@ A strip across the top of the Overview shows the current state of recovery, what
 
 ## Stores That Sell in Several Currencies
 
-On a store that sells in more than one currency, the Overview adds totals from every currency together without converting them, and shows the sum in your primary store's currency. The same applies to the figures on the Sequences screen and customer pages. Read the money figures as a rough guide on these stores, and use each cart's page, which shows its own currency, for exact values.
+On a store that sells in more than one currency, the Overview adds totals from every currency together without converting them, and shows the sum in your primary store's currency. The same applies to the figures on the Sequences screen and customer pages. Read the money figures as a rough guide on these stores, and use each cart's page, which shows every amount in its own currency, for exact values. A customer can buy from a different store than the one they left their cart in, so a cart's page can show the cart's value in one currency and the order that recovered it in another.
 
 ## Carts from Blocked Domains
 
