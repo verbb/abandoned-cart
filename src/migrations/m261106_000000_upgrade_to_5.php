@@ -274,8 +274,9 @@ class m261106_000000_upgrade_to_5 extends Migration
         $settings->passKey = $this->_legacyString('passKey');
         $settings->blockedDomains = $this->_blocklist()['domains'];
 
+        // 4.x accepted any value in the configuration file and used at most 1000, which is also 5.0's maximum.
         if (isset($this->_legacy['maxEnrollmentsPerRun'])) {
-            $settings->maxEnrollmentsPerRun = max(1, $this->_legacyInt('maxEnrollmentsPerRun'));
+            $settings->maxEnrollmentsPerRun = min(1000, max(1, $this->_legacyInt('maxEnrollmentsPerRun')));
         }
 
         // 4.x kept unfinished carts for 90 days by default. A changed value carries over; the default gives way to 5.0's.

@@ -782,6 +782,41 @@ it('runs safely on a fresh 5.0 install', function() {
         ->and(AbandonedCart::$plugin->getSequences()->getAllSequences())->toHaveCount($sequences);
 });
 
+it('caps a 4.x configuration file maxEnrollmentsPerRun above 1000 instead of stopping the upgrade', function() {
+    // 4.x accepted any value in config/abandoned-cart.php and used at most 1000. 5.0's settings reject more than 1000.
+    $configFile = Craft::$app->getPath()->getConfigPath() . '/abandoned-cart.php';
+    $original = file_exists($configFile) ? file_get_contents($configFile) : null;
+
+    try {
+        rebuildLegacyInstall([
+            'pluginName' => 'Abandoned Carts',
+            'restoreExpiryHours' => 48,
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'maxEnrollmentsPerRun' => 100,
+            'recoveryUrl' => 'shop/cart',
+            'blacklist' => '',
+        ], true);
+        file_put_contents($configFile, "<?php\n\nreturn ['maxEnrollmentsPerRun' => 2000];\n");
+
+        upgradeToFive();
+
+        $applied = (new Query())->from(CraftTable::MIGRATIONS)->where(['track' => 'plugin:abandoned-cart', 'name' => 'm261106_000000_upgrade_to_5'])->exists();
+
+        expect($applied)->toBeTrue()
+            ->and(Craft::$app->getProjectConfig()->get('plugins.abandoned-cart.settings.maxEnrollmentsPerRun'))->toBe(1000)
+            ->and(AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun)->toBe(1000);
+    } finally {
+        if ($original !== null) {
+            file_put_contents($configFile, $original);
+        } else {
+            @unlink($configFile);
+        }
+
+        restoreFreshInstall([]);
+    }
+});
+
 it('links the 4.x reminder templates on an environment that receives the upgrade through project config', function() {
     $projectConfig = Craft::$app->getProjectConfig();
 

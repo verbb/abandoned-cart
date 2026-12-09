@@ -73,7 +73,7 @@ Once every environment has upgraded, update the file using this mapping:
 
 Settings ending in `Minutes` take minutes, where the 4.x settings they replace took hours. `historyRetentionDays` is still in days. The recovery period is also measured differently. In 4.x it ran from the last reminder sent, and in Abandoned Cart 5 it starts when the cart is abandoned, so it needs to cover the whole sequence.
 
-`maxEnrollmentsPerRun` was a control panel field in 4.x. Its converted value carries over, but you can only change it from the configuration file.
+`maxEnrollmentsPerRun` was a control panel field in 4.x. Its converted value carries over, but you can only change it from the configuration file. A value above `1000` converts to `1000`, the most 4.x used and the most Abandoned Cart 5 accepts, so lower it to `1000` or less in your configuration file too.
 
 A 4.x setting that pointed at an environment variable is converted according to whether its Abandoned Cart 5 replacement accepts one. `returnUrl` and `passKey` do, so a reference such as `$CART_RETURN_URL` carries over unchanged. Email subjects, discount codes and email template paths don't, so the migration replaces the reference with its value on the environment running the upgrade. Each environment converts its own subjects and discount codes, and email template paths arrive through project config with the value from the environment that upgraded first. Changing those environment variables afterwards has no effect, so if a discount code or template differed between environments, check each environment's emails after upgrading and set the values you need on the sequence page or in **Abandoned Carts → Settings → Email Templates**.
 
