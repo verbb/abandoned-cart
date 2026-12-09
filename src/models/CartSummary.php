@@ -70,7 +70,8 @@ class CartSummary extends Model
 
     public static function sample(?int $siteId = null): self
     {
-        // Prices show in the store's own currency: the site's store, or else the primary store.
+        // The sample belongs to the site's store, or else the primary store, so it shows that store's name and
+        // prices in its currency, as a real cart from that store would.
         $stores = Commerce::getInstance()?->getStores();
         $store = ($siteId ? $stores?->getStoreBySiteId($siteId) : null) ?? $stores?->getPrimaryStore();
 
@@ -80,6 +81,7 @@ class CartSummary extends Model
             'lastName' => 'Hart',
             'number' => 'sample',
             'siteId' => $siteId,
+            'storeId' => $store?->id,
             'currency' => $store?->getCurrency()?->getCode() ?? 'USD',
             'total' => 238,
             'subtotal' => 238,

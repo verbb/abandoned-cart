@@ -20,6 +20,7 @@
 - Fixed recovery links in emails already sent applying the email’s current discount code, so changing or clearing the code, or deleting the email or its sequence, took away the code the customer was sent.
 - Fixed the Carts and Customers screens’ search matching letter case exactly on PostgreSQL, so an email address or name typed in a different case found nothing.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
+- Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 
 ## 5.0.2 - 2026-11-29
 

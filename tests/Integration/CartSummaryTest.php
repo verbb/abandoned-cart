@@ -1,5 +1,6 @@
 <?php
 
+use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\models\CartSummary;
 
 use craft\elements\Asset;
@@ -94,5 +95,27 @@ it('prices the sample cart in the store’s currency', function() {
             ->and(CartSummary::sample($site->id)->formatMoney(238))->not->toBe(Craft::$app->getFormatter()->asCurrency(238, 'USD'));
     } finally {
         $store->setCurrency($original);
+    }
+});
+
+it('gives the sample cart the store whose currency it uses, so its store name matches real emails', function() {
+    $site = Craft::$app->getSites()->getPrimarySite();
+    $store = Commerce::getInstance()->getStores()->getPrimaryStore();
+    $original = $store->getName(false);
+    $renderer = AbandonedCart::$plugin->getEmailRenderer();
+
+    // The stores service keeps one instance of each store, so this stands in for a store named unlike the site.
+    $store->setName('Sample Store ' . $site->id);
+
+    try {
+        $real = CartSummary::fromOrder($this->createCart('store-name@example.test'));
+
+        expect($renderer->getStoreName($real))->toBe('Sample Store ' . $site->id)
+            ->and($renderer->getStoreName(CartSummary::sample($site->id)))->toBe('Sample Store ' . $site->id)
+            ->and($renderer->getStoreName(CartSummary::sample()))->toBe('Sample Store ' . $site->id)
+            ->and(CartSummary::sample($site->id)->storeId)->toBe($store->id)
+            ->and(CartSummary::sample()->storeId)->toBe($store->id);
+    } finally {
+        $store->setName($original);
     }
 });
