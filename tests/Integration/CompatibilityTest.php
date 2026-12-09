@@ -6,8 +6,48 @@ use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\services\Carts;
 
 use yii\base\Event;
+use yii\console\ExitCode;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
+
+/**
+ * Swallows writes to STDOUT while attached, so a test can see what a console command printed.
+ */
+class CompatibilityStdoutCapture extends php_user_filter
+{
+    public static string $output = '';
+
+    public function filter($in, $out, &$consumed, bool $closing): int
+    {
+        while ($bucket = stream_bucket_make_writeable($in)) {
+            self::$output .= $bucket->data;
+            $consumed += $bucket->datalen;
+        }
+
+        return PSFS_FEED_ME;
+    }
+}
+
+/**
+ * Runs the 4.x console command through Craft, as cron would, returning its exit code and what it printed to STDOUT.
+ */
+function runScheduleEmails(array $params): array
+{
+    if (!in_array('abandoned-cart-stdout-capture', stream_get_filters(), true)) {
+        stream_filter_register('abandoned-cart-stdout-capture', CompatibilityStdoutCapture::class);
+    }
+
+    CompatibilityStdoutCapture::$output = '';
+    $filter = stream_filter_append(STDOUT, 'abandoned-cart-stdout-capture', STREAM_FILTER_WRITE);
+
+    try {
+        $exitCode = Craft::$app->runAction('abandoned-cart/reminders/schedule-emails', $params);
+    } finally {
+        stream_filter_remove($filter);
+    }
+
+    return [$exitCode, CompatibilityStdoutCapture::$output];
+}
 
 it('passes each email through 4.x beforeMailSend handlers in compatibility mode', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
@@ -50,4 +90,24 @@ it('lets a 4.x handler stop an email, and ignores 4.x handlers with compatibilit
     }
 
     expect($summary['sent'])->toBe(1)->and($calls)->toBe(1);
+});
+
+it('accepts 4.x’s --silent option on the 4.x console command, and runs without output', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('legacy.silent@example.test', idleMinutes: 90);
+    $before = $this->sentMailCount();
+
+    // `php craft abandoned-cart/reminders/schedule-emails --silent`, as 4.0.10 and later accepted.
+    [$exitCode, $output] = runScheduleEmails(['silent' => true]);
+
+    expect($exitCode)->toBe(ExitCode::OK)
+        ->and($output)->toBe('')
+        ->and($this->sentMailCount())->toBe($before + 1);
+
+    // Without the option, the command still prints the deprecation notice and the run's summary.
+    [$exitCode, $output] = runScheduleEmails([]);
+
+    expect($exitCode)->toBe(ExitCode::OK)
+        ->and($output)->toContain('abandoned-cart/reminders/schedule-emails is deprecated')
+        ->and($output)->toContain('Enrolled 0');
 });

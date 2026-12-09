@@ -231,6 +231,8 @@ The background run's command is now `abandoned-cart/recoveries/run`. It finds ab
 
 While compatibility mode is on, `abandoned-cart/reminders/schedule-emails` runs the new command and logs a deprecation warning. With compatibility mode off, it exits with an error.
 
+If your cron job passes `--silent`, the old command still accepts it and prints nothing. Leave the option off when you switch to `abandoned-cart/recoveries/run`, which doesn't accept it.
+
 ### HTTP Trigger
 
 While compatibility mode is on, the 4.x scheduler URL, `actions/abandoned-cart/carts/find-carts`, keeps working, so a scheduled request that called it in 4.x carries on sending. The upgrade keeps your `passKey`, and the request works as it did in 4.x, as a POST with the key in an `Authorization: Bearer` header. It now runs the 5.0 scheduler and responds with a JSON summary of the run instead of redirecting to the control panel. Each call logs a deprecation warning, and System Status labels the Scheduler card **Started by the 4.x URL** while runs come from it.
