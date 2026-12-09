@@ -12,15 +12,23 @@ use verbb\abandonedcart\services\Sequences;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
+use craft\enums\PropagationMethod;
 use craft\helpers\App;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
+use craft\models\FieldLayout;
 use craft\web\Request;
 use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
 use craft\web\View;
 
 use craft\commerce\elements\Order;
+
+use craft\commerce\elements\Product;
+use craft\commerce\elements\Variant;
+use craft\commerce\models\ProductType;
+use craft\commerce\models\ProductTypeSite;
+use craft\commerce\Plugin as Commerce;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -413,6 +421,91 @@ it('matches the Products audience on the products chosen, and nothing else', fun
     // There's no category setting. One left in a sequence's settings is ignored.
     $sequence->audienceSettings = ['match' => 'any', 'productIds' => [], 'categoryIds' => [123]];
     expect($audiences->matches($sequence, $cart))->toBeFalse();
+});
+
+it('shows every chosen product in the sequence editor, whichever site it’s in and once it’s deleted, so saving keeps them', function() {
+    $sites = Craft::$app->getSites();
+    $suffix = strtolower(StringHelper::randomString(6));
+    $siteUid = StringHelper::UUID();
+
+    // A second site, inserted directly so no project config or propagation runs. It's removed again before the
+    // rollback, so later tests don't find it in the sites cache.
+    Db::insert(CraftTable::SITES, [
+        'groupId' => $sites->getPrimarySite()->groupId,
+        'primary' => false,
+        'enabled' => 'true',
+        'name' => 'Second ' . $suffix,
+        'handle' => 'second' . $suffix,
+        'language' => 'en-US',
+        'hasUrls' => false,
+        'sortOrder' => 99,
+        'uid' => $siteUid,
+    ]);
+    $siteId = (int)Db::idByUid(CraftTable::SITES, $siteUid);
+    $sites->refreshSites();
+
+    try {
+        // A product that only exists in the second site, as with a product type that isn't set up for the primary site.
+        $type = new ProductType(['name' => 'Second Site Range ' . $suffix, 'handle' => 'secondSiteRange' . $suffix, 'maxVariants' => 1, 'hasProductTitleField' => true, 'hasVariantTitleField' => true, 'propagationMethod' => PropagationMethod::All]);
+        $type->setSiteSettings([$siteId => new ProductTypeSite(['siteId' => $siteId, 'hasUrls' => false, 'enabledByDefault' => true])]);
+        $type->getBehavior('productFieldLayout')->setFieldLayout(new FieldLayout(['type' => Product::class]));
+        $type->getBehavior('variantFieldLayout')->setFieldLayout(new FieldLayout(['type' => Variant::class]));
+        expect(Commerce::getInstance()->getProductTypes()->saveProductType($type))->toBeTrue();
+
+        $elsewhere = new Product(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Bravo ' . $suffix, 'slug' => 'bravo-' . $suffix, 'postDate' => new DateTime(), 'enabled' => true]);
+        expect(Craft::$app->getElements()->saveElement($elsewhere))->toBeTrue();
+
+        $live = $this->createVariant()->primaryOwnerId;
+        $deleted = $this->createVariant()->primaryOwnerId;
+        expect(Craft::$app->getElements()->deleteElementById($deleted, Product::class))->toBeTrue();
+
+        $chosen = [$elsewhere->id, $live, $deleted];
+        $sequence = saveSequence(['audienceType' => Sequence::AUDIENCE_PRODUCTS, 'audienceSettings' => ['match' => 'all', 'productIds' => $chosen]]);
+
+        $controller = new SequencesController('sequences', AbandonedCart::$plugin);
+        $products = (fn(Sequence $sequence): array => $this->_chosenProducts($sequence))->call($controller, $sequence);
+
+        expect(array_map(static fn(Product $product): int => $product->id, $products))->toBe($chosen)
+            ->and(array_map(static fn(Product $product): bool => (bool)$product->trashed, $products))->toBe([false, false, true]);
+
+        // The field posts the products it shows, so a rename-only save keeps the audience as it was.
+        $response = postSequenceForm($sequence, ['name' => 'Renamed', 'audienceType' => Sequence::AUDIENCE_PRODUCTS, 'audienceSettings' => ['match' => 'all', 'productIds' => array_map(static fn(Product $product): int => $product->id, $products)]]);
+
+        expect($response->getStatusCode())->toBe(200)
+            ->and(AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id)->audienceSettings['productIds'])->toBe($chosen);
+    } finally {
+        Db::delete(CraftTable::SITES, ['id' => $siteId]);
+        $sites->refreshSites();
+    }
+});
+
+it('counts chosen products that were deleted permanently, so the sequence editor can say the next save drops them', function() {
+    $live = $this->createVariant()->primaryOwnerId;
+    $trashed = $this->createVariant()->primaryOwnerId;
+    $purged = $this->createVariant()->primaryOwnerId;
+    expect(Craft::$app->getElements()->deleteElementById($trashed, Product::class))->toBeTrue()
+        ->and(Craft::$app->getElements()->deleteElementById($purged, Product::class, hardDelete: true))->toBeTrue();
+
+    $sequence = saveSequence(['audienceType' => Sequence::AUDIENCE_PRODUCTS, 'audienceSettings' => ['match' => 'all', 'productIds' => [$live, $purged, $trashed]]]);
+
+    $controller = new SequencesController('sequences', AbandonedCart::$plugin);
+    [$products, $missing] = (function(Sequence $sequence): array {
+        $products = $this->_chosenProducts($sequence);
+
+        return [$products, $this->_missingProductCount($sequence, $products)];
+    })->call($controller, $sequence);
+
+    // The purged product can't be loaded, so it has no chip, and the editor shows a count in its place.
+    expect(array_map(static fn(Product $product): int => $product->id, $products))->toBe([$live, $trashed])
+        ->and($missing)->toBe(1);
+
+    // Nothing chosen, or everything still loadable, means nothing to warn about.
+    $loadable = saveSequence(['audienceType' => Sequence::AUDIENCE_PRODUCTS, 'audienceSettings' => ['match' => 'any', 'productIds' => [$live, $trashed]]]);
+    $empty = saveSequence(['audienceType' => Sequence::AUDIENCE_PRODUCTS, 'audienceSettings' => ['match' => 'any', 'productIds' => []]]);
+    $count = fn(Sequence $sequence): int => (fn(Sequence $sequence): int => $this->_missingProductCount($sequence, $this->_chosenProducts($sequence)))->call($controller, $sequence);
+
+    expect($count($loadable))->toBe(0)
+        ->and($count($empty))->toBe(0);
 });
 
 it('tries a real cart against a switched-off sequence as if it were on in its place in the list', function() {

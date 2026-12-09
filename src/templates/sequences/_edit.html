@@ -110,6 +110,25 @@
                     elements: products,
                     limit: null,
                 }) }}
+
+                {# A deleted product's chip looks like any other, so say which ones are deleted and what that does to the audience. #}
+                {% set deletedProducts = products | filter(product => product.trashed) %}
+                {% if deletedProducts %}
+                    <p class="warning has-icon mt-s">
+                        <span class="icon" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                        <span>{{ '{count, plural, =1{{products} has been deleted, so no cart can contain it. With “all of these products”, this sequence matches no carts until you remove it here and save, or restore it in Commerce.} other{{products} have been deleted, so no cart can contain them. With “all of these products”, this sequence matches no carts until you remove them here and save, or restore them in Commerce.}}' | t('abandoned-cart', { count: deletedProducts | length, products: deletedProducts | map(product => product.title) | join(', ') }) }}</span>
+                    </p>
+                {% endif %}
+
+                {# Products deleted permanently, or only in deleted sites, can't be loaded, so they have no chip at all and the next save drops them. #}
+                {% if missingProductCount %}
+                    <p class="warning has-icon mt-s">
+                        <span class="icon" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                        <span>{{ '{count, plural, =1{One chosen product no longer exists, so no cart can contain it, and saving this sequence removes it. With “all of these products”, this sequence matches no carts until then.} other{# chosen products no longer exist, so no cart can contain them, and saving this sequence removes them. With “all of these products”, this sequence matches no carts until then.}}' | t('abandoned-cart', { count: missingProductCount }) }}</span>
+                    </p>
+                {% endif %}
             </div>
 
             <div class="ac-audience-detail" data-ac-audience-detail="custom"{% if sequence.audienceType != 'custom' %} hidden{% endif %}>

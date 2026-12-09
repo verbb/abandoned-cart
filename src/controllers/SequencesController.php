@@ -76,6 +76,7 @@ class SequencesController extends BaseCpController
         $settings = $plugin->getSettings();
 
         $condition = $plugin->getAudiences()->createOrderCondition($sequence->audienceSettings['condition'] ?? []);
+        $products = $this->_chosenProducts($sequence);
 
         return $this->renderTemplate('abandoned-cart/sequences/_edit', [
             'sequence' => $sequence,
@@ -87,7 +88,8 @@ class SequencesController extends BaseCpController
             'audiences' => $plugin->getAudiences()->getAllAudiences(),
             'audienceDescription' => $plugin->getAudiences()->describe($sequence),
             'conditionHtml' => $condition->getBuilderHtml(),
-            'products' => $this->_chosenProducts($sequence),
+            'products' => $products,
+            'missingProductCount' => $this->_missingProductCount($sequence, $products),
             'inRecovery' => $plugin->getReports()->countActiveRecoveries($sequence->id),
             'settings' => $settings,
             'emailTemplates' => $plugin->getEmailTemplates()->getAllTemplates(),
@@ -424,12 +426,46 @@ class SequencesController extends BaseCpController
     /**
      * The products a Products audience has chosen, in the order they were chosen. None chosen means none: an empty
      * `id()` would match every product.
+     *
+     * The audience matches on the stored IDs alone, so this looks in every site and includes deleted products. The
+     * field only posts the products it shows, so one it left out would be dropped from the audience by the next save.
      */
     private function _chosenProducts(Sequence $sequence): array
     {
-        $ids = array_values(array_filter(array_map('intval', (array)($sequence->audienceSettings['productIds'] ?? []))));
+        $ids = $this->_chosenProductIds($sequence);
 
-        return $ids ? Product::find()->id($ids)->fixedOrder()->status(null)->all() : [];
+        if (!$ids) {
+            return [];
+        }
+
+        return Product::find()
+            ->id($ids)
+            ->site('*')
+            ->unique()
+            ->trashed(null)
+            ->status(null)
+            ->fixedOrder()
+            ->all();
+    }
+
+    /**
+     * How many chosen products couldn't be loaded at all, because they were deleted permanently or only exist in
+     * deleted sites. They have no chip in the Products field, so the next save drops them without anyone seeing it,
+     * and until then an "all of these products" audience still requires them. The editor warns with this count.
+     */
+    private function _missingProductCount(Sequence $sequence, array $products): int
+    {
+        $loadedIds = array_map(static fn(Product $product): int => (int)$product->id, $products);
+
+        return count(array_diff(array_unique($this->_chosenProductIds($sequence)), $loadedIds));
+    }
+
+    /**
+     * The product IDs a Products audience has stored, in the order they were chosen.
+     */
+    private function _chosenProductIds(Sequence $sequence): array
+    {
+        return array_values(array_filter(array_map('intval', (array)($sequence->audienceSettings['productIds'] ?? []))));
     }
 
     /**
