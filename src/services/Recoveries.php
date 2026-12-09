@@ -134,7 +134,19 @@ class Recoveries extends Component
                 'skipped' => 0,
             ];
 
-            foreach ($this->discover($now) as $order) {
+            $state = AbandonedCart::$plugin->getState();
+            $after = $state->get(State::ENROLLMENT_CURSOR);
+            $orders = $this->discover($now, is_array($after) ? $after : null);
+
+            // Carts still waiting for their sequence stay unhandled, so a full run may have looked only at those. The
+            // next run carries on after the last cart here, and starts from the oldest again once it gets to the end.
+            // The cursor holds the column `discover()` orders by, which can be a moment off the order's own
+            // `dateUpdated`. It's read before enrolling, so an event handler that saves the cart can't move it.
+            $last = count($orders) >= AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun ? end($orders) : null;
+            $lastUpdated = $last ? (new Query())->select(['dateUpdated'])->from([CraftTable::ELEMENTS])->where(['id' => $last->id])->scalar() : null;
+            $cursor = is_string($lastUpdated) && $lastUpdated !== '' ? ['dateUpdated' => $lastUpdated, 'id' => $last->id] : null;
+
+            foreach ($orders as $order) {
                 $result = $this->enroll($order, $now);
 
                 if ($result instanceof Recovery) {
@@ -144,9 +156,10 @@ class Recoveries extends Component
                 }
             }
 
+            $state->set(State::ENROLLMENT_CURSOR, $cursor);
+
             $summary += AbandonedCart::$plugin->getAttempts()->sendDue($now);
 
-            $state = AbandonedCart::$plugin->getState();
             $state->set(State::LAST_RUN_AT, $now->format(DATE_ATOM));
             $state->set(State::LAST_RUN_SUMMARY, $summary);
             AbandonedCart::$plugin->getRuns()->record($trigger, $now, (int)round((microtime(true) - $started) * 1000), $summary);
@@ -181,11 +194,12 @@ class Recoveries extends Component
 
     /**
      * Carts that have been idle long enough for at least one switched-on sequence and haven't been handled for this
-     * abandonment yet. Carts that changed while in recovery move their remaining emails later instead.
+     * abandonment yet. Carts that changed while in recovery move their remaining emails later instead. `$after` holds
+     * the `dateUpdated` and `id` of the last cart an earlier run looked at, to carry on from there.
      *
      * @return Order[]
      */
-    public function discover(DateTime $now): array
+    public function discover(DateTime $now, ?array $after = null): array
     {
         $sequences = AbandonedCart::$plugin->getSequences()->getEnabledSequences();
 
@@ -214,17 +228,30 @@ class Recoveries extends Component
             ->where('[[h.orderId]] = [[elements.id]]')
             ->andWhere('[[h.abandonedAt]] >= [[elements.dateUpdated]]');
 
-        return Order::find()
+        $query = Order::find()
             ->isCompleted(false)
             ->hasLineItems(true)
             ->email(':notempty:')
             ->dateUpdated(['and', '<= ' . $latest->format(DATE_ATOM), '>= ' . $earliest->format(DATE_ATOM)])
             ->andWhere(['not exists', $handled(Table::RECOVERIES)])
             ->andWhere(['not exists', $handled(Table::SKIPPED_CARTS)])
-            ->orderBy(['elements.dateUpdated' => SORT_ASC])
+            ->orderBy(['elements.dateUpdated' => SORT_ASC, 'elements.id' => SORT_ASC])
             ->limit(AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun)
-            ->status(null)
-            ->all();
+            ->status(null);
+
+        $afterUpdated = $after['dateUpdated'] ?? null;
+        $afterId = $after['id'] ?? null;
+
+        // A malformed cursor is ignored rather than compared against the column, which some databases reject.
+        if (is_string($afterUpdated) && $afterUpdated !== '' && is_int($afterId)) {
+            $query->andWhere([
+                'or',
+                ['>', 'elements.dateUpdated', $afterUpdated],
+                ['and', ['elements.dateUpdated' => $afterUpdated], ['>', 'elements.id', $afterId]],
+            ]);
+        }
+
+        return $query->all();
     }
 
     /**

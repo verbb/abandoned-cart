@@ -23,6 +23,7 @@ class State extends Component
     public const EMAILS_REVIEWED_AT = 'emailsReviewedAt';
     public const FIRST_SENT_AT = 'firstSentAt';
     public const CLI_PHP_BINARY = 'cliPhpBinary';
+    public const ENROLLMENT_CURSOR = 'enrollmentCursor';
 
 
     // Public Methods

@@ -91,6 +91,55 @@ it('gives each cart the first sequence it matches, from the top', function() {
         ->and($sequenceFor('small@example.test'))->toBe(AbandonedCart::$plugin->getSequences()->getFallbackSequence()->id);
 });
 
+it('reaches carts beyond those still waiting for a slower sequence when a run is full', function() {
+    AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun = 2;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $presets = AbandonedCart::$plugin->getPresets();
+    $highValue = $presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_HIGH_VALUE_CARTS), ['audienceSettings' => ['operator' => 'atLeast', 'amount' => 100]]);
+    $this->turnOn($highValue, '-3 days');
+    $fallback = $sequences->getFallbackSequence();
+    $fallback->abandonedAfterMinutes = 1440;
+    $fallback = $this->turnOn($fallback, '-3 days');
+
+    // Older carts that match the default sequence and wait a day for it, ahead of a cart ready for High-Value Carts.
+    $small = $this->createVariant(20);
+    $this->createCart('waiting.one@example.test', $small, idleMinutes: 600);
+    $this->createCart('waiting.two@example.test', $small, idleMinutes: 500);
+    $this->createCart('waiting.three@example.test', $small, idleMinutes: 400);
+    $big = $this->createCart('big.spender@example.test', $this->createVariant(150), idleMinutes: 90);
+
+    $first = engine()->run();
+    $second = engine()->run();
+    $recoveriesFor = fn(string $email) => engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email)?->id ?? 0);
+
+    expect($first)->toMatchArray(['enrolled' => 0, 'skipped' => 0])
+        ->and($second)->toMatchArray(['enrolled' => 1, 'skipped' => 0])
+        ->and($recoveriesFor('big.spender@example.test')[0]->orderId)->toBe($big->id)
+        ->and($recoveriesFor('big.spender@example.test')[0]->sequenceId)->toBe($highValue->id)
+        // The waiting carts still wait for the first sequence they match.
+        ->and($recoveriesFor('waiting.one@example.test'))->toBe([])
+        ->and($recoveriesFor('waiting.three@example.test'))->toBe([]);
+
+    // Once the later carts are done, runs go back to the oldest carts, which are enrolled when their wait is over.
+    engine()->run();
+    expect(engine()->run(new DateTime('+1 day')))->toMatchArray(['enrolled' => 2])
+        ->and($recoveriesFor('waiting.one@example.test')[0]->sequenceId)->toBe($fallback->id)
+        ->and($recoveriesFor('waiting.two@example.test')[0]->sequenceId)->toBe($fallback->id);
+});
+
+it('ignores a malformed enrolment cursor and enrols as usual', function(mixed $cursor) {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('amelia.hart@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getState()->set(State::ENROLLMENT_CURSOR, $cursor);
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 1])
+        ->and(AbandonedCart::$plugin->getState()->get(State::ENROLLMENT_CURSOR))->toBeNull();
+})->with([
+    'no date' => [['dateUpdated' => false, 'id' => 1]],
+    'date as a list' => [['dateUpdated' => ['2000-01-01 00:00:00'], 'id' => 1]],
+    'not a cursor' => ['2000-01-01 00:00:00'],
+]);
+
 it('only takes carts abandoned after a sequence was turned on', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), 'now');
     $this->createCart('old.cart@example.test', idleMinutes: 180);
