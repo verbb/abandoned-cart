@@ -1062,3 +1062,116 @@ it('enrols a cart restored from the trash again once the customer changes it aft
         ->and($active[0]->abandonedAt)->toEqual($changedAt)
         ->and(attemptStatuses($active[0]))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED, Attempt::STATUS_SCHEDULED]);
 });
+
+it('ends the recovery of a cart deleted to the trash on the next run, without moving its emails', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('trashed.cart@example.test', idleMinutes: 90);
+    engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('trashed.cart@example.test')->id)[0];
+    $due = array_map(fn(Attempt $attempt) => $attempt->dueAt, $recovery->getAttempts());
+
+    // Commerce's Orders screen trashes a cart, which also moves the element's `dateUpdated`.
+    Craft::$app->getElements()->deleteElement($order);
+
+    $summary = engine()->run();
+    $recovery = engine()->getRecoveryById($recovery->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), 'type');
+
+    expect($summary['ended'])->toBe(1)
+        ->and($recovery->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($recovery->endReason)->toBe(Recovery::END_ORDER_REMOVED)
+        ->and(attemptStatuses($recovery))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED])
+        ->and(array_map(fn(Attempt $attempt) => $attempt->dueAt, $recovery->getAttempts()))->toEqual($due)
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
+it('doesn’t move later emails when a cart in recovery is trashed', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('trashed.waiting@example.test', idleMinutes: 90);
+    engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('trashed.waiting@example.test')->id)[0];
+    $due = array_map(fn(Attempt $attempt) => $attempt->dueAt, $recovery->getAttempts());
+
+    // Before a run's sweep has ended it, such as when the sweep's batch is full.
+    Craft::$app->getElements()->deleteElement($order);
+    engine()->rescheduleChangedCarts();
+
+    $after = engine()->getRecoveryById($recovery->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), 'type');
+
+    expect($after->abandonedAt)->toEqual($recovery->abandonedAt)
+        ->and(array_map(fn(Attempt $attempt) => $attempt->dueAt, $after->getAttempts()))->toEqual($due)
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
+it('leaves a cart restored from the trash out of recovery, without sending its emails again', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('restored.cart@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.cart@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    Craft::$app->getElements()->deleteElement($order);
+    engine()->run();
+    Craft::$app->getElements()->restoreElement(craft\commerce\elements\Order::find()->id($order->id)->status(null)->trashed(true)->one());
+    engine()->run();
+
+    // A day later, email 2 of the original schedule has fallen due.
+    $later = engine()->run(new DateTime('+1 day'));
+
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+    $recovery = engine()->getRecoveryById($recovery->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), 'type');
+
+    expect($later)->toMatchArray(['sent' => 0, 'enrolled' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recovery->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($recovery->endReason)->toBe(Recovery::END_ORDER_REMOVED)
+        ->and(attemptStatuses($recovery))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED])
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
+it('doesn’t send the whole sequence again to a cart restored from the trash after its last email', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-5 days');
+    $order = $this->createCart('restored.finished@example.test', idleMinutes: 4400);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.finished@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $sent = attemptStatuses($recovery);
+
+    Craft::$app->getElements()->deleteElement($order);
+    engine()->run();
+    Craft::$app->getElements()->restoreElement(craft\commerce\elements\Order::find()->id($order->id)->status(null)->trashed(true)->one());
+    $later = engine()->run(new DateTime('+2 hours'));
+
+    expect($sent)->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT, Attempt::STATUS_SENT])
+        ->and($later)->toMatchArray(['sent' => 0, 'enrolled' => 0])
+        ->and(engine()->getRecoveriesByCustomerId($customer->id))->toHaveCount(1)
+        ->and(engine()->getRecoveryById($recovery->id)->endReason)->toBe(Recovery::END_ORDER_REMOVED);
+});
+
+it('enrols a cart restored from the trash again once the customer changes it', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('restored.changed@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.changed@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    Craft::$app->getElements()->deleteElement($order);
+    engine()->run();
+    Craft::$app->getElements()->restoreElement(craft\commerce\elements\Order::find()->id($order->id)->status(null)->trashed(true)->one());
+
+    // The customer changes the restored cart and leaves it again.
+    $restored = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    Craft::$app->getElements()->saveElement($restored, false);
+    $changedAt = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one()->dateUpdated;
+
+    $later = engine()->run(new DateTime('+2 hours'));
+    $active = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->getIsActive()));
+
+    expect($later['enrolled'])->toBe(1)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->not->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($order->id)
+        ->and($active[0]->abandonedAt)->toEqual($changedAt);
+});

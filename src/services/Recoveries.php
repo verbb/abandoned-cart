@@ -563,16 +563,30 @@ class Recoveries extends Component
     public function sweep(DateTime $now): int
     {
         $ended = 0;
+
+        // Deleting a cart from Commerce's Orders screen only trashes it, so its recovery keeps the `orderId` until the
+        // cart is permanently deleted. A trashed cart ends its recovery as deleted straight away, not once its next
+        // email falls due. The flag comes from the query that picks the rows, so a cart restored in between isn't ended
+        // as expired before its time.
+        $trashed = (new Query())
+            ->select(['e.id'])
+            ->from(['e' => CraftTable::ELEMENTS])
+            ->where('[[e.id]] = ' . Table::RECOVERIES . '.[[orderId]]')
+            ->andWhere(['not', ['e.dateDeleted' => null]]);
+
         $rows = $this->_createRecoveryQuery()
+            ->addSelect(['trashedOrderId' => $trashed])
             ->where(['status' => Recovery::STATUS_ACTIVE])
-            ->andWhere(['or', ['<=', 'expiresAt', Db::prepareDateForDb($now)], ['orderId' => null]])
+            ->andWhere(['or', ['<=', 'expiresAt', Db::prepareDateForDb($now)], ['orderId' => null], ['exists', $trashed]])
             ->limit(500)
             ->all();
 
         foreach ($rows as $row) {
+            $isTrashed = !empty($row['trashedOrderId']);
+            unset($row['trashedOrderId']);
             $recovery = new Recovery($row);
 
-            if (!$recovery->orderId) {
+            if (!$recovery->orderId || $isTrashed) {
                 $this->endRecovery($recovery, Recovery::END_ORDER_REMOVED);
             } else {
                 $unsent = (int)(new Query())->from([Table::ATTEMPTS])->where(['recoveryId' => $recovery->id, 'status' => [Attempt::STATUS_SCHEDULED, Attempt::STATUS_SENDING]])->count();
@@ -595,7 +609,8 @@ class Recoveries extends Component
             ->from(['r' => Table::RECOVERIES])
             ->innerJoin(['elements' => '{{%elements}}'], '[[elements.id]] = [[r.orderId]]')
             ->innerJoin(['o' => '{{%commerce_orders}}'], '[[o.id]] = [[r.orderId]]')
-            ->where(['r.status' => Recovery::STATUS_ACTIVE, 'o.isCompleted' => false])
+            // Trashing a cart also moves its `dateUpdated`, but that's staff deleting it, not the customer changing it.
+            ->where(['r.status' => Recovery::STATUS_ACTIVE, 'o.isCompleted' => false, 'elements.dateDeleted' => null])
             ->andWhere('[[elements.dateUpdated]] > [[r.abandonedAt]]')
             ->limit(500)
             ->all();
