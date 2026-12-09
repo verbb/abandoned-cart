@@ -245,16 +245,15 @@ class OverviewController extends BaseCpController
     private function _sendingCheck(): array
     {
         $settings = AbandonedCart::$plugin->getSettings();
-        $mail = App::mailSettings();
-        $fromEmail = App::parseEnv($mail->fromEmail);
-        $fromName = App::parseEnv($mail->fromName);
+        $fromEmail = AbandonedCart::$plugin->getAttempts()->getSenderEmail();
+        $fromName = App::parseEnv(App::mailSettings()->fromName);
         $consentField = $settings->consentFieldHandle ? Craft::$app->getFields()->getFieldByHandle($settings->consentFieldHandle) : null;
         $user = Craft::$app->getUser();
         $isAdmin = $user->getIsAdmin();
         $emailSettings = $isAdmin && Craft::$app->getConfig()->getGeneral()->allowAdminChanges ? ['label' => Craft::t('abandoned-cart', 'Email Settings'), 'url' => UrlHelper::cpUrl('settings/email')] : null;
         $generalSettings = $isAdmin ? ['label' => Craft::t('abandoned-cart', 'General Settings'), 'url' => UrlHelper::cpUrl('abandoned-cart/settings')] : null;
 
-        if (!$fromEmail || !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+        if (!$fromEmail) {
             return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.'), 'action' => $emailSettings];
         }
 

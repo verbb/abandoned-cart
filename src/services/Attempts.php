@@ -14,6 +14,7 @@ use verbb\abandonedcart\models\Recovery;
 use Craft;
 use craft\base\Component;
 use craft\db\Query;
+use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
@@ -270,6 +271,18 @@ class Attempts extends Component
         AbandonedCart::$plugin->getActivities()->log($recovery->id, Activities::TYPE_RETRIED, $claimed->id, ['position' => $claimed->position]);
 
         return $this->deliver($claimed, $now);
+    }
+
+    /**
+     * The address Craft's mailer sends from, or null when it can't send: the setting is empty, isn't an address, or
+     * points at an environment variable this environment doesn't define. The Overview and System Status share it, so
+     * they agree on whether emails can go out.
+     */
+    public function getSenderEmail(): ?string
+    {
+        $fromEmail = App::parseEnv(App::mailSettings()->fromEmail);
+
+        return is_string($fromEmail) && filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ? $fromEmail : null;
     }
 
     public function sendTest(Email $email, string $to, ?Order $order = null): bool

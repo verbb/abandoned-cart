@@ -175,17 +175,24 @@ class SystemStatusController extends BaseCpController
             'action' => $canManageSequences ? ['label' => Craft::t('abandoned-cart', 'Manage sequences'), 'url' => UrlHelper::cpUrl('abandoned-cart/sequences')] : null,
         ];
 
-        // Sending
-        $mail = App::mailSettings();
+        // Sending. A missing sender comes first, as on the Overview's checklist: every send fails until it's fixed.
+        $fromEmail = $plugin->getAttempts()->getSenderEmail();
         $paused = $settings->getDeliveryPaused();
+        $noSender = Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.');
         $checks[] = [
             'label' => Craft::t('abandoned-cart', 'Sending'),
-            'status' => $paused ? self::STATUS_ATTENTION : self::STATUS_READY,
-            'message' => $paused
-                ? Craft::t('abandoned-cart', 'All sending is paused in General Settings. Due emails wait until it’s off.')
-                : Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => App::parseEnv($mail->fromName), 'email' => App::parseEnv($mail->fromEmail)]),
-            'issue' => Craft::t('abandoned-cart', 'All sending is paused.'),
-            'action' => $paused
+            'status' => match (true) {
+                !$fromEmail => self::STATUS_PROBLEM,
+                $paused => self::STATUS_ATTENTION,
+                default => self::STATUS_READY,
+            },
+            'message' => match (true) {
+                !$fromEmail => $noSender,
+                $paused => Craft::t('abandoned-cart', 'All sending is paused in General Settings. Due emails wait until it’s off.'),
+                default => Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => App::parseEnv(App::mailSettings()->fromName), 'email' => $fromEmail]),
+            },
+            'issue' => $fromEmail ? Craft::t('abandoned-cart', 'All sending is paused.') : $noSender,
+            'action' => $paused && $fromEmail
                 ? ($canChangeSettings ? ['label' => Craft::t('abandoned-cart', 'General Settings'), 'url' => UrlHelper::cpUrl('abandoned-cart/settings')] : null)
                 : ($canChangeSettings && Craft::$app->getConfig()->getGeneral()->allowAdminChanges ? ['label' => Craft::t('abandoned-cart', 'Craft email settings'), 'url' => UrlHelper::cpUrl('settings/email')] : null),
         ];
