@@ -139,7 +139,7 @@ Pause sending on any development or staging site that holds a copy of production
 
 **Type:** `int` · **Default:** `365`
 
-How many days to keep finished and skipped carts in Abandoned Cart's history. Older records are removed during Craft's garbage collection, which also removes them from the Overview's totals. Carts still in recovery are never removed. Customers and their unsubscribe or Do Not Email status are kept until someone [deletes the customer](../feature-tour/customers.md#deleting-a-customer). The minimum is `30`.
+How many days to keep finished and skipped carts in Abandoned Cart's history. Older records are removed during Craft's garbage collection, which also removes them from the Overview's totals. Carts still in recovery are never removed. When a sequence's Abandoned After and Recovery Ends After add up to longer than this, records are kept until that time has passed too, so a cart that was stopped or skipped isn't picked up again while it's unchanged. Customers and their unsubscribe or Do Not Email status are kept until someone [deletes the customer](../feature-tour/customers.md#deleting-a-customer). The minimum is `30`.
 :::
 
 ### Configuration File Only

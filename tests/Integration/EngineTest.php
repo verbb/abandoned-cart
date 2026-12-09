@@ -862,3 +862,32 @@ it('points the older cart at the recovery that carried on after a takeover', fun
         ->and($activities[0]['type'])->toBe(verbb\abandonedcart\services\Activities::TYPE_ENDED)
         ->and($activities[0]['data']['recoveryId'])->toBe($original->id);
 });
+
+it('keeps a stopped cart’s history while its sequence could still pick the cart up again', function() {
+    AbandonedCart::$plugin->getSettings()->historyRetentionDays = 30;
+    $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+    $sequence->recoveryWindowMinutes = 45 * 24 * 60;
+    $this->turnOn($sequence, '-40 days');
+
+    // Left 31 days ago and stopped by staff, so past Keep History For but still inside the sequence's reach.
+    $stopped = $this->createCart('stopped.long.ago@example.test', idleMinutes: 31 * 24 * 60);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('stopped.long.ago@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+    $before = $this->sentMailCount();
+
+    // A skipped cart past both Keep History For and the sequence's reach is still removed.
+    $old = $this->createCart('skipped.long.ago@example.test', idleMinutes: 50 * 24 * 60);
+    engine()->skip($old, null, new DateTime('-50 days'), SkippedCart::REASON_NO_SEQUENCE);
+
+    engine()->purgeHistory();
+    $summary = engine()->run();
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($summary)->toMatchArray(['enrolled' => 0, 'sent' => 0])
+        ->and($this->sentMailCount())->toBe($before)
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->orderId)->toBe($stopped->id)
+        ->and($recoveries[0]->endReason)->toBe(Recovery::END_STOPPED)
+        ->and((int)(new craft\db\Query())->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $old->id])->count())->toBe(0);
+});

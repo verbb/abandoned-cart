@@ -90,7 +90,7 @@ The Overview's **Needs Attention** figure and System Status both count recent fa
 
 ## History Retention
 
-**Keep History For** (365 days by default) controls how long finished and skipped carts stay in the history. Older records are removed during Craft's garbage collection, and they leave the Overview's totals at the same time. Carts still in recovery are never removed. Customers, with their unsubscribe or Do Not Email status, are kept until someone [deletes the customer](customers.md#deleting-a-customer). The minimum is 30 days.
+**Keep History For** (365 days by default) controls how long finished and skipped carts stay in the history. Older records are removed during Craft's garbage collection, and they leave the Overview's totals at the same time. Carts still in recovery are never removed. When a sequence's **Abandoned After** and **Recovery Ends After** add up to longer than Keep History For, records are kept until that time has passed too, so a cart that was stopped or skipped isn't picked up again while it's unchanged. Customers, with their unsubscribe or Do Not Email status, are kept until someone [deletes the customer](customers.md#deleting-a-customer). The minimum is 30 days.
 
 ## When Emails Aren't Going Out
 

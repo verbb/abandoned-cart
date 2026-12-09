@@ -709,8 +709,14 @@ class Recoveries extends Component
 
     public function purgeHistory(): void
     {
+        $now = new DateTime();
         $days = max(AbandonedCart::$plugin->getSettings()->historyRetentionDays, 30);
-        $cutoff = Db::prepareDateForDb((new DateTime())->sub(new DateInterval('P' . $days . 'D')));
+        $cutoff = (clone $now)->sub(new DateInterval('P' . $days . 'D'));
+
+        // discover() only knows a cart was stopped, skipped or taken over while its record exists, so records are kept
+        // while an unchanged cart is still within a sequence's reach. Switched-off sequences count, as they can be switched back on.
+        $reach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), AbandonedCart::$plugin->getSequences()->getAllSequences()) ?: [0]);
+        $cutoff = Db::prepareDateForDb(min($cutoff, (clone $now)->sub(new DateInterval('PT' . $reach . 'M'))));
 
         Db::delete(Table::RECOVERIES, ['and', ['not', ['status' => Recovery::STATUS_ACTIVE]], ['<', 'abandonedAt', $cutoff]]);
         Db::delete(Table::SKIPPED_CARTS, ['<', 'abandonedAt', $cutoff]);
