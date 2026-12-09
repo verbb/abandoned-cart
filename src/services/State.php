@@ -19,6 +19,8 @@ class State extends Component
     public const LAST_RUN_AT = 'lastRunAt';
     public const LAST_RUN_SUMMARY = 'lastRunSummary';
     public const LAST_QUEUED_AT = 'lastQueuedAt';
+    // When a run last started, finished or was found still working, so the queue fallback can hold off while one is.
+    public const LAST_RUN_ACTIVITY_AT = 'lastRunActivityAt';
     public const TEST_SENT_AT = 'testSentAt';
     public const EMAILS_REVIEWED_AT = 'emailsReviewedAt';
     public const FIRST_SENT_AT = 'firstSentAt';

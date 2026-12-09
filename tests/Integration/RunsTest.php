@@ -2,6 +2,7 @@
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
+use verbb\abandonedcart\services\Recoveries;
 use verbb\abandonedcart\services\Runs;
 use verbb\abandonedcart\services\State;
 
@@ -65,4 +66,132 @@ it('summarises the last day in half-hour slots and keeps a week of runs', functi
     $runs->purge();
 
     expect((int)(new Query())->from([Table::RUNS])->count())->toBe(2);
+});
+
+function queuedRuns(): int
+{
+    return (int)(new Query())->from('{{%queue}}')->where(['description' => 'Sending abandoned cart emails'])->count();
+}
+
+/**
+ * Stands in for Craft's mutex while another process, such as a long cron run, holds the run lock.
+ */
+function holdRunLock(): yii\mutex\Mutex
+{
+    $mutex = new class extends yii\mutex\Mutex {
+        public array $timeouts = [];
+
+        protected function acquireLock($name, $timeout = 0): bool
+        {
+            $this->timeouts[] = $timeout;
+
+            return $name !== 'abandoned-cart:run';
+        }
+
+        protected function releaseLock($name): bool
+        {
+            return true;
+        }
+    };
+
+    Craft::$app->set('mutex', $mutex);
+
+    return $mutex;
+}
+
+/**
+ * A site whose last run started just over five minutes ago, as when the cron job is about to run again.
+ */
+function lastRunFiveMinutesAgo(): void
+{
+    Db::delete(Table::STATE);
+    AbandonedCart::$plugin->getState()->set(State::LAST_RUN_AT, (new DateTime('-301 seconds'))->format(DATE_ATOM));
+}
+
+it('doesn’t queue the fallback run while a cron run is working', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('during.cron@example.test', idleMinutes: 90);
+    lastRunFiveMinutesAgo();
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $before = queuedRuns();
+
+    // A site request finishes while the cron job's run is enrolling the cart.
+    $request = fn() => $recoveries->queueRunIfDue();
+    $recoveries->on(Recoveries::EVENT_AFTER_ENROLL, $request);
+
+    try {
+        $summary = $recoveries->run(null, Runs::TRIGGER_CONSOLE);
+    } finally {
+        $recoveries->off(Recoveries::EVENT_AFTER_ENROLL, $request);
+    }
+
+    expect($summary['enrolled'])->toBe(1)
+        ->and(queuedRuns())->toBe($before);
+});
+
+it('doesn’t queue the fallback run while a long run holds the lock, and still queues one when nothing is running', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    lastRunFiveMinutesAgo();
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $mutex = Craft::$app->getMutex();
+    $before = queuedRuns();
+    $held = holdRunLock();
+
+    // Only the first request probes the lock. Finding a run in progress holds off the next request for an interval.
+    try {
+        $recoveries->queueRunIfDue();
+        $recoveries->queueRunIfDue();
+    } finally {
+        Craft::$app->set('mutex', $mutex);
+    }
+
+    expect(queuedRuns())->toBe($before)
+        ->and($held->timeouts)->toBe([0]);
+
+    // Sites without cron still get their run once nothing else is working.
+    lastRunFiveMinutesAgo();
+    $recoveries->queueRunIfDue();
+    $recoveries->queueRunIfDue();
+
+    expect(queuedRuns())->toBe($before + 1);
+});
+
+it('stops a queued run straight away when another run is working, rather than holding a queue worker', function() {
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $mutex = Craft::$app->getMutex();
+    $held = holdRunLock();
+
+    try {
+        $queued = $recoveries->run(null, Runs::TRIGGER_QUEUE);
+        $console = $recoveries->run(null, Runs::TRIGGER_CONSOLE);
+    } finally {
+        Craft::$app->set('mutex', $mutex);
+    }
+
+    expect($queued)->toBe(['locked' => true])
+        ->and($console)->toBe(['locked' => true])
+        ->and($held->timeouts)->toBe([0, 5]);
+});
+
+it('counts a long run from when it finished, so the next cron run isn’t beaten by a queued one', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('long.run@example.test', idleMinutes: 90);
+    Db::delete(Table::STATE);
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $before = queuedRuns();
+
+    // The run started more than five minutes before it finishes.
+    $longRun = fn() => AbandonedCart::$plugin->getState()->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime('-301 seconds'))->format(DATE_ATOM));
+    $recoveries->on(Recoveries::EVENT_AFTER_ENROLL, $longRun);
+
+    try {
+        $summary = $recoveries->run(new DateTime('-301 seconds'), Runs::TRIGGER_CONSOLE);
+    } finally {
+        $recoveries->off(Recoveries::EVENT_AFTER_ENROLL, $longRun);
+    }
+
+    $recoveries->queueRunIfDue();
+
+    expect($summary['enrolled'])->toBe(1)
+        ->and(queuedRuns())->toBe($before);
 });

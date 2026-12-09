@@ -16,9 +16,9 @@ Each run sends at most 100 due emails, oldest first, and the rest go out on the 
 
 Recovery and unsubscribe links are built from each site's base URL. A run from the command line has no web address to work from, so a site whose base URL is `@web` gets links without a domain, such as `/abandoned-cart/recover/…`, in emails sent by cron. Give each site an absolute base URL, such as `$PRIMARY_SITE_URL`, or set Craft's `CRAFT_WEB_URL` environment variable.
 
-If you can't add a cron job, Abandoned Cart falls back to Craft's queue. While at least one sequence is on, any site or control panel request queues a run (shown as **Sending abandoned cart emails** in the queue) when there hasn't been one for five minutes. Craft's queue must be running for those jobs to be processed, which it is by default. On a quiet site, though, requests can be hours apart, and emails go out late. Cron keeps the timing regular.
+If you can't add a cron job, Abandoned Cart falls back to Craft's queue. While at least one sequence is on, any site or control panel request queues a run (shown as **Sending abandoned cart emails** in the queue) when no run is working and none has started or finished in the last five minutes. Requests don't queue extra runs while a cron job's run is working. Craft's queue must be running for those jobs to be processed, which it is by default. On a quiet site, though, requests can be hours apart, and emails go out late. Cron keeps the timing regular.
 
-Only one run happens at a time. If a run starts while another is still working, it waits a few seconds, then stops and reports that another run is already in progress.
+Only one run happens at a time. If a run starts while another is still working, it waits a few seconds, then stops and reports that another run is already in progress. A run from the queue fallback stops straight away instead, as the other run is already doing its work.
 
 ## Which Carts Are Picked Up
 

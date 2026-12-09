@@ -58,6 +58,8 @@ class Recoveries extends Component
     // On sites without a cron job, a control panel or site request queues a run this often.
     public const AUTO_RUN_INTERVAL_SECONDS = 300;
 
+    private const RUN_LOCK = 'abandoned-cart:run';
+
 
     // Public Methods
     // =========================================================================
@@ -123,13 +125,18 @@ class Recoveries extends Component
         $now ??= new DateTime();
         $started = microtime(true);
         $mutex = Craft::$app->getMutex();
-        $lock = 'abandoned-cart:run';
 
-        if (!$mutex->acquire($lock, 5)) {
+        // The queue fallback is only needed when nothing else is running, so it doesn't hold a queue worker waiting.
+        if (!$mutex->acquire(self::RUN_LOCK, $trigger === Runs::TRIGGER_QUEUE ? 0 : 5)) {
             return ['locked' => true];
         }
 
         try {
+            $state = AbandonedCart::$plugin->getState();
+
+            // `LAST_RUN_AT` is only written once a run finishes, so mark the start for the queue fallback to see.
+            $state->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime())->format(DATE_ATOM));
+
             $summary = [
                 'ended' => $this->sweep($now),
                 'enrolled' => 0,
@@ -164,6 +171,7 @@ class Recoveries extends Component
 
             $state->set(State::LAST_RUN_AT, $now->format(DATE_ATOM));
             $state->set(State::LAST_RUN_SUMMARY, $summary);
+            $state->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime())->format(DATE_ATOM));
             AbandonedCart::$plugin->getRuns()->record($trigger, $now, (int)round((microtime(true) - $started) * 1000), $summary);
 
             // The command line's PHP is what a cron job needs, and a web request can't see it.
@@ -173,7 +181,7 @@ class Recoveries extends Component
 
             return $summary;
         } finally {
-            $mutex->release($lock);
+            $mutex->release(self::RUN_LOCK);
         }
     }
 
@@ -181,9 +189,22 @@ class Recoveries extends Component
     {
         try {
             $state = AbandonedCart::$plugin->getState();
-            $last = max(strtotime((string)$state->get(State::LAST_RUN_AT, '')) ?: 0, strtotime((string)$state->get(State::LAST_QUEUED_AT, '')) ?: 0);
+
+            // Measured from when the last run started or finished, so a cron run that's still working, or finished
+            // moments before the next one starts, doesn't look overdue. Runs from before that was recorded only have
+            // their start time.
+            $lastRun = $state->get(State::LAST_RUN_ACTIVITY_AT) ?: $state->get(State::LAST_RUN_AT, '');
+            $last = max(strtotime((string)$lastRun) ?: 0, strtotime((string)$state->get(State::LAST_QUEUED_AT, '')) ?: 0);
 
             if (time() - $last < self::AUTO_RUN_INTERVAL_SECONDS || !AbandonedCart::$plugin->getSequences()->getEnabledSequences()) {
+                return;
+            }
+
+            // A run that has outlasted the interval is still doing the work, and records itself when it finishes. Count
+            // it as activity so later requests wait another interval rather than each probing the lock.
+            if ($this->_isRunInProgress()) {
+                $state->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime())->format(DATE_ATOM));
+
                 return;
             }
 
@@ -734,6 +755,23 @@ class Recoveries extends Component
         }
 
         return $values;
+    }
+
+    /**
+     * Whether another process holds the run lock. Taking it without waiting and letting it go straight away is the only
+     * check every mutex driver supports.
+     */
+    private function _isRunInProgress(): bool
+    {
+        $mutex = Craft::$app->getMutex();
+
+        if (!$mutex->acquire(self::RUN_LOCK)) {
+            return true;
+        }
+
+        $mutex->release(self::RUN_LOCK);
+
+        return false;
     }
 
     private function _readConsent(mixed $element, string $handle): ?bool
