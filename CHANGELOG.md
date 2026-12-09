@@ -22,6 +22,7 @@
 - Fixed switching sources on the Carts and Customers screens keeping the previous source’s page and selection, which could show an empty list, hide a source’s newest rows, or apply Add to Do Not Email to customers no longer shown.
 - Fixed Commerce’s cart purge, the history purge and Delete Customer getting slower as cart history grew on PostgreSQL.
 - Fixed the Carts and Customers screens getting slower as cart history built up. The Carts list now reads only the carts up to the page it shows, and the Customers list reads the history once per page instead of twice.
+- Fixed customers disappearing from the Customers screen, its counts and search once Keep History For removed their last cart, which left their status and Delete Customer out of reach.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

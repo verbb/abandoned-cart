@@ -351,3 +351,34 @@ it('shows no email progress on a skipped cart whose id matches one of the custom
         ->and($pips['recovery'])->toContain('ac-pip--sent')
         ->and($pips['skipped'])->toBe('—');
 });
+
+it('keeps listing customers once Keep History For removes their carts', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('purged.guest@example.test', idleMinutes: 90);
+    $this->createCart('recent.guest@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $purged = $customers->getCustomerByEmail('purged.guest@example.test');
+    $customers->changeStatus($purged, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
+
+    // Age the unsubscribed customer's cart past Keep History For, then purge it as garbage collection does.
+    $aged = craft\helpers\Db::prepareDateForDb(new DateTime('-400 days'));
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::RECOVERIES, ['abandonedAt' => $aged], ['customerId' => $purged->id], [], false);
+    AbandonedCart::$plugin->getRecoveries()->purgeHistory();
+
+    // An address blocked before it ever had a cart still only shows under Do Not Email.
+    $customers->changeStatus($customers->getOrCreateCustomer('blocked.early@example.test'), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+
+    $reports = AbandonedCart::$plugin->getReports();
+    $emails = fn(array $filters): array => array_column($reports->getCustomerList($filters)['rows'], 'email');
+    $remaining = (int)(new craft\db\Query())->from(verbb\abandonedcart\db\Table::RECOVERIES)->where(['customerId' => $purged->id])->count();
+
+    expect($remaining)->toBe(0)
+        ->and($emails(['status' => 'all']))->toEqualCanonicalizing(['purged.guest@example.test', 'recent.guest@example.test'])
+        ->and($emails(['status' => 'unsubscribed']))->toBe(['purged.guest@example.test'])
+        ->and($emails(['status' => 'active']))->toBe(['recent.guest@example.test'])
+        ->and($emails(['status' => 'doNotEmail']))->toBe(['blocked.early@example.test'])
+        ->and($emails(['search' => 'purged.guest']))->toBe(['purged.guest@example.test'])
+        ->and($reports->getCustomerCounts())->toBe(['all' => 2, 'active' => 1, 'unsubscribed' => 1, 'doNotEmail' => 1]);
+});

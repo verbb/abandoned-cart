@@ -339,11 +339,12 @@ class Reports extends Component
 
         $status = $filters['status'] ?? 'all';
 
-        // Addresses blocked before they ever had a cart only show in the Do Not Email view.
+        // Addresses blocked before they ever had a cart only show in the Do Not Email view. Everyone else is listed
+        // without carts too, because Keep History For removes old carts but keeps the customer and their status.
         if ($status === 'doNotEmail') {
             $query->andWhere(['c.status' => 'doNotEmail']);
         } else {
-            $query->andWhere(['or', ['not', ['rs.customerId' => null]], ['not', ['ss.customerId' => null]]]);
+            $query->andWhere(['or', ['not', ['c.status' => 'doNotEmail']], ['not', ['rs.customerId' => null]], ['not', ['ss.customerId' => null]]]);
 
             if (in_array($status, ['active', 'unsubscribed'], true)) {
                 $query->andWhere(['c.status' => $status]);
@@ -399,10 +400,12 @@ class Reports extends Component
     {
         $withCarts = (new Query())->select(['customerId'])->from([Table::RECOVERIES])
             ->union((new Query())->select(['customerId'])->from([Table::SKIPPED_CARTS])->where(['not', ['customerId' => null]]));
+
+        // The same customers getCustomerList() shows outside the Do Not Email view.
         $counts = (new Query())
             ->select(['status', 'count' => 'COUNT(*)'])
             ->from([Table::CUSTOMERS])
-            ->where(['id' => $withCarts])
+            ->where(['or', ['not', ['status' => 'doNotEmail']], ['id' => $withCarts]])
             ->groupBy(['status'])
             ->pairs();
 

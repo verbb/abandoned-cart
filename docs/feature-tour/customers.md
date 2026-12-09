@@ -16,7 +16,7 @@ Unsubscribed and Do not email both stop any recovery that's under way straight a
 
 ![The Customers screen with a sidebar of All customers, Can be emailed, Unsubscribed and Do not email, a Search by email or name box, a notice that 8 customers abandoned 3 or more carts in the last 30 days, and a table showing each customer's status, detail, carts abandoned, carts recovered, rate, recovered revenue and last abandoned date](../../screenshots/customers.png)
 
-Search the Customers screen by email address, or by the name on the customer's Craft user account. Guests are found by email address only. Use the sidebar to show everyone, or only customers who **Can be emailed**, have **Unsubscribed** or are on **Do not email**, with each one showing how many customers it holds.
+Search the Customers screen by email address, or by the name on the customer's Craft user account. Guests are found by email address only. Use the sidebar to show everyone, or only customers who **Can be emailed**, have **Unsubscribed** or are on **Do not email**, with each one showing how many customers it holds. Customers stay on the Customers screen after **Keep History For** removes their old carts, so you can still check their status or delete their record.
 
 Each customer's row shows their email status, with a detail such as when they unsubscribed, the note left when they were added to Do Not Email, or **In recovery now**. It also shows how many carts they've abandoned, how many were recovered, their recovery rate and recovered revenue, and when they last abandoned a cart.
 
