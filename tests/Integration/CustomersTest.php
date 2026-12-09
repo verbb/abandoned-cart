@@ -1,12 +1,12 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\CustomersController;
 use verbb\abandonedcart\controllers\PreferencesController;
 use verbb\abandonedcart\events\CustomerEvent;
 use verbb\abandonedcart\events\CustomerStatusEvent;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
-use verbb\abandonedcart\controllers\CustomersController;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\SkippedCart;
 use verbb\abandonedcart\services\Customers;
@@ -326,6 +326,30 @@ it('lets a handler stop a customer being deleted', function() {
     }
 
     expect($customers->getCustomerById($customer->id))->not->toBeNull();
+});
+
+it('counts a linked customer’s lifetime orders after their account email changes, as the cart page does', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $user = Craft::$app->getUsers()->ensureUserByEmail('lifetime.before@example.test');
+    $first = $this->completeOrder($this->createCart('lifetime.before@example.test'));
+    $second = $this->completeOrder($this->createCart('lifetime.before@example.test'));
+    $customer = $customers->getOrCreateCustomer('lifetime.before@example.test', $user->id);
+    $guest = $customers->getOrCreateCustomer('lifetime.guest@example.test');
+    $guestOrder = $this->completeOrder($this->createCart('lifetime.guest@example.test'));
+
+    $user->email = 'lifetime.after@example.test';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $stats = CustomersController::profileVariables($customers->getCustomerById($customer->id))['stats'];
+    $cart = $this->createCart('lifetime.after@example.test');
+    $guestStats = CustomersController::profileVariables($guest)['stats'];
+
+    expect($customers->getCustomerById($customer->id)->email)->toBe('lifetime.before@example.test')
+        ->and(AbandonedCart::$plugin->getAudiences()->countPreviousOrders($cart))->toBe(2)
+        ->and($stats['lifetimeOrders'])->toBe(2)
+        ->and($stats['lifetimeValue'])->toEqualWithDelta($first->getTotalPrice() + $second->getTotalPrice(), 0.001)
+        ->and($guestStats['lifetimeOrders'])->toBe(1)
+        ->and($guestStats['lifetimeValue'])->toEqualWithDelta($guestOrder->getTotalPrice(), 0.001);
 });
 
 it('shows no email progress on a skipped cart whose id matches one of the customer’s recoveries', function() {

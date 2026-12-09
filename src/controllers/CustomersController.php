@@ -115,7 +115,10 @@ class CustomersController extends BaseCpController
         $recoveredRows = array_filter($history, static fn(array $row): bool => $row['status'] === Recovery::STATUS_RECOVERED);
         $contactSkips = count(array_filter($recent, static fn(array $row): bool => $row['kind'] === 'skipped' && $row['reason'] === SkippedCart::REASON_CONTACT_LIMIT));
         $user = $customer->getUser();
-        $lifetime = Order::find()->email(Customer::normalizeEmail((string)$customer->email))->isCompleted(true)->status(null);
+        // Commerce matches an order's email against its customer's account, so a linked record looks up the account's
+        // current email, as the cart page does. The record keeps the address it was created with, which stops matching
+        // once the account's email changes.
+        $lifetime = Order::find()->email($user?->email ?: Customer::normalizeEmail((string)$customer->email))->isCompleted(true)->status(null);
 
         return [
             'customer' => $customer,
