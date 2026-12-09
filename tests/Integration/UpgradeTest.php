@@ -7,19 +7,22 @@ use verbb\abandonedcart\migrations\Install;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
-use verbb\abandonedcart\services\Activities;
 use verbb\abandonedcart\services\Customers;
 use verbb\abandonedcart\services\EmailTemplates;
+use verbb\abandonedcart\services\Activities;
 
 use craft\db\Migration;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
+use craft\errors\MigrateException;
 use craft\errors\MigrationException;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
 
 use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\elements\Order;
+
+use yii\base\Event;
 
 uses(verbb\abandonedcart\tests\Integration\UpgradeTestCase::class);
 
@@ -131,6 +134,65 @@ function recoveryForOrder(Order $order): ?Recovery
     $id = (new Query())->select(['id'])->from(Table::RECOVERIES)->where(['orderId' => $order->id])->scalar();
 
     return $id ? AbandonedCart::$plugin->getRecoveries()->getRecoveryById((int)$id) : null;
+}
+
+/**
+ * 4.x settings with a custom value for everything the 5.0 upgrade converts.
+ */
+function customLegacySettings(): array
+{
+    return [
+        'firstReminderDelay' => 2,
+        'secondReminderDelay' => 24,
+        'restoreExpiryHours' => 168,
+        'recipientCooldownHours' => 72,
+        'discountCode' => 'WELCOME10',
+        'firstReminderTemplate' => '_emails/cart-first',
+        'firstReminderSubject' => 'Hi again',
+        'secondReminderSubject' => 'Last call',
+        'recoveryUrl' => 'shop/basket',
+        'previousOrderRequired' => true,
+        'blacklist' => 'blocked@example.test,@spam.test',
+    ];
+}
+
+/**
+ * The control panel updater saves project config as the request ends, even after a failed update, and the retry is
+ * a new request.
+ */
+function startRequestAfterFailedUpdate(): void
+{
+    $projectConfig = Craft::$app->getProjectConfig();
+    $projectConfig->saveModifiedConfigData();
+    $projectConfig->reset();
+    Craft::$app->getDb()->getSchema()->refresh();
+    resetPluginComponents();
+}
+
+/**
+ * Checks that the upgrade converted customLegacySettings() into the 5.0 settings, sequence, templates and Do Not Email.
+ */
+function expectCustomLegacySettingsConverted(): void
+{
+    $plugin = AbandonedCart::$plugin;
+    $projectConfig = Craft::$app->getProjectConfig();
+    $settings = $projectConfig->get('plugins.abandoned-cart.settings');
+    $emails = $plugin->getSequences()->getFallbackSequence()->getEmails();
+    $templates = (array)$projectConfig->get(EmailTemplates::CONFIG_KEY);
+    $templateRows = (new Query())->select(['uid'])->from(Table::EMAIL_TEMPLATES)->column();
+
+    expect($settings['returnUrl'] ?? null)->toBe('shop/basket')
+        ->and($settings['recoveryWindowMinutes'] ?? null)->toBe(10080)
+        ->and($settings['contactLimitMinutes'] ?? null)->toBe(4320)
+        ->and($settings['returningCustomersOnly'] ?? null)->toBeTrue()
+        ->and($settings['blockedDomains'] ?? null)->toBe(['spam.test'])
+        ->and(array_map(fn($email) => $email->subject, $emails))->toBe(['Hi again', 'Last call'])
+        ->and(array_map(fn($email) => $email->delayMinutes, $emails))->toBe([120, 1320])
+        ->and(array_map(fn($email) => $email->discountCode, $emails))->toBe(['WELCOME10', 'WELCOME10'])
+        ->and($plugin->getEmailTemplates()->getTemplateById((int)($emails[0]->emailTemplateId ?? 0))?->htmlTemplate)->toBe('_emails/cart-first')
+        ->and($plugin->getCustomers()->getCustomerByEmail('blocked@example.test')?->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+        ->and(count(array_filter($templates, static fn(array $template): bool => !empty($template['isDefault']))))->toBe(1)
+        ->and(array_diff(array_keys($templates), $templateRows))->toBe([]);
 }
 
 it('upgrades a 4.x install on Craft 5', function() {
@@ -772,6 +834,93 @@ it('keeps a recovery the 5.0 scheduler enrolled when the upgrade is run again af
             ->and((int)(new Query())->from(Table::ACTIVITIES)->where(['type' => Activities::TYPE_IMPORTED])->count())->toBe(2);
     } finally {
         restoreFreshInstall($orders);
+    }
+});
+
+it('converts the 4.x settings when the upgrade is retried after failing in the control panel updater', function() {
+    $orders = [];
+    $failingEmail = 'stops.upgrade@example.test';
+    $stopUpgrade = static function(CustomerEvent $event) use ($failingEmail): void {
+        if ($event->customer->email === $failingEmail) {
+            throw new RuntimeException('The upgrade stopped part-way.');
+        }
+    };
+
+    try {
+        $orders['reminded'] = $this->createCart($failingEmail, idleMinutes: 300);
+
+        rebuildLegacyInstall(customLegacySettings(), true);
+        insertLegacyCart($orders['reminded'], ['firstReminder' => true, 'isSent' => true, 'dateCreated' => new DateTime('-2 days'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-1 day'))]);
+
+        // The control panel updater runs migrations through Updates::runMigrations(), which rolls back the database
+        // when one fails. Unlike `craft up`, it doesn't discard project config, which is saved as the request ends.
+        Event::on(Customers::class, Customers::EVENT_BEFORE_SAVE_CUSTOMER, $stopUpgrade);
+
+        try {
+            Craft::$app->getUpdates()->runMigrations(['abandoned-cart']);
+            $failed = false;
+        } catch (MigrateException) {
+            $failed = true;
+        } finally {
+            Event::off(Customers::class, Customers::EVENT_BEFORE_SAVE_CUSTOMER, $stopUpgrade);
+        }
+
+        startRequestAfterFailedUpdate();
+        $settingsAfterFailure = Craft::$app->getProjectConfig()->get('plugins.abandoned-cart.settings');
+
+        Craft::$app->getUpdates()->runMigrations(['abandoned-cart']);
+        resetPluginComponents();
+
+        expect($failed)->toBeTrue()
+            ->and($settingsAfterFailure['firstReminderSubject'] ?? null)->toBe('Hi again');
+        expectCustomLegacySettingsConverted();
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
+it('converts the 4.x settings when a later plugin fails in the same control panel update', function() {
+    try {
+        rebuildLegacyInstall(customLegacySettings(), true);
+
+        $plugin = AbandonedCart::$plugin;
+        $db = Craft::$app->getDb();
+        $projectConfig = Craft::$app->getProjectConfig();
+
+        // As Updates::runMigrations() does when the plugin after this one fails: this plugin's migrations ran and its
+        // schema version was recorded, then the whole update is rolled back.
+        $transaction = $db->beginTransaction();
+
+        try {
+            $plugin->getMigrator()->up();
+            Craft::$app->getPlugins()->updatePluginVersionInfo($plugin);
+        } finally {
+            $transaction->rollBack();
+        }
+
+        startRequestAfterFailedUpdate();
+
+        // What the retry reads to decide whether project config already holds the 5.0 templates and settings. The
+        // test app doesn't write YAML, so this falls back to the stored config.
+        $schemaVersionAfterFailure = $projectConfig->get('plugins.abandoned-cart.schemaVersion', true);
+        $settingsAfterFailure = $projectConfig->get('plugins.abandoned-cart.settings');
+
+        Craft::$app->getUpdates()->runMigrations(['abandoned-cart']);
+        resetPluginComponents();
+
+        // PostgreSQL rolls back the whole update, so the retry converts the 4.x install again. MySQL kept this
+        // plugin's migrations, as it commits them with their DDL, so its retry has nothing left to run.
+        if ($db->getIsPgsql()) {
+            expect($schemaVersionAfterFailure)->toBe('2.3.0')
+                ->and($settingsAfterFailure['firstReminderSubject'] ?? null)->toBe('Hi again');
+        } else {
+            expect($schemaVersionAfterFailure)->toBe($plugin->schemaVersion);
+        }
+
+        expect($projectConfig->get('plugins.abandoned-cart.schemaVersion'))->toBe($plugin->schemaVersion);
+        expectCustomLegacySettingsConverted();
+    } finally {
+        restoreFreshInstall([]);
     }
 });
 

@@ -14,6 +14,7 @@ use verbb\abandonedcart\services\Activities;
 use verbb\abandonedcart\services\EmailTemplates;
 
 use Craft;
+use craft\db\Connection;
 use craft\db\Migration;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
@@ -107,6 +108,10 @@ class m261106_000000_upgrade_to_5 extends Migration
         // templates and settings with it.
         $configIsCurrent = version_compare((string)$projectConfig->get('plugins.abandoned-cart.schemaVersion', true), '5.0.0', '>=');
 
+        // Both branches can change project config: the incoming templates are applied below, so a failed update
+        // puts them back too.
+        $this->_restoreConfigOnRollback();
+
         if ($configIsCurrent) {
             // Craft only applies incoming config after migrations, so the templates are applied now for the default
             // sequence's emails to link to below. Each one is applied by UID so it reaches the template handler.
@@ -139,6 +144,73 @@ class m261106_000000_upgrade_to_5 extends Migration
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * When an update fails, Craft's control panel updater rolls back the database but still saves the project config
+     * changes, unlike `craft up`. The next attempt would then read the 5.0 settings this one saved as the 4.x ones, and
+     * create a second default email template. If the update is rolled back before this migration is recorded, the 4.x
+     * settings are put back, and so are the email templates if their rows went with the rollback. MySQL keeps the
+     * tables and template rows it created. The updater also records the plugin's schema version inside the same
+     * transaction, so when a later plugin's migration fails, that is put back too, or the next attempt would take the
+     * project config as already converted and skip the templates and settings.
+     */
+    private function _restoreConfigOnRollback(): void
+    {
+        $db = $this->db;
+        $projectConfig = Craft::$app->getProjectConfig();
+        $previous = [
+            'plugins.abandoned-cart.schemaVersion' => $projectConfig->get('plugins.abandoned-cart.schemaVersion'),
+            'plugins.abandoned-cart.settings' => $projectConfig->get('plugins.abandoned-cart.settings'),
+            EmailTemplates::CONFIG_KEY => $projectConfig->get(EmailTemplates::CONFIG_KEY),
+        ];
+        $onCommit = null;
+        $onRollback = null;
+
+        // Only the outermost transaction triggers these: the updater's around all its migrations, or this migration's.
+        $detach = static function() use ($db, &$onCommit, &$onRollback): void {
+            $db->off(Connection::EVENT_COMMIT_TRANSACTION, $onCommit);
+            $db->off(Connection::EVENT_ROLLBACK_TRANSACTION, $onRollback);
+        };
+
+        $onCommit = $detach;
+        $onRollback = static function() use ($db, $projectConfig, $previous, $detach): void {
+            $detach();
+
+            // This migration was recorded and kept (MySQL commits it with the DDL), so a later migration in the same
+            // update failed, and the retry won't run it again.
+            if (AbandonedCart::$plugin->getMigrator()->hasRun('m261106_000000_upgrade_to_5')) {
+                return;
+            }
+
+            // Keep the templates this attempt added while their rows are still there to match them, as on MySQL.
+            $added = array_diff(
+                array_keys((array)$projectConfig->get(EmailTemplates::CONFIG_KEY)),
+                array_keys((array)$previous[EmailTemplates::CONFIG_KEY]),
+            );
+            $rows = $db->tableExists(Table::EMAIL_TEMPLATES, true)
+                ? (int)(new Query())->from(Table::EMAIL_TEMPLATES)->where(['uid' => $added])->count('*', $db)
+                : 0;
+
+            if ($rows === count($added)) {
+                unset($previous[EmailTemplates::CONFIG_KEY]);
+            }
+
+            // Muted, as the rollback already put the database back to match these values.
+            $muteEvents = $projectConfig->muteEvents;
+            $projectConfig->muteEvents = true;
+
+            try {
+                foreach ($previous as $path => $value) {
+                    $projectConfig->set($path, $value, 'Restore the 4.x settings after a failed upgrade');
+                }
+            } finally {
+                $projectConfig->muteEvents = $muteEvents;
+            }
+        };
+
+        $db->on(Connection::EVENT_COMMIT_TRANSACTION, $onCommit);
+        $db->on(Connection::EVENT_ROLLBACK_TRANSACTION, $onRollback);
+    }
 
     private function _legacyInt(string $key): int
     {

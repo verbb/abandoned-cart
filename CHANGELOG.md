@@ -21,6 +21,7 @@
 - Fixed the site failing to load when `deliveryPaused` is set in the config file with `App::env()` and the environment variable isn't set.
 - Fixed the upgrade guide saying to update `config/abandoned-cart.php` once the upgrade had run, which left environments that upgraded after the updated file was deployed with the 4.x default email subjects and delays, no discount code, and none of the 4.x blocklist's email addresses on Do Not Email. The guide now says to keep the 4.x settings until every environment has upgraded.
 - Fixed the upgrade from Abandoned Cart 4 failing when `config/abandoned-cart.php` set `maxEnrollmentsPerRun` above 1000. The value now converts to 1000, the most 4.x used.
+- Fixed a 4.x upgrade that failed in the control panel’s updater losing the 4.x settings, email subjects, timing, discount code, templates and blocklist when it was run again, and leaving two default email templates in project config.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.
