@@ -2,14 +2,19 @@
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
+use verbb\abandonedcart\events\CustomerEvent;
 use verbb\abandonedcart\migrations\Install;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
+use verbb\abandonedcart\services\Activities;
+use verbb\abandonedcart\services\Customers;
+use verbb\abandonedcart\services\EmailTemplates;
 
 use craft\db\Migration;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
+use craft\errors\MigrationException;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
 
@@ -512,6 +517,172 @@ it('imports 4.x carts whose order belongs to a site deleted since', function() {
             Db::update(CommerceTable::ORDERS, ['orderSiteId' => $primarySiteId], ['id' => $orders['deletedSite']->id], [], false);
         }
 
+        restoreFreshInstall($orders);
+    }
+});
+
+it('imports the 4.x history once when the upgrade is run again after stopping part-way', function() {
+    $orders = [];
+    $db = Craft::$app->getDb();
+    $projectConfig = Craft::$app->getProjectConfig();
+
+    try {
+        $orders['recovered'] = $this->createCart('came.back.retry@example.test', idleMinutes: 300);
+        $orders['finished'] = $this->createCart('both.sent.retry@example.test', idleMinutes: 300);
+        $orders['newest'] = $this->createCart('newest.retry@example.test', idleMinutes: 300);
+        $this->completeOrder($orders['recovered']);
+
+        $legacySettings = ['firstReminderTemplate' => '_emails/cart-first'];
+        rebuildLegacyInstall($legacySettings, true);
+
+        $daysAgo = static fn(int $days): DateTime => new DateTime("-$days days");
+
+        foreach (['recovered' => 30, 'finished' => 20, 'newest' => 10] as $key => $days) {
+            insertLegacyCart($orders[$key], [
+                'firstReminder' => true,
+                'secondReminder' => true,
+                'isSent' => true,
+                'clicked' => $key === 'recovered',
+                'isRecovered' => $key === 'recovered',
+                'dateCreated' => $daysAgo($days),
+                'dateLastSent' => Db::prepareDateForDb($daysAgo($days - 1)),
+            ]);
+        }
+
+        // The newest cart is imported last, so failing on its customer stops the upgrade after the others are imported,
+        // as a deploy timeout or a failing row would.
+        AbandonedCart::$plugin->getCustomers()->on(Customers::EVENT_BEFORE_SAVE_CUSTOMER, function(CustomerEvent $event) {
+            if ($event->customer->email === 'newest.retry@example.test') {
+                throw new RuntimeException('Stopped part-way.');
+            }
+        });
+
+        expect(fn() => upgradeToFive())->toThrow(MigrationException::class);
+
+        // A new `craft up` process starts with fresh components and schema cache, and without this run's project config
+        // changes, which Craft only saves when the request finishes.
+        resetPluginComponents();
+        $db->getSchema()->refresh();
+        $projectConfig->muteEvents = true;
+        $projectConfig->remove(EmailTemplates::CONFIG_KEY);
+        $projectConfig->set('plugins.abandoned-cart.settings', $legacySettings);
+        $projectConfig->muteEvents = false;
+
+        upgradeToFive();
+
+        $recoveries = (new Query())->select(['orderId', 'count' => 'COUNT(*)'])->from(Table::RECOVERIES)->groupBy(['orderId'])->pairs();
+        $templateUids = (new Query())->select(['uid'])->from(Table::EMAIL_TEMPLATES)->column();
+        $templatesInConfig = array_keys((array)$projectConfig->get(EmailTemplates::CONFIG_KEY));
+        sort($templateUids);
+        sort($templatesInConfig);
+
+        expect($db->tableExists(Table::CARTS))->toBeFalse()
+            ->and($recoveries)->toEqual([$orders['recovered']->id => 1, $orders['finished']->id => 1, $orders['newest']->id => 1])
+            ->and((int)(new Query())->from(Table::ATTEMPTS)->where(['status' => Attempt::STATUS_SENT])->count())->toBe(6)
+            ->and((int)(new Query())->from(Table::ACTIVITIES)->where(['type' => Activities::TYPE_IMPORTED])->count())->toBe(3)
+            ->and((int)(new Query())->from(Table::VISITS)->count())->toBe(1)
+            ->and(recoveryForOrder($orders['recovered'])?->status)->toBe(Recovery::STATUS_RECOVERED)
+            ->and($templateUids)->toHaveCount(2)
+            ->and($templatesInConfig)->toBe($templateUids);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
+it('keeps a recovery the 5.0 scheduler enrolled when the upgrade is run again after stopping part-way', function() {
+    $db = Craft::$app->getDb();
+
+    if (!$db->getIsMysql()) {
+        // PostgreSQL rolls the stopped run back, so there are no 5.0 tables for the scheduler to write to.
+        $this->markTestSkipped('Only a stopped MySQL run keeps the 5.0 tables.');
+    }
+
+    $orders = [];
+
+    try {
+        $orders['finished'] = $this->createCart('both.sent.enrolled@example.test', idleMinutes: 300);
+        $orders['newest'] = $this->createCart('newest.enrolled@example.test', idleMinutes: 300);
+
+        rebuildLegacyInstall([], true);
+
+        foreach (['finished' => 20, 'newest' => 10] as $key => $days) {
+            insertLegacyCart($orders[$key], [
+                'firstReminder' => true,
+                'secondReminder' => true,
+                'isSent' => true,
+                'dateCreated' => new DateTime("-$days days"),
+                'dateLastSent' => Db::prepareDateForDb(new DateTime('-' . ($days - 1) . ' days')),
+            ]);
+        }
+
+        AbandonedCart::$plugin->getCustomers()->on(Customers::EVENT_BEFORE_SAVE_CUSTOMER, function(CustomerEvent $event) {
+            if ($event->customer->email === 'newest.enrolled@example.test') {
+                throw new RuntimeException('Stopped part-way.');
+            }
+        });
+
+        expect(fn() => upgradeToFive())->toThrow(MigrationException::class);
+
+        // While the upgrade is pending, a cron job runs the 5.0 scheduler, which enrols the finished cart again and
+        // sends email 1.
+        $imported = (new Query())->from(Table::RECOVERIES)->where(['orderId' => $orders['finished']->id])->one();
+        $emailId = (new Query())->select(['emailId'])->from(Table::ATTEMPTS)->where(['recoveryId' => $imported['id'], 'position' => 1])->scalar();
+        $now = Db::prepareDateForDb(new DateTime());
+
+        $db->createCommand()->insert(Table::RECOVERIES, [
+            'orderId' => $orders['finished']->id,
+            'customerId' => $imported['customerId'],
+            'sequenceId' => $imported['sequenceId'],
+            'sequenceVersionId' => $imported['sequenceVersionId'],
+            'status' => Recovery::STATUS_ACTIVE,
+            'attributionWindowMinutes' => $imported['attributionWindowMinutes'],
+            'abandonedAt' => Db::prepareDateForDb(new DateTime('-2 hours')),
+            'expiresAt' => Db::prepareDateForDb(new DateTime('+2 days')),
+            'dateCreated' => $now,
+            'dateUpdated' => $now,
+            'uid' => StringHelper::UUID(),
+        ], false)->execute();
+        $enrolledId = (int)$db->getLastInsertID();
+
+        $db->createCommand()->insert(Table::ATTEMPTS, [
+            'recoveryId' => $enrolledId,
+            'emailId' => $emailId,
+            'position' => 1,
+            'status' => Attempt::STATUS_SENT,
+            'dueAt' => $now,
+            'sentAt' => $now,
+            'dateCreated' => $now,
+            'dateUpdated' => $now,
+            'uid' => StringHelper::UUID(),
+        ], false)->execute();
+        $attemptId = (int)$db->getLastInsertID();
+
+        foreach ([Activities::TYPE_ENROLLED => null, Activities::TYPE_SENT => $attemptId] as $type => $activityAttemptId) {
+            $db->createCommand()->insert(Table::ACTIVITIES, [
+                'recoveryId' => $enrolledId,
+                'attemptId' => $activityAttemptId,
+                'type' => $type,
+                'dateCreated' => $now,
+                'dateUpdated' => $now,
+                'uid' => StringHelper::UUID(),
+            ], false)->execute();
+        }
+
+        resetPluginComponents();
+        $db->getSchema()->refresh();
+
+        upgradeToFive();
+
+        $recoveries = (new Query())->select(['orderId', 'count' => 'COUNT(*)'])->from(Table::RECOVERIES)->groupBy(['orderId'])->pairs();
+        $activities = (new Query())->select(['type'])->from(Table::ACTIVITIES)->where(['recoveryId' => $enrolledId])->orderBy(['id' => SORT_ASC])->column();
+
+        expect($db->tableExists(Table::CARTS))->toBeFalse()
+            ->and($recoveries)->toEqual([$orders['finished']->id => 2, $orders['newest']->id => 1])
+            ->and((new Query())->select(['status'])->from(Table::RECOVERIES)->where(['id' => $enrolledId])->scalar())->toBe(Recovery::STATUS_ACTIVE)
+            ->and((new Query())->select(['status'])->from(Table::ATTEMPTS)->where(['recoveryId' => $enrolledId])->column())->toBe([Attempt::STATUS_SENT])
+            ->and($activities)->toBe([Activities::TYPE_ENROLLED, Activities::TYPE_SENT])
+            ->and((int)(new Query())->from(Table::ACTIVITIES)->where(['type' => Activities::TYPE_IMPORTED])->count())->toBe(2);
+    } finally {
         restoreFreshInstall($orders);
     }
 });

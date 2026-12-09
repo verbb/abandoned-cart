@@ -205,21 +205,18 @@ class m261106_000000_upgrade_to_5 extends Migration
     {
         $emailTemplates = AbandonedCart::$plugin->getEmailTemplates();
 
-        if (!$emailTemplates->getDefaultTemplate()) {
-            $template = new EmailTemplate(['name' => Craft::t('abandoned-cart', 'Default'), 'handle' => 'default', 'isDefault' => true]);
+        // On MySQL, a `craft up` that stopped part-way keeps the templates it created, but not their project config,
+        // which it resets when a migration fails. Saving them again puts them back in project config, and changes
+        // nothing where they're already there.
+        $template = $emailTemplates->getDefaultTemplate() ?? new EmailTemplate(['name' => Craft::t('abandoned-cart', 'Default'), 'handle' => 'default', 'isDefault' => true]);
 
-            if (!$emailTemplates->saveTemplate($template)) {
-                throw new RuntimeException('Unable to create the default email template: ' . implode(' ', $template->getFirstErrors()));
-            }
+        if (!$emailTemplates->saveTemplate($template)) {
+            throw new RuntimeException('Unable to create the default email template: ' . implode(' ', $template->getFirstErrors()));
         }
 
         // A custom 4.x template keeps working as an email template that points at it.
         foreach ($this->_customTemplatePaths() as $position => $path) {
             $uid = $this->_templateUid($path);
-
-            if ($emailTemplates->getTemplateByUid($uid)) {
-                continue;
-            }
 
             $template = new EmailTemplate([
                 'name' => Craft::t('abandoned-cart', '4.x Reminder {position}', ['position' => $position]),
@@ -439,6 +436,21 @@ class m261106_000000_upgrade_to_5 extends Migration
             ->leftJoin(['sites' => CraftTable::SITES], '[[sites.id]] = [[orders.orderSiteId]]')
             ->where(['or', ['carts.firstReminder' => true], ['carts.secondReminder' => true], ['carts.isRecovered' => true]])
             ->orderBy(['carts.dateCreated' => SORT_ASC, 'carts.id' => SORT_ASC]);
+
+        // Only a retry finds any history. On MySQL, creating the 5.0 tables commits the migration's transaction, so a
+        // run that stopped part-way (a deploy timeout, a killed process or a failing row) keeps the carts it imported.
+        // Removing the recoveries for the carts read here, with their attempts, activities and visits, imports each cart
+        // once. Recoveries the 5.0 scheduler enrolled in the meantime (from a cron job while the upgrade was pending)
+        // are kept, as they would be after an upgrade that finished.
+        if ((new Query())->from([Table::RECOVERIES])->exists($this->db)) {
+            $enrolled = (new Query())->select(['recoveryId'])->from([Table::ACTIVITIES])->where(['type' => Activities::TYPE_ENROLLED]);
+
+            $this->delete(Table::RECOVERIES, [
+                'and',
+                ['orderId' => (clone $rows)->select(['carts.orderId'])->orderBy([])],
+                ['not in', 'id', $enrolled],
+            ]);
+        }
 
         foreach ($rows->all($this->db) as $row) {
             $email = trim((string)($row['email'] ?: $row['orderEmail']));
