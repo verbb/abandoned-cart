@@ -467,7 +467,12 @@ class Reports extends Component
         ];
     }
 
-    public function getCustomerHistory(int $customerId): array
+    /**
+     * A customer's carts, recoveries and skipped carts together, newest first. Pass a limit to get only the newest,
+     * because an address that abandons a cart every few minutes, such as a checkout monitor, can build up tens of
+     * thousands within Keep History For.
+     */
+    public function getCustomerHistory(int $customerId, ?int $limit = null): array
     {
         $recoveries = (new Query())
             ->select(['kind' => new Expression("'recovery'"), 'id', 'orderId', 'sequenceId', 'status', 'reason' => 'endReason', 'cartTotal', 'currency', 'abandonedAt', 'orderTotal'])
@@ -478,7 +483,75 @@ class Reports extends Component
             ->from([Table::SKIPPED_CARTS])
             ->where(['customerId' => $customerId]);
 
-        return (new Query())->from(['u' => $recoveries->union($skipped, true)])->orderBy(['abandonedAt' => SORT_DESC])->all();
+        return (new Query())
+            ->from(['u' => $recoveries->union($skipped, true)])
+            ->orderBy(['abandonedAt' => SORT_DESC, 'id' => SORT_DESC])
+            ->limit($limit)
+            ->all();
+    }
+
+    /**
+     * The figures on a customer's record, counted across all their carts. The database adds them up, so a customer
+     * with tens of thousands of carts costs no more to show than one with a few, and no list of ids is bound.
+     */
+    public function getCustomerTotals(int $customerId, DateTime $since): array
+    {
+        $since = Db::prepareDateForDb($since);
+        $recoveries = (new Query())
+            ->select([
+                'carts' => 'COUNT(*)',
+                'recent' => 'SUM(CASE WHEN [[abandonedAt]] >= :since THEN 1 ELSE 0 END)',
+                'recovered' => 'SUM(CASE WHEN [[status]] = :recovered THEN 1 ELSE 0 END)',
+                'revenue' => 'SUM(CASE WHEN [[status]] = :recovered THEN [[orderTotal]] ELSE 0 END)',
+            ])
+            ->from([Table::RECOVERIES])
+            ->where(['customerId' => $customerId])
+            ->addParams([':since' => $since, ':recovered' => Recovery::STATUS_RECOVERED])
+            ->one();
+        $skipped = (new Query())
+            ->select([
+                'carts' => 'COUNT(*)',
+                'recent' => 'SUM(CASE WHEN [[abandonedAt]] >= :since THEN 1 ELSE 0 END)',
+                'contactLimit' => 'SUM(CASE WHEN [[abandonedAt]] >= :since AND [[reason]] = :contactLimit THEN 1 ELSE 0 END)',
+            ])
+            ->from([Table::SKIPPED_CARTS])
+            ->where(['customerId' => $customerId])
+            ->addParams([':since' => $since, ':contactLimit' => SkippedCart::REASON_CONTACT_LIMIT])
+            ->one();
+
+        // The customer's emails by status, with how many of each were clicked through to the cart.
+        $clicks = (new Query())
+            ->select(['v.attemptId'])
+            ->distinct()
+            ->from(['v' => Table::VISITS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[v.recoveryId]]')
+            ->where(['r.customerId' => $customerId, 'v.result' => 'restored']);
+        $emails = (new Query())
+            ->select(['a.status', 'attempts' => 'COUNT(*)', 'clicked' => 'COUNT([[c.attemptId]])'])
+            ->from(['a' => Table::ATTEMPTS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
+            ->leftJoin(['c' => $clicks], '[[c.attemptId]] = [[a.id]]')
+            ->where(['r.customerId' => $customerId])
+            ->groupBy(['a.status'])
+            ->all();
+        $sent = 0;
+        $clicked = 0;
+
+        // A clicked email counts as sent whatever its status, as getEmailProgress() marks it.
+        foreach ($emails as $row) {
+            $sent += $row['status'] === Attempt::STATUS_SENT ? (int)$row['attempts'] : (int)$row['clicked'];
+            $clicked += (int)$row['clicked'];
+        }
+
+        return [
+            'carts' => (int)$recoveries['carts'] + (int)$skipped['carts'],
+            'recentCarts' => (int)$recoveries['recent'] + (int)$skipped['recent'],
+            'recovered' => (int)$recoveries['recovered'],
+            'revenue' => (float)$recoveries['revenue'],
+            'recentContactLimitSkips' => (int)$skipped['contactLimit'],
+            'sent' => $sent,
+            'clicked' => $clicked,
+        ];
     }
 
 

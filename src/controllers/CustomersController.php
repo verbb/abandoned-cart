@@ -4,8 +4,6 @@ namespace verbb\abandonedcart\controllers;
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Customer;
-use verbb\abandonedcart\models\Recovery;
-use verbb\abandonedcart\models\SkippedCart;
 
 use Craft;
 use craft\helpers\AdminTable;
@@ -20,6 +18,13 @@ use craft\commerce\elements\Order;
 
 class CustomersController extends BaseCpController
 {
+    // Constants
+    // =========================================================================
+
+    // How many of a customer's carts their record lists. The Carts screen lists the rest.
+    private const HISTORY_LIMIT = 50;
+
+
     // Public Methods
     // =========================================================================
 
@@ -91,30 +96,22 @@ class CustomersController extends BaseCpController
     public static function profileVariables(Customer $customer): array
     {
         $plugin = AbandonedCart::$plugin;
+
+        // Only the newest carts are listed, and the figures are totals from the database. An address that abandons a
+        // cart every few minutes, such as a checkout monitor, builds up tens of thousands of carts, too many to read,
+        // render, or pass to PostgreSQL as one list of ids.
         // The history rows hold `abandonedAt` as a zone-less UTC string, which Twig's date filters would read as
         // local time. Convert it here so the Carts table matches the cart pages.
         $history = array_map(static function(array $row): array {
             $row['abandonedAt'] = DateTimeHelper::toDateTime($row['abandonedAt']);
 
             return $row;
-        }, $plugin->getReports()->getCustomerHistory($customer->id));
+        }, $plugin->getReports()->getCustomerHistory($customer->id, self::HISTORY_LIMIT));
         $recoveryIds = array_map(static fn(array $row): int => (int)$row['id'], array_filter($history, static fn(array $row): bool => $row['kind'] === 'recovery'));
         $progress = $plugin->getReports()->getEmailProgress($recoveryIds);
-        $since = new DateTime('-30 days');
-        $recent = array_filter($history, static fn(array $row): bool => DateTimeHelper::toDateTime($row['abandonedAt']) >= $since);
-        $sent = 0;
-        $clicked = 0;
-
-        foreach ($progress as $steps) {
-            foreach ($steps as $step) {
-                $sent += in_array($step['status'], ['sent', 'clicked'], true) ? 1 : 0;
-                $clicked += $step['status'] === 'clicked' ? 1 : 0;
-            }
-        }
-
-        $recoveredRows = array_filter($history, static fn(array $row): bool => $row['status'] === Recovery::STATUS_RECOVERED);
-        $contactSkips = count(array_filter($recent, static fn(array $row): bool => $row['kind'] === 'skipped' && $row['reason'] === SkippedCart::REASON_CONTACT_LIMIT));
+        $totals = $plugin->getReports()->getCustomerTotals($customer->id, new DateTime('-30 days'));
         $user = $customer->getUser();
+
         // Commerce matches an order's email against its customer's account, so a linked record looks up the account's
         // current email, as the cart page does. The record keeps the address it was created with, which stops matching
         // once the account's email changes.
@@ -127,19 +124,19 @@ class CustomersController extends BaseCpController
             'progress' => $progress,
             'sequences' => array_column(array_map(static fn($s): array => ['id' => $s->id, 'name' => $s->name], $plugin->getSequences()->getAllSequences()), 'name', 'id'),
             'stats' => [
-                'recentCarts' => count($recent),
-                'allCarts' => count($history),
-                'recovered' => count($recoveredRows),
-                'revenue' => array_sum(array_map(static fn(array $row): float => (float)$row['orderTotal'], $recoveredRows)),
-                'sent' => $sent,
-                'clicked' => $clicked,
+                'recentCarts' => $totals['recentCarts'],
+                'allCarts' => $totals['carts'],
+                'recovered' => $totals['recovered'],
+                'revenue' => $totals['revenue'],
+                'sent' => $totals['sent'],
+                'clicked' => $totals['clicked'],
                 'lifetimeOrders' => (int)$lifetime->count(),
                 'lifetimeValue' => (float)$lifetime->sum('[[commerce_orders.totalPrice]]'),
             ],
             'noticed' => array_values(array_filter([
-                $contactSkips ? Craft::t('abandoned-cart', '**{count} of {total} carts weren’t emailed** because of the Contact Limit.', ['count' => $contactSkips, 'total' => count($recent)]) : null,
-                $clicked && $clicked > count($recoveredRows) ? Craft::t('abandoned-cart', '**Clicks but rarely buys.** Clicked {clicked} of {sent} emails and completed {recovered} of those carts.', ['clicked' => $clicked, 'sent' => $sent, 'recovered' => count($recoveredRows)]) : null,
-                count($recent) >= 3 && !$recoveredRows ? Craft::t('abandoned-cart', '**Abandons often.** {count} carts in the last 30 days, none recovered.', ['count' => count($recent)]) : null,
+                $totals['recentContactLimitSkips'] ? Craft::t('abandoned-cart', '**{count} of {total} carts weren’t emailed** because of the Contact Limit.', ['count' => $totals['recentContactLimitSkips'], 'total' => $totals['recentCarts']]) : null,
+                $totals['clicked'] && $totals['clicked'] > $totals['recovered'] ? Craft::t('abandoned-cart', '**Clicks but rarely buys.** Clicked {clicked} of {sent} emails and completed {recovered} of those carts.', ['clicked' => $totals['clicked'], 'sent' => $totals['sent'], 'recovered' => $totals['recovered']]) : null,
+                $totals['recentCarts'] >= 3 && !$totals['recovered'] ? Craft::t('abandoned-cart', '**Abandons often.** {count} carts in the last 30 days, none recovered.', ['count' => $totals['recentCarts']]) : null,
             ])),
             'nextSequenceAt' => self::_nextSequenceAt($customer),
             'statusLabels' => self::statusLabels(),

@@ -79,6 +79,7 @@
 - Fixed the `afterEnroll` event and `Recoveries::enroll()` giving a recovery whose `abandonedAt` was moved later by the sequence’s Abandoned After time.
 - Fixed Add Address replacing an address's Do Not Email note, and who added it and when, when the address was already on Do Not Email.
 - Fixed a recovered cart's page and the Overview's Recent Recoveries showing the order's amount in the cart's currency when the customer completed the order in a store with a different currency.
+- Fixed a customer’s record and the Abandoned Carts tab on their user account being slow, running out of memory or failing on PostgreSQL for an address with tens of thousands of carts, such as a checkout monitor. The Carts table now lists the 50 newest carts and links to the rest on the Carts screen.
 
 ## 5.0.2 - 2026-11-29
 

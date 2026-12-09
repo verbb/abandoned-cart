@@ -22,7 +22,16 @@
 {% endif %}
 
 <div class="ac-card ac-card--table">
-    <div class="ac-card__head"><h2>{{ 'Carts' | t('abandoned-cart') }}</h2><span class="light">{{ 'Newest first' | t('abandoned-cart') }}</span></div>
+    <div class="ac-card__head">
+        <h2>{{ 'Carts' | t('abandoned-cart') }}</h2>
+        {# Only the newest carts are listed here. The Carts screen pages through the rest. #}
+        {% if stats.allCarts > history | length %}
+            <span class="light">{{ 'Newest {count} of {total, number}' | t('abandoned-cart', { count: history | length, total: stats.allCarts }) }}</span>
+            <a href="{{ url('abandoned-cart/carts', { search: customer.email }) }}">{{ 'View all carts' | t('abandoned-cart') }}</a>
+        {% else %}
+            <span class="light">{{ 'Newest first' | t('abandoned-cart') }}</span>
+        {% endif %}
+    </div>
     {% if history %}
         <div class="ac-table-scroll">
             <table class="data fullwidth">

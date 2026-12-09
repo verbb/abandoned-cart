@@ -394,6 +394,7 @@ return [
   'New Sequence starts from a blank sequence until you add one.' => 'New Sequence starts from a blank sequence until you add one.',
   'New Sequence starts from a blank sequence. Presets are added where admin changes are allowed, then deployed.' => 'New Sequence starts from a blank sequence. Presets are added where admin changes are allowed, then deployed.',
   'Newest first' => 'Newest first',
+  'Newest {count} of {total, number}' => 'Newest {count} of {total, number}',
   'New Preset' => 'New Preset',
   'New Sequence' => 'New Sequence',
   'Next' => 'Next',
