@@ -346,8 +346,15 @@ class EmailPanel {
         });
 
         dialog.append(form, cancel, send);
-        dialog.addEventListener('pk-after-hide', () => dialog.remove());
+        dialog.addEventListener('pk-after-hide', () => {
+            Garnish.uiLayerManager.removeLayer(dialog);
+            dialog.remove();
+        });
         document.body.append(dialog);
+
+        // The dialog gets its own Garnish layer, like Craft's own modals, so Escape doesn't also reach the slideout
+        // underneath and close the email panel with its unsaved changes.
+        Garnish.uiLayerManager.addLayer(dialog);
         await dialog.updateComplete;
         await dialog.show();
         input.focus();

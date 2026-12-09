@@ -27,6 +27,7 @@ declare global {
     const Garnish: {
         DragSort: new (items: HTMLElement[] | JQuery, settings: Record<string, unknown>) => { $items: JQuery };
         DisclosureMenu: new (trigger: HTMLElement | JQuery) => { hide(): void };
+        uiLayerManager: { addLayer(container: HTMLElement): void; removeLayer(container?: HTMLElement): void };
     };
     const $: (target: unknown) => JQuery;
 }
