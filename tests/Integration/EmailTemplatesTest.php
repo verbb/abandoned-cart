@@ -139,3 +139,48 @@ it('falls back to the default template when an email’s template is deleted', f
         restoreDefaultTemplate();
     }
 });
+
+it('saves an email that still names a deleted template with the default template', function() {
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $emails = AbandonedCart::$plugin->getEmails();
+    $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+    $holiday = new EmailTemplate(['name' => 'Holiday', 'handle' => 'holiday']);
+    $email = null;
+    $subject = null;
+    $added = null;
+
+    try {
+        $templates->saveTemplate($holiday);
+        $email = $sequence->getEmails()[0];
+        $subject = $email->subject;
+        $email->emailTemplateId = $holiday->id;
+        $emails->saveEmail($email);
+
+        // A control panel page loaded before the deletion still posts the deleted template's ID.
+        expect($templates->deleteTemplate($templates->getTemplateByHandle('holiday')))->toBeTrue();
+
+        $email->subject = 'Changed subject';
+        $added = new Email(['sequenceId' => $sequence->id, 'subject' => 'Added', 'emailTemplateId' => $holiday->id]);
+
+        expect($emails->saveEmail($email))->toBeTrue()
+            ->and($email->emailTemplateId)->toBeNull()
+            ->and($emails->getEmailById($email->id)->subject)->toBe('Changed subject')
+            ->and($emails->getEmailById($email->id)->emailTemplateId)->toBeNull()
+            ->and($emails->saveEmail($added))->toBeTrue()
+            ->and($emails->getEmailById($added->id)->emailTemplateId)->toBeNull()
+            ->and($emails->getEmailById($added->id)->getEmailTemplate()?->handle)->toBe('default');
+    } finally {
+        if ($added?->id) {
+            $emails->deleteEmail($added);
+        }
+
+        if ($email) {
+            $email = $emails->getEmailById($email->id);
+            $email->subject = $subject;
+            $email->emailTemplateId = null;
+            $emails->saveEmail($email);
+        }
+
+        restoreDefaultTemplate();
+    }
+});

@@ -69,6 +69,12 @@ class Emails extends Component
             return false;
         }
 
+        // A page loaded before its template was deleted can still post that template's ID. The email falls back to the
+        // default, as it would have if it had been saved before the deletion, rather than failing on the foreign key.
+        if ($email->emailTemplateId && !(new Query())->from([Table::EMAIL_TEMPLATES])->where(['id' => $email->emailTemplateId])->exists()) {
+            $email->emailTemplateId = null;
+        }
+
         $count = (int)(new Query())->from([Table::EMAILS])->where(['sequenceId' => $email->sequenceId])->count();
 
         if ($isNew && $count >= Email::MAX_PER_SEQUENCE) {

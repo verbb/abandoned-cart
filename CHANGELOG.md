@@ -92,6 +92,7 @@
 - Fixed Try It With a Real Cart and the email editor’s Previewing with only offering the 25 most recently changed carts. Both now search the store’s incomplete carts by email or order number as you type.
 - Fixed removing an unsubscribed customer from Do Not Email failing with a database error once the user account that recorded their unsubscribe had been permanently deleted.
 - Fixed a cart whose email failed to send showing “All emails sent” on its page and in the Carts list, and ending as “Emails finished” instead of “Recovery period ended”, which disagreed with the Overview’s “Email failed to send”.
+- Fixed saving or adding an email failing with a server error when its email template had been deleted after the sequence page was loaded. The email now uses the default template, as emails using a deleted template already do.
 
 ## 5.0.2 - 2026-11-29
 
