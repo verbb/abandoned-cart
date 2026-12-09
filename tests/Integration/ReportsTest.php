@@ -186,6 +186,25 @@ function seedListHistory(): void
 }
 
 /**
+ * Runs the scheduler while a module refuses the new customer for `$email`, as `docs/developers/events.md` shows, so that
+ * cart is skipped without a customer.
+ */
+function runRefusingCustomer(string $email): void
+{
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $refuse = function(verbb\abandonedcart\events\CustomerEvent $event) use ($email) {
+        $event->isValid = $event->customer->email !== $email;
+    };
+    $customers->on(verbb\abandonedcart\services\Customers::EVENT_BEFORE_SAVE_CUSTOMER, $refuse);
+
+    try {
+        AbandonedCart::$plugin->getRecoveries()->run();
+    } finally {
+        $customers->off(verbb\abandonedcart\services\Customers::EVENT_BEFORE_SAVE_CUSTOMER, $refuse);
+    }
+}
+
+/**
  * The Carts list worked out in PHP from every row in both tables: what one page of it should hold.
  */
 function expectedCartList(string $status, string $search, string $sort, string $direction): array
@@ -331,4 +350,129 @@ it('aggregates the history once for a page of the Customers list, and still tota
         ->and(array_column($first['rows'], 'email'))->toBe(['amber.shared@list.test', 'birch.s8@list.test', 'amber.s7@list.test', 'birch.s6@list.test'])
         ->and($past)->toBe(['rows' => [], 'total' => 14])
         ->and($search)->toBe(['rows' => [], 'total' => 0]);
+});
+
+/**
+ * Gives the order of the only skipped cart an address with a capital letter, as a customer could type it at checkout.
+ * Customer emails are stored in lower case, but Commerce keeps the order's as it was entered.
+ */
+function capitaliseSkippedOrderEmail(string $email): void
+{
+    $orderId = (new craft\db\Query())->select(['orderId'])->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->scalar();
+    craft\helpers\Db::update(craft\commerce\db\Table::ORDERS, ['email' => ucfirst($email)], ['id' => $orderId], [], false);
+}
+
+it('lists a cart whose customer a module refused under its order’s email', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('refused.list@example.test', idleMinutes: 90);
+    $this->createCart('listed.list@example.test', idleMinutes: 90);
+    runRefusingCustomer('refused.list@example.test');
+    capitaliseSkippedOrderEmail('refused.list@example.test');
+
+    $reports = AbandonedCart::$plugin->getReports();
+    $skipped = $reports->getCartList(['status' => 'skipped'], 1, 10)['rows'];
+    $found = $reports->getCartList(['status' => 'all', 'search' => 'efused.list'], 1, 10)['rows'];
+    $sorted = $reports->getCartList(['status' => 'all', 'search' => '.list@'], 1, 10, 'customer', 'asc')['rows'];
+
+    // The order keeps the capital, but the row shows the address in lower case, and searching for that finds it.
+    $exact = $reports->getCartList(['status' => 'all', 'search' => 'refused.list@example.test'], 1, 10)['rows'];
+
+    expect($skipped)->toHaveCount(1)
+        ->and($skipped[0]['customerId'])->toBeNull()
+        ->and($skipped[0]['email'])->toBe('refused.list@example.test')
+        ->and(array_column($found, 'email'))->toBe(['refused.list@example.test'])
+        ->and(array_column($exact, 'email'))->toBe(['refused.list@example.test'])
+        ->and(array_column($sorted, 'email'))->toBe(['listed.list@example.test', 'refused.list@example.test']);
+});
+
+it('searches and sorts carts when the plugin’s tables and Commerce’s have different collations', function() {
+    $db = Craft::$app->getDb();
+
+    if (!$db->getIsMysql()) {
+        $this->markTestSkipped('Only MySQL compares values with different collations strictly.');
+    }
+
+    // Sites upgraded from Craft 4 often have Commerce's tables in an older collation than tables created on MySQL 8.
+    // The customers table is converted to a collation that differs from the order email's for this test.
+    $customers = $db->getSchema()->getRawTableName(verbb\abandonedcart\db\Table::CUSTOMERS);
+    $orders = $db->getSchema()->getRawTableName(craft\commerce\db\Table::ORDERS);
+    $columns = fn(string $table) => (new craft\db\Query())
+        ->select(['COLUMN_NAME', 'COLLATION_NAME'])
+        ->from('information_schema.COLUMNS')
+        ->where(['TABLE_SCHEMA' => new yii\db\Expression('DATABASE()'), 'TABLE_NAME' => $table])
+        ->pairs($db);
+    $tableCollation = (new craft\db\Query())
+        ->select(['TABLE_COLLATION'])
+        ->from('information_schema.TABLES')
+        ->where(['TABLE_SCHEMA' => new yii\db\Expression('DATABASE()'), 'TABLE_NAME' => $customers])
+        ->scalar($db);
+    $orderEmail = $columns($orders)['email'];
+    $mixed = $orderEmail === 'utf8mb4_unicode_ci' ? 'utf8mb4_0900_ai_ci' : 'utf8mb4_unicode_ci';
+    $convert = fn(string $collation) => $db->createCommand('ALTER TABLE ' . $db->quoteTableName($customers) . ' CONVERT TO CHARACTER SET utf8mb4 COLLATE ' . $collation)->execute();
+    $before = $columns($customers);
+
+    // MySQL commits an open transaction when a table is altered. The test's transaction is ended first, and the data
+    // is written in its own transaction, rolled back before the table is converted back.
+    $db->getTransaction()?->rollBack();
+    $converted = false;
+    $transaction = null;
+
+    try {
+        $convert($mixed);
+        $converted = true;
+        $during = $columns($customers)['email'];
+        $transaction = $db->beginTransaction();
+
+        $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+        $this->createCart('refused.mixed@example.test', idleMinutes: 90);
+        $this->createCart('listed.mixed@example.test', idleMinutes: 90);
+        runRefusingCustomer('refused.mixed@example.test');
+        capitaliseSkippedOrderEmail('refused.mixed@example.test');
+
+        $reports = AbandonedCart::$plugin->getReports();
+        $found = $reports->getCartList(['status' => 'all', 'search' => 'efused.mixed'], 1, 10)['rows'];
+        $sorted = $reports->getCartList(['status' => 'all', 'search' => '.mixed@'], 1, 10, 'customer', 'asc')['rows'];
+    } finally {
+        $transaction?->rollBack();
+
+        if ($converted) {
+            $convert($tableCollation);
+        }
+    }
+
+    expect($during)->toBe($mixed)->not->toBe($orderEmail)
+        ->and(array_column($found, 'email'))->toBe(['refused.mixed@example.test'])
+        ->and(array_column($sorted, 'email'))->toBe(['listed.mixed@example.test', 'refused.mixed@example.test'])
+        ->and($columns($customers))->toBe($before);
+});
+
+it('shows the order’s email on the page of a cart whose customer a module refused', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+
+    // Commerce keeps the address as it was entered, and the page shows it in lower case, as the Carts list does.
+    $this->createCart('Refused.page@example.test', idleMinutes: 90);
+    runRefusingCustomer('refused.page@example.test');
+
+    $id = (int)(new craft\db\Query())->select(['id'])->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->scalar();
+    $skipped = AbandonedCart::$plugin->getRecoveries()->getSkippedCartById($id);
+    $order = craft\commerce\elements\Order::find()->id($skipped->orderId)->status(null)->one();
+    $template = Craft::$app->getView()->resolveTemplate('abandoned-cart/carts/_skipped', craft\web\View::TEMPLATE_MODE_CP);
+
+    // Craft's CP layout and the sidebar toggle in the main block need a web request, so the page renders without them,
+    // as its own variables and details sidebar, and prints its title.
+    $source = preg_replace(['/^{% extends .+? %}\n/', '/{% block main %}.*?{% endblock %}\n/s'], '', file_get_contents($template)) . '<h1>{{ title }}</h1>';
+
+    // The variables CartsController::actionViewSkipped() passes.
+    $html = Craft::$app->getView()->renderString($source, [
+        'skipped' => $skipped,
+        'order' => $order,
+        'cart' => verbb\abandonedcart\models\CartSummary::fromOrder($order),
+        'customer' => null,
+        'customerName' => null,
+        'consentField' => null,
+    ], craft\web\View::TEMPLATE_MODE_CP);
+
+    expect($order->getEmail())->toBe('Refused.page@example.test')
+        ->and($html)->toContain('<h1>refused.page@example.test</h1>')
+        ->and($html)->toContain('refused.page@<wbr>example.test');
 });

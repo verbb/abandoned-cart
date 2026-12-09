@@ -16,6 +16,7 @@ use yii\db\Expression;
 
 use DateTime;
 
+use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\Plugin as Commerce;
 
 /**
@@ -209,13 +210,24 @@ class Reports extends Component
 
         $total = 0;
 
+        // A cart skipped because a plugin or module refused its customer has no customer record, so its address
+        // comes from the Commerce order, which the skipped cart still points to. Customer emails are stored in lower
+        // case, so the order's is lowered to show and sort the same way.
+        $email = 'COALESCE([[c.email]], LOWER([[o.email]]))';
+        $like = $this->_caseInsensitiveLike();
+
         foreach ($parts as $alias => $part) {
             // Customers are only joined per table when the search or the sort needs their email.
             if ($search !== '' || $sort === 'customer') {
-                $part->leftJoin(['c' => Table::CUSTOMERS], "[[c.id]] = [[{$alias}.customerId]]");
+                $part
+                    ->leftJoin(['c' => Table::CUSTOMERS], "[[c.id]] = [[{$alias}.customerId]]")
+                    ->leftJoin(['o' => CommerceTable::ORDERS], "[[o.id]] = [[{$alias}.orderId]] AND [[{$alias}.customerId]] IS NULL");
 
+                // Each column is searched on its own. On MySQL, the plugin's tables and Commerce's can have different
+                // collations (common after a Craft 4 upgrade), and comparing the combined value with `LIKE` then
+                // fails. The order's email is lowered here too, so searching for the address a row shows finds it.
                 if ($search !== '') {
-                    $part->andWhere([$this->_caseInsensitiveLike(), 'c.email', $search]);
+                    $part->andWhere(['or', [$like, 'c.email', $search], [$like, 'LOWER([[o.email]])', $search]]);
                 }
             }
 
@@ -226,7 +238,7 @@ class Reports extends Component
                 ->orderBy([
                     match ($sort) {
                         'cartTotal' => "{$alias}.cartTotal",
-                        'customer' => 'c.email',
+                        'customer' => $email,
                         default => "{$alias}.abandonedAt",
                     } => $sortDirection,
                     "{$alias}.id" => SORT_DESC,
@@ -242,13 +254,14 @@ class Reports extends Component
 
         $sortColumn = match ($sort) {
             'cartTotal' => 'u.cartTotal',
-            'customer' => 'c.email',
+            'customer' => $email,
             default => 'u.abandonedAt',
         };
         $rows = (new Query())
-            ->select(['u.*', 'email' => 'c.email', 'customerUserId' => 'c.userId'])
+            ->select(['u.*', 'email' => new Expression($email), 'customerUserId' => 'c.userId'])
             ->from(['u' => $union])
             ->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[u.customerId]]')
+            ->leftJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[u.orderId]] AND [[u.customerId]] IS NULL')
             ->orderBy([$sortColumn => $sortDirection, 'u.id' => SORT_DESC])
             ->offset($offset)
             ->limit($pageSize)

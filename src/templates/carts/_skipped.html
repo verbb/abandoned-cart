@@ -1,6 +1,9 @@
 {% extends 'abandoned-cart/_layouts' %}
 
-{% set title = customerName ?: customer.email ?? 'Cart' | t('abandoned-cart') %}
+{# A cart skipped because a plugin or module refused its customer has no customer, so its address comes from the order,
+   lowered like customer emails and the Carts list. #}
+{% set cartEmail = customer.email ?? (order.email ?? '') | lower %}
+{% set title = customerName ?: cartEmail ?: 'Cart' | t('abandoned-cart') %}
 {% set selectedSubnavItem = 'carts' %}
 {% set crumbs = [{ label: 'Carts' | t('abandoned-cart'), url: url('abandoned-cart/carts') }] %}
 {% set formatter = craft.app.formatter %}
@@ -47,7 +50,7 @@
     <div class="meta read-only">
         <div class="data"><h5 class="heading">{{ 'Status' | t('app') }}</h5><div class="value"><span class="status orange" aria-hidden="true"></span>{{ 'Skipped' | t('abandoned-cart') }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Customer' | t('abandoned-cart') }}</h5><div class="value">{% if customer %}<a href="{{ customer.cpEditUrl }}">{{ customerName ?: customer.email }}</a>{% else %}—{% endif %}</div></div>
-        <div class="data"><h5 class="heading">{{ 'Email' | t('app') }}</h5><div class="value">{{ (customer.email ?? '—') | e | replace({ '@': '@<wbr>' }) | raw }}</div></div>
+        <div class="data"><h5 class="heading">{{ 'Email' | t('app') }}</h5><div class="value">{{ (cartEmail ?: '—') | e | replace({ '@': '@<wbr>' }) | raw }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Account' | t('abandoned-cart') }}</h5><div class="value">{{ customer and customer.user and customer.user.isCredentialed ? 'Yes' | t('app') : 'Guest' | t('abandoned-cart') }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Cart Value' | t('abandoned-cart') }}</h5><div class="value">{{ formatter.asCurrency(skipped.cartTotal, currency) }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Abandoned' | t('abandoned-cart') }}</h5><div class="value">{{ skipped.abandonedAt | datetime('short') }}</div></div>
