@@ -210,6 +210,13 @@
             <h5 class="heading">{{ 'Last Changed' | t('abandoned-cart') }}</h5>
             <div class="value">{{ sequence.dateUpdated ? sequence.dateUpdated | datetime('short') : '—' }}</div>
         </div>
+        {# Code such as a `matchAudience` listener refers to a sequence by its handle, which is usually made from the name
+           the sequence had when it was created (the default sequence's is `everyoneElse`) and doesn't change when it's
+           renamed, so developers can't work it out from the name. #}
+        <div class="data">
+            <h5 class="heading">{{ 'Handle' | t('app') }}</h5>
+            <div class="value"><code>{{ sequence.handle }}</code></div>
+        </div>
     </div>
 
     {% if isSiteMulti %}

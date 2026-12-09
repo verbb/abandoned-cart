@@ -50,6 +50,7 @@
 - Fixed an email message containing a “<”, such as “We <3 our customers” or “Orders <$50 ship free”, losing its paragraphs and being cut off at the “<” in the plain text version.
 - Fixed the Contact Limit not counting emails about a cart that was later permanently deleted, such as by Commerce’s cart purge, so the customer’s next cart could start a new sequence while their customer page still showed a later Next Sequence date.
 - Fixed creating a sequence from the Reminders, Then a Discount preset, or from any preset whose name has punctuation such as a comma, apostrophe or bracket, showing an error page instead of opening the new sequence.
+- Fixed sequence handles not being shown anywhere in the control panel, so the `matchAudience` example that narrows a sequence by its handle couldn’t be followed. The sequence page’s sidebar now shows the handle.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

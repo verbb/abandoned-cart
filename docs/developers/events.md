@@ -251,15 +251,20 @@ Event::on(Audiences::class, Audiences::EVENT_MATCH_AUDIENCE, function(MatchAudie
 });
 ```
 
-To narrow a built-in audience instead, check the sequence's handle and combine your rule with `$event->matches`. This listener limits a sequence with the handle `vipCarts`, such as a **Custom Rules** sequence, to customers in the `vip` user group:
+To narrow a built-in audience instead, check the sequence's handle and combine your rule with `$event->matches`. You'll find the handle under **Handle** in the sidebar of the sequence's page. It's usually made from the name the sequence has when it's created, and it stays the same when you rename the sequence. One started from **Blank Sequence** is named "New Sequence" (or your translation of it), so its handle is usually `newSequence`, whatever you call it later. The default sequence's handle is always `everyoneElse`.
+
+Sequences aren't stored in project config, so each environment has its own, and a sequence set up the same way can have a different handle on each. A number is added when another sequence already has the handle, such as `newSequence2`, and once a sequence is deleted, its handle can be given to a new one. Where a handle can differ, read it from an environment variable rather than writing it into the listener, and set the variable on each environment, such as in its `.env` file.
+
+This listener limits a sequence, such as a **Custom Rules** sequence, to customers in the `vip` user group. It reads the sequence's handle from `VIP_SEQUENCE_HANDLE`, so for a sequence with the handle `vipCarts`, set the variable to `vipCarts`, such as by adding `VIP_SEQUENCE_HANDLE=vipCarts` to `.env`:
 
 ```php
+use craft\helpers\App;
 use verbb\abandonedcart\events\MatchAudienceEvent;
 use verbb\abandonedcart\services\Audiences;
 use yii\base\Event;
 
 Event::on(Audiences::class, Audiences::EVENT_MATCH_AUDIENCE, function(MatchAudienceEvent $event) {
-    if ($event->sequence->handle !== 'vipCarts') {
+    if ($event->sequence->handle !== App::env('VIP_SEQUENCE_HANDLE')) {
         return;
     }
 
@@ -267,6 +272,12 @@ Event::on(Audiences::class, Audiences::EVENT_MATCH_AUDIENCE, function(MatchAudie
     $event->matches = $event->matches && $customer && $customer->isInGroup('vip');
 });
 ```
+
+Where `VIP_SEQUENCE_HANDLE` isn't set, the listener doesn't limit the sequence. Where it holds a different handle, the listener limits whichever sequence has that handle instead. Either way, the sequence takes every cart its own rules match, including carts from customers outside the `vip` group, so keep it switched off on each environment until you've set the variable there and checked the listener.
+
+To check the listener, open the sequence before you set the variable and use **Try It With a Real Cart** with an incomplete cart from a customer outside the group. Pick a cart it reports as a match, where it says "Matches" or "Matches, but…". Then set the variable, restart any long-running queue worker so it picks up the variable, and try the same cart again. It should now report that the cart doesn't match. The first result proves the cart qualifies for the sequence, including its site and the sequence's own rules, so the change can only come from the listener, and you can switch the sequence on.
+
+When you delete the sequence, remove the variable and the listener too, so a later sequence that's given the same handle isn't limited to `vip` customers.
 
 ## Cart Recovery Events
 
