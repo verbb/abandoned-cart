@@ -948,3 +948,117 @@ it('stops starting new emails once a run has used its sending time, and leaves t
     // The next run sends them.
     expect(engine()->run())->toMatchArray(['sent' => 3]);
 });
+
+/**
+ * Trashes a cart as Commerce's Orders screen does, then dates the trash to `$at` in the test's timeline.
+ */
+function trashCartAt(craft\commerce\elements\Order $order, DateTime $at): void
+{
+    Craft::$app->getElements()->deleteElement($order);
+    $date = craft\helpers\Db::prepareDateForDb($at);
+    craft\helpers\Db::update('{{%elements}}', ['dateUpdated' => $date, 'dateDeleted' => $date], ['id' => $order->id], [], false);
+}
+
+/**
+ * Restores a trashed cart now, which moves only the element's `dateUpdated`, not the order's.
+ */
+function restoreTrashedCart(craft\commerce\elements\Order $order): void
+{
+    Craft::$app->getElements()->restoreElement(craft\commerce\elements\Order::find()->id($order->id)->status(null)->trashed(true)->one());
+}
+
+it('doesn’t send its emails again when a cart is restored from the trash after its recovery ended', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $order = $this->createCart('restored.after.ended@example.test', idleMinutes: 30 * 60);
+    // Email 1 goes out 90 minutes after the cart was abandoned.
+    engine()->run(new DateTime('-1710 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.after.ended@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // Staff trash the cart. By the next run email 2 has fallen due, so the recovery has ended as Cart deleted.
+    trashCartAt($order, new DateTime('-27 hours'));
+    engine()->run(new DateTime('-1 hour'));
+    $ended = engine()->getRecoveryById($recovery->id);
+    restoreTrashedCart($order);
+
+    // An hour after the restore, email 2 of the original schedule is long overdue.
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $recovery = engine()->getRecoveryById($recovery->id);
+
+    expect($ended->endReason)->toBe(Recovery::END_ORDER_REMOVED)
+        ->and($later)->toMatchArray(['sent' => 0, 'enrolled' => 0])
+        ->and(engine()->getRecoveriesByCustomerId($customer->id))->toHaveCount(1)
+        ->and($recovery->endReason)->toBe(Recovery::END_ORDER_REMOVED)
+        ->and(attemptStatuses($recovery))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED]);
+});
+
+it('doesn’t send every overdue email at once to a cart restored from the trash', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $order = $this->createCart('restored.all.overdue@example.test', idleMinutes: 80 * 60);
+    // Email 1 goes out 90 minutes after the cart was abandoned.
+    engine()->run(new DateTime('-4710 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.all.overdue@example.test');
+
+    trashCartAt($order, new DateTime('-77 hours'));
+    engine()->run(new DateTime('-50 hours'));
+    restoreTrashedCart($order);
+
+    // All three emails of the original schedule are overdue by now.
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($later)->toMatchArray(['sent' => 0, 'enrolled' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->endReason)->toBe(Recovery::END_ORDER_REMOVED);
+});
+
+it('doesn’t send a restored cart’s emails again once it’s been idle for a long Abandoned After', function() {
+    $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+    $sequence->abandonedAfterMinutes = 1440;
+    AbandonedCart::$plugin->getSequences()->saveSequence($sequence);
+    $this->turnOn($sequence, '-10 days');
+    $order = $this->createCart('restored.long.wait@example.test', idleMinutes: 80 * 60);
+    // Email 1 goes out a day and 10 minutes after the cart was abandoned.
+    engine()->run(new DateTime('-3350 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.long.wait@example.test');
+
+    trashCartAt($order, new DateTime('-55 hours'));
+    engine()->run(new DateTime('-6 hours'));
+    restoreTrashedCart($order);
+
+    // A day after the restore, the cart has been idle for Abandoned After again.
+    $later = engine()->run(new DateTime('+1441 minutes'));
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($later)->toMatchArray(['sent' => 0, 'enrolled' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->endReason)->toBe(Recovery::END_ORDER_REMOVED);
+});
+
+it('enrols a cart restored from the trash again once the customer changes it after its recovery ended', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $order = $this->createCart('restored.then.changed@example.test', idleMinutes: 30 * 60);
+    // Email 1 goes out 90 minutes after the cart was abandoned.
+    engine()->run(new DateTime('-1710 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.then.changed@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    trashCartAt($order, new DateTime('-27 hours'));
+    engine()->run(new DateTime('-1 hour'));
+    restoreTrashedCart($order);
+
+    // The customer changes the restored cart and leaves it again.
+    $restored = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    Craft::$app->getElements()->saveElement($restored, false);
+    $changedAt = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one()->dateUpdated;
+
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $active = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->getIsActive()));
+
+    expect($later)->toMatchArray(['enrolled' => 1, 'sent' => 1])
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->not->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($order->id)
+        ->and($active[0]->abandonedAt)->toEqual($changedAt)
+        ->and(attemptStatuses($active[0]))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED, Attempt::STATUS_SCHEDULED]);
+});

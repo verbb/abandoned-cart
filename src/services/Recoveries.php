@@ -275,6 +275,15 @@ class Recoveries extends Component
             ->where('[[h.orderId]] = [[elements.id]]')
             ->andWhere('[[h.abandonedAt]] >= [[elements.dateUpdated]]');
 
+        // Restoring a cart from the trash isn't the customer leaving it again, so a recovery that ended because the
+        // cart was deleted still covers it until the customer changes it. A restore only moves the element's
+        // `dateUpdated`, while the order's own `dateUpdated` moves when the cart is saved.
+        $deleted = (new Query())
+            ->from(['h' => Table::RECOVERIES])
+            ->where('[[h.orderId]] = [[elements.id]]')
+            ->andWhere(['h.endReason' => Recovery::END_ORDER_REMOVED])
+            ->andWhere('[[h.abandonedAt]] >= [[commerce_orders.dateUpdated]]');
+
         $query = Order::find()
             ->isCompleted(false)
             ->hasLineItems(true)
@@ -282,6 +291,7 @@ class Recoveries extends Component
             ->dateUpdated(['and', '<= ' . $latest->format(DATE_ATOM), '>= ' . $earliest->format(DATE_ATOM)])
             ->andWhere(['not exists', $handled(Table::RECOVERIES)])
             ->andWhere(['not exists', $handled(Table::SKIPPED_CARTS)])
+            ->andWhere(['not exists', $deleted])
             ->orderBy(['elements.dateUpdated' => SORT_ASC, 'elements.id' => SORT_ASC])
             ->limit(AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun)
             ->status(null);
