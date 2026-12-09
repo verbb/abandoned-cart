@@ -8,7 +8,7 @@ When a customer follows a recovery link, Abandoned Cart puts their cart back int
 
 The click is recorded against the email the customer followed, and you'll see it in the cart's history. Following a link doesn't stop the sequence, so the cart's later emails still go out unless the customer completes an order or unsubscribes. It doesn't count as a change to the cart either, even when it applies a discount code or the customer follows it on another device or network, so the later emails keep their times. If the customer does order, the recovery is credited to the last email whose link restored their cart, as [How Recoveries Are Credited](recovery-results.md#how-recoveries-are-credited) explains.
 
-The Return Page comes from **Abandoned Carts → Settings → General Settings**, unless the cart's sequence overrides it. A relative path such as `shop/cart` is resolved against the site the cart belongs to.
+The Return Page comes from **Abandoned Carts → Settings → General Settings**, unless the cart's sequence overrides it. A relative path such as `shop/cart` is resolved against the site the cart belongs to. The recovery and unsubscribe links in the cart's emails open on that site too. When a customer switches to another site of the same store while their cart is in recovery, such as the French version of your shop, the links in the cart's later emails follow it there.
 
 ### Carts That Belong to an Account
 

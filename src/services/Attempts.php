@@ -371,6 +371,18 @@ class Attempts extends Component
 
         try {
             $cart = CartSummary::fromOrder($order);
+
+            // Commerce moves a cart to the site the customer last visited, such as another language, and the email is
+            // written for that site. The links follow the cart there, as they do on a takeover. Checked at send time so
+            // Send Now and Retry pick it up too, whether or not a run has noticed the change. A site that has since been
+            // deleted keeps the stored one, since links can't be built on it.
+            $siteId = $order->orderSiteId;
+
+            if ($siteId && $siteId !== $recovery->siteId && Craft::$app->getSites()->getSiteById($siteId, true)) {
+                Db::update(Table::RECOVERIES, ['siteId' => $siteId], ['id' => $recovery->id]);
+                $recovery->siteId = $siteId;
+            }
+
             $urls = $recoveries->getUrls($recovery, $attempt);
             $rendered = AbandonedCart::$plugin->getEmailRenderer()->render($email, $cart, $order, $urls);
 

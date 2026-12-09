@@ -1219,6 +1219,85 @@ it('points the older cart at the recovery that carried on after a takeover', fun
         ->and($activities[0]['data']['recoveryId'])->toBe($original->id);
 });
 
+it('moves the links of a cart’s later emails to the site the cart moved to', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('switched.language@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('switched.language@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // The rollback removes the site's row, but Craft's sites service keeps it in memory for the rest of this process.
+    // Each suite run installs a fresh app, and no later test relies on the list of sites.
+    $sites = Craft::$app->getSites();
+    $primary = $sites->getPrimarySite();
+    $suffix = bin2hex(random_bytes(4));
+    $french = new craft\models\Site([
+        'groupId' => $primary->groupId,
+        'name' => 'Français',
+        'handle' => 'french' . $suffix,
+        'language' => 'fr',
+        'hasUrls' => true,
+        'baseUrl' => 'https://shop-' . $suffix . '.test/fr/',
+        'primary' => false,
+    ]);
+
+    if (!$sites->saveSite($french)) {
+        $this->fail('Unable to save the second site: ' . json_encode($french->getErrors()));
+    }
+
+    expect($recovery->siteId)->toBe($primary->id);
+
+    // Commerce moves the cart to whichever site the customer opens, and saves it.
+    $order = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    $order->orderSiteId = $french->id;
+    $order->setRecalculationMode(craft\commerce\elements\Order::RECALCULATION_MODE_NONE);
+    Craft::$app->getElements()->saveElement($order, false);
+
+    // Staff press Send Now before the next run has noticed the change.
+    $rendered = null;
+    $handler = function(verbb\abandonedcart\events\SendEvent $event) use (&$rendered) {
+        $rendered = $event->rendered;
+    };
+    $generalConfig = Craft::$app->getConfig()->getGeneral();
+    $omitScriptName = $generalConfig->omitScriptNameInUrls;
+    // Console URLs otherwise include `index.php?p=`, which isn't how a store's links look.
+    $generalConfig->omitScriptNameInUrls = true;
+    yii\base\Event::on(verbb\abandonedcart\services\Attempts::class, verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $handler);
+
+    try {
+        $result = AbandonedCart::$plugin->getAttempts()->sendNow($recovery);
+    } finally {
+        yii\base\Event::off(verbb\abandonedcart\services\Attempts::class, verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $handler);
+        $generalConfig->omitScriptNameInUrls = $omitScriptName;
+    }
+
+    $recovery = engine()->getRecoveryById($recovery->id);
+    $base = 'https://shop-' . $suffix . '.test/fr/abandoned-cart/';
+
+    expect($result)->toBe('sent')
+        ->and($rendered?->recoverUrl)->toStartWith($base . 'recover/')
+        ->and($rendered?->unsubscribeUrl)->toStartWith($base . 'unsubscribe/')
+        ->and($rendered?->html)->toContain($base . 'recover/')
+        ->and($recovery->siteId)->toBe($french->id);
+});
+
+it('keeps the links on the stored site when the cart’s site has been deleted', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('deleted.language@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('deleted.language@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // Commerce keeps an order's site id after Craft's garbage collection removes the site.
+    $goneSiteId = (int)(new craft\db\Query())->from('{{%sites}}')->max('id') + 100;
+    craft\helpers\Db::update('{{%commerce_orders}}', ['orderSiteId' => $goneSiteId], ['id' => $order->id], [], false);
+
+    $result = AbandonedCart::$plugin->getAttempts()->sendNow($recovery);
+
+    expect($result)->toBe('sent')
+        ->and(engine()->getRecoveryById($recovery->id)->siteId)->toBe(Craft::$app->getSites()->getPrimarySite()->id);
+});
+
 it('gives afterEnroll listeners and enroll() callers the recovery as it was stored', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('listener@example.test', idleMinutes: 120);
