@@ -220,12 +220,19 @@ class Attempts extends Component
     }
 
     /**
-     * Sends the next scheduled email straight away, for Send Now on a cart. Works while a sequence is off, but not
-     * while all sending is paused.
+     * Sends the given email, or the next scheduled one, straight away, for Send Now on a cart. Works while a sequence
+     * is off, but not while all sending is paused.
+     *
+     * Pass the email the cart page offered, so a repeated request (a double-click, a second tab, or a run already
+     * sending it) returns null once that email is no longer scheduled, rather than sending the one after it.
      */
-    public function sendNow(Recovery $recovery): ?string
+    public function sendNow(Recovery $recovery, ?Attempt $next = null): ?string
     {
-        $next = $this->getNextScheduledAttempt($recovery);
+        if ($next && $next->recoveryId !== $recovery->id) {
+            return null;
+        }
+
+        $next ??= $this->getNextScheduledAttempt($recovery);
 
         if (!$next || AbandonedCart::$plugin->getSettings()->getDeliveryPaused()) {
             return null;
@@ -243,7 +250,7 @@ class Attempts extends Component
 
         // Later emails keep their gaps from this one rather than arriving in a burst.
         if ($result === 'sent') {
-            $this->_shiftLaterAttempts($recovery, $attempt, $next->dueAt, $now);
+            $this->_shiftLaterAttempts($recovery, $attempt, $attempt->dueAt, $now);
         }
 
         return $result;

@@ -112,7 +112,7 @@ While the cart in recovery still has items and hasn't been deleted, a cart the c
 
 Staff with the **Manage sequences and send emails** permission can act on a cart that's in recovery:
 
-- **Send Now** sends the next scheduled email straight away. The emails after it move earlier by the same amount, so they keep their gaps instead of arriving in a burst. It works while the cart's sequence is off, but not while all sending is paused.
+- **Send Now** sends the next scheduled email straight away. The emails after it move earlier by the same amount, so they keep their gaps instead of arriving in a burst. It sends the email the page names, so if that email is already on its way, perhaps from a second click, a colleague or the scheduled run, nothing more is sent and the page says so. It works while the cart's sequence is off, but not while all sending is paused.
 - **Stop Emails** ends the cart's recovery and cancels its remaining emails, with the reason **Stopped by staff**. If the customer later changes the same cart and leaves it again, that counts as a new abandonment, and the cart can enter a sequence again.
 - **Retry** appears beside an email that failed to send, in the cart's **Journey**. It sends that email again straight away, with a fresh set of automatic retries if it fails again. It isn't available once the cart has left recovery, or while all sending is paused.
 

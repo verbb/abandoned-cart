@@ -63,7 +63,7 @@
             </div>
             {% if canManage and nextAttempt %}
                 <form method="post" class="ac-inline-form">
-                    {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/send-now') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ redirectInput(recovery.cpEditUrl) }}
+                    {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/send-now') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ hiddenInput('attemptId', nextAttempt.id) }}{{ redirectInput(recovery.cpEditUrl) }}
                     <button type="submit" class="btn">{{ 'Send Now' | t('abandoned-cart') }}</button>
                 </form>
             {% endif %}

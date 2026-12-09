@@ -263,6 +263,7 @@ return [
   'Email {number} uses the default template, because there’s no “{handle}” template.' => 'Email {number} uses the default template, because there’s no “{handle}” template.',
   'Email {position}' => 'Email {position}',
   'Email {position} couldn’t be sent: {reason}' => 'Email {position} couldn’t be sent: {reason}',
+  'Email {position} has already been sent, or is being sent.' => 'Email {position} has already been sent, or is being sent.',
   'Email {position} on the next run' => 'Email {position} on the next run',
   'Email {position} retried by staff' => 'Email {position} retried by staff',
   'Email {position} sends on the next run' => 'Email {position} sends on the next run',

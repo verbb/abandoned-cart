@@ -220,7 +220,29 @@ class CartsController extends BaseCpController
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);
 
         $recovery = $this->_getRecovery();
-        $result = AbandonedCart::$plugin->getAttempts()->sendNow($recovery);
+        $attempts = AbandonedCart::$plugin->getAttempts();
+        $attemptId = $this->request->getBodyParam('attemptId');
+        $attempt = null;
+
+        // The cart page posts the email it offered, so a second click or a stale tab can't send the one after it.
+        if ($attemptId) {
+            $attempt = $attempts->getAttemptById((int)$attemptId);
+
+            if (!$attempt || $attempt->recoveryId !== $recovery->id) {
+                throw new NotFoundHttpException('Email not found');
+            }
+        }
+
+        $result = $attempts->sendNow($recovery, $attempt);
+
+        // A second click, another tab or a run got to the offered email first. Say so, rather than that nothing is waiting.
+        if ($result === null && $attempt && !AbandonedCart::$plugin->getSettings()->getDeliveryPaused()) {
+            $status = $attempts->getAttemptById($attempt->id)?->status;
+
+            if (in_array($status, [Attempt::STATUS_SENDING, Attempt::STATUS_SENT], true)) {
+                return $this->asFailure(Craft::t('abandoned-cart', 'Email {position} has already been sent, or is being sent.', ['position' => $attempt->position]));
+            }
+        }
 
         return match ($result) {
             'sent' => $this->asSuccess(Craft::t('abandoned-cart', 'The next email was sent.')),
