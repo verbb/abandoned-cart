@@ -147,6 +147,13 @@ class RecoveryController extends Controller
 
         if ($owner && $owner->getIsCredentialed() && $user->getId() !== $owner->id) {
             $recoveries->recordVisit($recovery, $attempt, 'signInRequired');
+
+            // Craft's login page sends a signed-in visitor straight back to the return URL, which would loop between
+            // it and this link. Someone signed in to another account is asked to sign out and follow the link again.
+            if (!$user->getIsGuest()) {
+                return $this->_page('otherAccount', 403);
+            }
+
             $user->setReturnUrl($this->request->getAbsoluteUrl());
 
             return $this->redirect(UrlHelper::siteUrl(Craft::$app->getConfig()->getGeneral()->getLoginPath() ?: 'login'));

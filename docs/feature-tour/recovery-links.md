@@ -12,7 +12,7 @@ The Return Page comes from **Abandoned Carts → Settings → General Settings**
 
 ### Carts That Belong to an Account
 
-Emails are sometimes forwarded, and recovery links shouldn't reveal one customer's cart to someone else. When a cart belongs to a customer who can sign in to their account, the link only restores it for that customer. Anyone else, including the customer when they're signed out, is sent to your site's login page first and returns to the link once signed in. The login page is the one set by Craft's `loginPath` setting, or `login` when it's turned off, so your site needs a front-end login page at that path. Without one, account holders following a link see a page not found error. Carts from guest checkouts restore for whoever follows the link.
+Emails are sometimes forwarded, and recovery links shouldn't reveal one customer's cart to someone else. When a cart belongs to a customer who can sign in to their account, the link only restores it for that customer. A visitor who isn't signed in, including the customer, is sent to your site's login page first and returns to the link once signed in. The login page is the one set by Craft's `loginPath` setting, or `login` when it's turned off, so your site needs a front-end login page at that path. Without one, account holders following a link see a page not found error. Someone already signed in to a different account, such as a customer with separate personal and work accounts, sees a page saying the cart belongs to another account instead. They can sign out and follow the link again to sign in as the cart's owner. Carts from guest checkouts restore for whoever follows the link.
 
 ### When a Link Can't Restore the Cart
 
@@ -23,13 +23,14 @@ A recovery link works until the cart's recovery period ends, seven days after it
 | This link has expired | The cart's recovery period has ended. |
 | This order is already complete | The customer has already completed the order. |
 | This cart is empty | The items have been removed from the cart since the email was sent. |
+| This cart belongs to another account | The cart belongs to a customer account, and the visitor is signed in to a different one. |
 | This link isn't valid | The link is incomplete or altered, the cart no longer exists, or the site's security key has changed since the email was sent. |
 
 ![The This link has expired page, a centred card explaining that cart links only last a little while, with a Continue shopping button, shown inside a site layout with the store name in the header](../../screenshots/link-expired.png)
 
 Links are signed with Craft's security key, the `CRAFT_SECURITY_KEY` value in your environment, so they can't be guessed or altered. If that key changes, such as when the site moves to a new server with a new key, every recovery and unsubscribe link in emails already sent shows **This link isn't valid**. Keep the same key in production when you move or rebuild the server.
 
-These pages return an HTTP error status, 404 for an invalid link and 410 for an expired one, which you may see in reports from link checkers or analytics. Each page has a button to continue shopping. Abandoned Cart shows these pages on their own by default. To show them inside your site's layout instead, choose a **Page Template** under **Customer Pages** in **Abandoned Carts → Settings → General Settings**. [Styling Customer Pages](../template-guides/styling-customer-pages.md) explains how.
+These pages return an HTTP error status, 404 for an invalid link, 410 for an expired one and 403 for a cart that belongs to another account, which you may see in reports from link checkers or analytics. Each page has a button to continue shopping. Abandoned Cart shows these pages on their own by default. To show them inside your site's layout instead, choose a **Page Template** under **Customer Pages** in **Abandoned Carts → Settings → General Settings**. [Styling Customer Pages](../template-guides/styling-customer-pages.md) explains how.
 
 ## Unsubscribing
 

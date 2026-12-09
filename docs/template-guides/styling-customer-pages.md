@@ -64,7 +64,7 @@ Each page's content is wrapped in an element you can target from your stylesheet
 </div>
 ```
 
-The `data-page` attribute identifies the page: `notFound`, `expired`, `alreadyCompleted`, `cartEmpty`, `unsubscribe` or `unsubscribed`. The content is a white card with an icon and some inline spacing and button styles, so it looks reasonable in any layout. The button is either a link directly inside the card or, on the unsubscribe page, a `<button>` in a form. That page also has a plain "Keep getting reminders" text link inside a paragraph, which the child selector below leaves alone. To restyle the button to match your own, target it from your stylesheet:
+The `data-page` attribute identifies the page: `notFound`, `expired`, `alreadyCompleted`, `cartEmpty`, `otherAccount`, `unsubscribe` or `unsubscribed`. The content is a white card with an icon and some inline spacing and button styles, so it looks reasonable in any layout. The button is either a link directly inside the card or, on the unsubscribe page, a `<button>` in a form. That page also has a plain "Keep getting reminders" text link inside a paragraph, which the child selector below leaves alone. To restyle the button to match your own, target it from your stylesheet:
 
 ```css
 .abandoned-cart-page > a,
