@@ -20,6 +20,7 @@
 - Fixed recovery links in emails already sent applying the email’s current discount code, so changing or clearing the code, or deleting the email or its sequence, took away the code the customer was sent.
 - Fixed the Carts and Customers screens’ search matching letter case exactly on PostgreSQL, so an email address or name typed in a different case found nothing.
 - Fixed switching sources on the Carts and Customers screens keeping the previous source’s page and selection, which could show an empty list, hide a source’s newest rows, or apply Add to Do Not Email to customers no longer shown.
+- Fixed Commerce’s cart purge, the history purge and Delete Customer getting slower as cart history grew on PostgreSQL.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

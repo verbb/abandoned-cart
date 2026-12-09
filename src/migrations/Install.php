@@ -222,6 +222,11 @@ class Install extends Migration
         ]);
     }
 
+    /**
+     * Foreign key columns whose parent rows get deleted in bulk, such as carts Commerce purges or attempts the history
+     * purge removes, need their own index. MySQL adds one for each key, but PostgreSQL doesn't, and without it every
+     * deleted parent row scans the whole child table.
+     */
     public function createIndexes(): void
     {
         $this->createIndex(null, Table::SEQUENCES, ['handle'], true);
@@ -234,6 +239,7 @@ class Install extends Migration
         $this->createIndex(null, Table::CUSTOMERS, ['userId']);
         $this->createIndex(null, Table::CUSTOMERS, ['status']);
         $this->createIndex(null, Table::RECOVERIES, ['orderId']);
+        $this->createIndex(null, Table::RECOVERIES, ['recoveredOrderId']);
         $this->createIndex(null, Table::RECOVERIES, ['customerId']);
         $this->createIndex(null, Table::RECOVERIES, ['sequenceId']);
         $this->createIndex(null, Table::RECOVERIES, ['status', 'expiresAt']);
@@ -242,7 +248,9 @@ class Install extends Migration
         $this->createIndex(null, Table::ATTEMPTS, ['status', 'dueAt']);
         $this->createIndex(null, Table::ATTEMPTS, ['emailId']);
         $this->createIndex(null, Table::VISITS, ['recoveryId']);
+        $this->createIndex(null, Table::VISITS, ['attemptId']);
         $this->createIndex(null, Table::ACTIVITIES, ['recoveryId']);
+        $this->createIndex(null, Table::ACTIVITIES, ['attemptId']);
         $this->createIndex(null, Table::SKIPPED_CARTS, ['orderId']);
         $this->createIndex(null, Table::SKIPPED_CARTS, ['customerId']);
         $this->createIndex(null, Table::SKIPPED_CARTS, ['reason', 'abandonedAt']);
