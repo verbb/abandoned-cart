@@ -35,7 +35,8 @@
                             <td class="ac-num">{{ formatter.asCurrency(row.cartTotal, row.currency ?: currency) }}</td>
                             <td>{{ row.sequenceId ? (sequences[row.sequenceId] ?? '—') : '—' }}</td>
                             <td>
-                                <span class="ac-pips">{% for step in progress[row.id] ?? [] %}<i class="ac-pip ac-pip--{{ step.status }}"></i>{% else %}—{% endfor %}</span>
+                                {# `progress` is keyed by recovery id, and skipped carts have their own ids, so only recovery rows look it up. #}
+                                <span class="ac-pips">{% for step in row.kind == 'recovery' ? (progress[row.id] ?? []) : [] %}<i class="ac-pip ac-pip--{{ step.status }}"></i>{% else %}—{% endfor %}</span>
                             </td>
                             <td>
                                 <pk-status-label status="{{ rowStates[state][0] }}">{{ rowStates[state][1] }}</pk-status-label>

@@ -6,12 +6,17 @@ use verbb\abandonedcart\events\CustomerEvent;
 use verbb\abandonedcart\events\CustomerStatusEvent;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
+use verbb\abandonedcart\controllers\CustomersController;
+use verbb\abandonedcart\db\Table;
+use verbb\abandonedcart\models\SkippedCart;
 use verbb\abandonedcart\services\Customers;
 use verbb\abandonedcart\variables\AbandonedCartVariable;
 
 use craft\elements\User;
 use craft\web\Request;
 use craft\web\Response;
+use craft\helpers\Db;
+use craft\web\View;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -319,4 +324,30 @@ it('lets a handler stop a customer being deleted', function() {
     }
 
     expect($customers->getCustomerById($customer->id))->not->toBeNull();
+});
+
+it('shows no email progress on a skipped cart whose id matches one of the customer’s recoveries', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $this->createCart('shared.ids@example.test', idleMinutes: 300);
+    $recoveries->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('shared.ids@example.test');
+    $recovery = $recoveries->getRecoveriesByCustomerId($customer->id)[0];
+    $skipped = $recoveries->skip($this->createCart('shared.ids@example.test'), $customer, new DateTime(), SkippedCart::REASON_CONTACT_LIMIT);
+
+    // Recoveries and skipped carts have separate id sequences, so on a real store they often share ids.
+    Db::update(Table::SKIPPED_CARTS, ['id' => $recovery->id], ['id' => $skipped->id], [], false);
+
+    $html = Craft::$app->getView()->renderTemplate('abandoned-cart/customers/_profile', CustomersController::profileVariables($customer), View::TEMPLATE_MODE_CP);
+    $pips = [];
+
+    foreach (explode('</tr>', $html) as $row) {
+        if (preg_match('#carts/(skipped/)?' . $recovery->id . '"#', $row, $link) && preg_match('#<span class="ac-pips">(.*?)</span>#s', $row, $cell)) {
+            $pips[isset($link[1]) && $link[1] !== '' ? 'skipped' : 'recovery'] = trim($cell[1]);
+        }
+    }
+
+    expect($pips)->toHaveKeys(['recovery', 'skipped'])
+        ->and($pips['recovery'])->toContain('ac-pip--sent')
+        ->and($pips['skipped'])->toBe('—');
 });
