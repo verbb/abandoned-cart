@@ -81,6 +81,8 @@ How long a customer must go without a recovery email before another of their car
 
 The handle of a Lightswitch field that records whether a customer agreed to be emailed. When it's set, only customers who switched the field on are emailed, and everyone else is recorded as skipped with the reason **Didn't opt in**. The field is read from the order first, then from the customer's user account. If neither has the field, the customer counts as not having agreed.
 
+Craft's field layout designer can give a field its own handle in the order or user field layout, such as when one field is reused under different names. The field is still found by its usual handle, so you can choose it in General Settings as normal. When a layout holds the same field more than once and none of them keeps its usual handle, that handle could mean any of them, so none of them is read. System Status warns when that leaves no field to read consent from. Set this to the handle the layout gives the one to read instead, in `config/abandoned-cart.php`.
+
 If the field is later deleted, or its handle changes, no order or account has a field with this handle, so nobody is emailed and every cart is skipped as **Didn't opt in**. System Status warns when the field can't be found. General Settings keeps the handle as the **Consent Field**, marked as not found, until you choose another field or **None**, so saving other settings doesn't turn consent off.
 
 Leave this empty if every eligible cart can be contacted where you trade. [Customers](../feature-tour/customers.md#consent) explains how consent interacts with unsubscribing.

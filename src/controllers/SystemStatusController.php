@@ -239,8 +239,9 @@ class SystemStatusController extends BaseCpController
             'action' => $canChangeSettings ? ['label' => Craft::t('abandoned-cart', 'Email Templates'), 'url' => UrlHelper::cpUrl('abandoned-cart/settings/email-templates')] : null,
         ];
 
-        // Consent
-        $field = $settings->consentFieldHandle ? Craft::$app->getFields()->getFieldByHandle($settings->consentFieldHandle) : null;
+        // Consent. A field that exists but can't be read is in a field layout more than once, none under its handle.
+        $field = AbandonedCart::$plugin->getRecoveries()->getConsentField($settings->consentFieldHandle);
+        $repeatedField = $settings->consentFieldHandle && !$field ? Craft::$app->getFields()->getFieldByHandle($settings->consentFieldHandle) : null;
         $checks[] = [
             'label' => Craft::t('abandoned-cart', 'Consent'),
             'status' => match (true) {
@@ -250,10 +251,13 @@ class SystemStatusController extends BaseCpController
             },
             'message' => match (true) {
                 !$settings->consentFieldHandle => Craft::t('abandoned-cart', 'Every eligible cart can be emailed. Set a consent field if the law where you trade requires opt-in.'),
+                (bool)$repeatedField => Craft::t('abandoned-cart', '{field} is in a field layout more than once, so it isn’t clear which to read and nobody is emailed. Set `consentFieldHandle` in `config/abandoned-cart.php` to the handle the layout gives the one to read.', ['field' => $repeatedField->name]),
                 !$field => Craft::t('abandoned-cart', 'The consent field “{handle}” doesn’t exist, so nobody is emailed.', ['handle' => $settings->consentFieldHandle]),
                 default => Craft::t('abandoned-cart', 'Only customers with {field} switched on are emailed.', ['field' => $field->name]),
             },
-            'issue' => Craft::t('abandoned-cart', 'The consent field is missing, so nobody is emailed.'),
+            'issue' => $repeatedField
+                ? Craft::t('abandoned-cart', 'The consent field is in a field layout more than once, so nobody is emailed.')
+                : Craft::t('abandoned-cart', 'The consent field is missing, so nobody is emailed.'),
             'action' => $canChangeSettings ? ['label' => Craft::t('abandoned-cart', 'General Settings'), 'url' => UrlHelper::cpUrl('abandoned-cart/settings')] : null,
         ];
 

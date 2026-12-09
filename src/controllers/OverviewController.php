@@ -247,7 +247,7 @@ class OverviewController extends BaseCpController
         $settings = AbandonedCart::$plugin->getSettings();
         $fromEmail = AbandonedCart::$plugin->getAttempts()->getSenderEmail();
         $fromName = App::parseEnv(App::mailSettings()->fromName);
-        $consentField = $settings->consentFieldHandle ? Craft::$app->getFields()->getFieldByHandle($settings->consentFieldHandle) : null;
+        $consentField = AbandonedCart::$plugin->getRecoveries()->getConsentField($settings->consentFieldHandle);
         $user = Craft::$app->getUser();
         $isAdmin = $user->getIsAdmin();
         $emailSettings = $isAdmin && Craft::$app->getConfig()->getGeneral()->allowAdminChanges ? ['label' => Craft::t('abandoned-cart', 'Email Settings'), 'url' => UrlHelper::cpUrl('settings/email')] : null;
@@ -262,7 +262,13 @@ class OverviewController extends BaseCpController
         }
 
         if ($settings->consentFieldHandle && !$consentField) {
-            return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'The consent field “{handle}” doesn’t exist, so nobody is emailed.', ['handle' => $settings->consentFieldHandle]), 'action' => $generalSettings];
+            // A field that exists but can't be read is in a field layout more than once, none under its handle.
+            $repeatedField = Craft::$app->getFields()->getFieldByHandle($settings->consentFieldHandle);
+            $text = $repeatedField
+                ? Craft::t('abandoned-cart', '{field} is in a field layout more than once, so it isn’t clear which to read and nobody is emailed. Set `consentFieldHandle` in `config/abandoned-cart.php` to the handle the layout gives the one to read.', ['field' => $repeatedField->name])
+                : Craft::t('abandoned-cart', 'The consent field “{handle}” doesn’t exist, so nobody is emailed.', ['handle' => $settings->consentFieldHandle]);
+
+            return ['ok' => false, 'text' => $text, 'action' => $generalSettings];
         }
 
         return [

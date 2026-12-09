@@ -13,10 +13,9 @@ use craft\web\View;
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 /**
- * Renders General Settings as an admin and returns the value the browser would submit for the Consent Field select:
- * the selected option, or the first option when none is selected.
+ * Renders General Settings as an admin and returns the Consent Field select's options as [value, attributes, label].
  */
-function submittedConsentField(): string
+function consentFieldOptions(): array
 {
     $app = Craft::$app;
     $user = new User(['username' => 'consent-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
@@ -54,15 +53,26 @@ function submittedConsentField(): string
     }
 
     expect(preg_match('/<select[^>]*id="settings-consentFieldHandle"[^>]*>(.*?)<\/select>/s', $html, $select))->toBe(1);
-    preg_match_all('/<option value="([^"]*)"([^>]*)>/', $select[1], $options, PREG_SET_ORDER);
+    preg_match_all('/<option value="([^"]*)"([^>]*)>(.*?)<\/option>/s', $select[1], $options, PREG_SET_ORDER);
+
+    return array_map(static fn(array $option): array => [html_entity_decode($option[1]), $option[2], html_entity_decode(trim($option[3]))], $options);
+}
+
+/**
+ * The value the browser would submit for the Consent Field select: the selected option, or the first option when none
+ * is selected.
+ */
+function submittedConsentField(): string
+{
+    $options = consentFieldOptions();
 
     foreach ($options as $option) {
-        if (str_contains($option[2], 'selected')) {
-            return html_entity_decode($option[1]);
+        if (str_contains($option[1], 'selected')) {
+            return $option[0];
         }
     }
 
-    return html_entity_decode($options[0][1] ?? '');
+    return $options[0][0] ?? '';
 }
 
 it('keeps a consent field that no longer exists selected, so saving General Settings doesn’t turn consent off', function() {
@@ -82,4 +92,29 @@ it('keeps a consent field that no longer exists selected, so saving General Sett
     AbandonedCart::$plugin->getSettings()->consentFieldHandle = null;
 
     expect(submittedConsentField())->toBe('');
+});
+
+it('names a consent handle that a field layout gives its field, rather than marking it not found', function() {
+    $fields = Craft::$app->getFields();
+    $this->forgetFieldLayouts();
+
+    try {
+        $field = new craft\fields\Lightswitch(['name' => 'Marketing Opt-in', 'handle' => 'marketingOptIn' . StringHelper::randomString(6)]);
+        expect($fields->saveField($field))->toBeTrue();
+
+        $override = 'cartReminderConsent' . StringHelper::randomString(6);
+        $layout = $fields->getLayoutByType(craft\commerce\elements\Order::class);
+        $element = new craft\fieldlayoutelements\CustomField($field, ['uid' => StringHelper::UUID(), 'handle' => $override]);
+        $layout->setTabs(array_merge($layout->getTabs(), [new craft\models\FieldLayoutTab(['name' => 'Consent', 'layout' => $layout, 'elements' => [$element]])]));
+        expect($fields->saveLayout($layout, false))->toBeTrue();
+
+        AbandonedCart::$plugin->getSettings()->consentFieldHandle = $override;
+        $selected = array_values(array_filter(consentFieldOptions(), static fn(array $option): bool => str_contains($option[1], 'selected')));
+
+        expect($selected)->toHaveCount(1)
+            ->and($selected[0][0])->toBe($override)
+            ->and($selected[0][2])->toBe("Marketing Opt-in ($override)");
+    } finally {
+        $this->forgetFieldLayouts();
+    }
 });

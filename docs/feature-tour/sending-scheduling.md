@@ -66,7 +66,7 @@ The background run needs attention when it hasn't happened yet, or hasn't run fo
 | Sending | The name and address emails come from, and whether sending is paused. It shows a problem when Craft's **Settings → Email** has no valid sender address, such as when it points at an environment variable that isn't set, because every email fails until that's fixed. |
 | Recent Failures | How many emails couldn't be sent in the last seven days, and the latest reason. |
 | Email Templates | Whether every email template's files can be found. |
-| Consent | Whether a consent field is in use, and whether it still exists. |
+| Consent | Whether a consent field is in use, and whether it still exists and can be read. |
 
 Apart from **Run Now**, System Status only displays information, so it works on production environments where `allowAdminChanges` is off. It's available to admins and to users with the **View System Status** permission. Where admin changes are off, **General Settings**, **Email Templates** and **Sequence Presets** are read-only, as in Craft's own settings.
 

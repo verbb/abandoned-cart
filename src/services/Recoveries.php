@@ -19,6 +19,7 @@ use verbb\abandonedcart\records\SkippedCart as SkippedCartRecord;
 
 use Craft;
 use craft\base\Component;
+use craft\base\FieldInterface;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
@@ -27,6 +28,7 @@ use craft\helpers\Db;
 use craft\helpers\Json;
 use craft\helpers\StringHelper;
 use craft\helpers\UrlHelper;
+use craft\models\FieldLayout;
 use craft\services\Gc;
 use craft\web\Application as WebApplication;
 use craft\web\Request as WebRequest;
@@ -505,6 +507,39 @@ class Recoveries extends Component
     }
 
     /**
+     * Returns the field consent is read from for a consent field handle, found as `hasConsent()` finds it: the order
+     * field layout's field, else the user field layout's, or the field with that handle when it's on neither layout.
+     * Returns null when no field has the handle, or when the layouts hold the field only more than once and none of
+     * them keeps its handle, so nothing can be read.
+     */
+    public function getConsentField(?string $handle): ?FieldInterface
+    {
+        if (!$handle) {
+            return null;
+        }
+
+        $fields = Craft::$app->getFields();
+        $layouts = [$fields->getLayoutByType(Order::class), $fields->getLayoutByType(User::class)];
+
+        foreach ($layouts as $layout) {
+            if ($field = $this->_getConsentLayoutField($layout, $handle)) {
+                return $field;
+            }
+        }
+
+        $field = $fields->getFieldByHandle($handle);
+
+        // A layout holds the field, but only more than once, so the engine reads none of them.
+        foreach ($layouts as $layout) {
+            if ($field && $layout?->getFieldById($field->id)) {
+                return null;
+            }
+        }
+
+        return $field;
+    }
+
+    /**
      * Ends recoveries when a customer completes an order. A recovery is credited to the email that earned it: the
      * last one whose link restored the cart, or else the last one sent, as long as the order came within the
      * attribution window of that email. The customer may buy from another cart, such as on another device or after
@@ -852,11 +887,40 @@ class Recoveries extends Component
 
     private function _readConsent(mixed $element, string $handle): ?bool
     {
-        if (!$element || !method_exists($element, 'getFieldLayout') || !$element->getFieldLayout()?->getFieldByHandle($handle)) {
+        $field = $element && method_exists($element, 'getFieldLayout') ? $this->_getConsentLayoutField($element->getFieldLayout(), $handle) : null;
+
+        if (!$field) {
             return null;
         }
 
-        return (bool)$element->getFieldValue($handle);
+        return (bool)$element->getFieldValue($field->handle);
+    }
+
+    /**
+     * Finds the consent field in an element's field layout. A layout can give a field its own handle, while General
+     * Settings lists each field under the field's handle, so the layout's copy of that field counts too. When the
+     * layout holds the field more than once and none of them keeps the field's handle, it could mean any of them, so
+     * none is read.
+     */
+    private function _getConsentLayoutField(?FieldLayout $layout, string $handle): ?FieldInterface
+    {
+        if (!$layout) {
+            return null;
+        }
+
+        if ($field = $layout->getFieldByHandle($handle)) {
+            return $field;
+        }
+
+        $field = Craft::$app->getFields()->getFieldByHandle($handle);
+
+        if (!$field) {
+            return null;
+        }
+
+        $instances = array_values(array_filter($layout->getCustomFields(), static fn(FieldInterface $instance): bool => $instance->id === $field->id));
+
+        return count($instances) === 1 ? $instances[0] : null;
     }
 
     /**

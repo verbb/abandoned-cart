@@ -13,6 +13,7 @@ use craft\models\FieldLayout;
 use DateInterval;
 use DateTime;
 use PHPUnit\Framework\TestCase as BaseTestCase;
+use ReflectionProperty;
 use yii\db\Transaction;
 
 use craft\commerce\elements\Order;
@@ -195,5 +196,17 @@ abstract class TestCase extends BaseTestCase
     protected function sentMailCount(): int
     {
         return count(glob(Craft::$app->getPath()->getRuntimePath() . '/mail/*.eml') ?: []);
+    }
+
+    /**
+     * Forgets the fields and field layouts Craft has loaded, for tests that save a field layout. Each test's
+     * transaction is rolled back, but Craft keeps the layouts it saved in memory, so a later save would update a
+     * layout ID that no longer exists. Craft's Fields service has no public method that clears its layouts.
+     */
+    protected function forgetFieldLayouts(): void
+    {
+        $fields = Craft::$app->getFields();
+        (new ReflectionProperty($fields, '_layouts'))->setValue($fields, null);
+        $fields->refreshFields();
     }
 }

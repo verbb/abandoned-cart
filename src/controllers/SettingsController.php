@@ -29,7 +29,15 @@ class SettingsController extends BaseAdminController
         $consentFieldHandle = $settings->consentFieldHandle;
 
         if ($consentFieldHandle && !in_array($consentFieldHandle, array_column($consentFieldOptions, 'value'), true)) {
-            $consentFieldOptions[] = ['label' => Craft::t('abandoned-cart', '{handle} (not found)', ['handle' => $consentFieldHandle]), 'value' => $consentFieldHandle];
+            // It may be the handle an order or user field layout gives a field, which the engine reads too.
+            $consentField = AbandonedCart::$plugin->getRecoveries()->getConsentField($consentFieldHandle);
+
+            $consentFieldOptions[] = [
+                'label' => $consentField
+                    ? Craft::t('abandoned-cart', '{name} ({handle})', ['name' => $consentField->name, 'handle' => $consentFieldHandle])
+                    : Craft::t('abandoned-cart', '{handle} (not found)', ['handle' => $consentFieldHandle]),
+                'value' => $consentFieldHandle,
+            ];
         }
 
         return $this->renderTemplate('abandoned-cart/settings/index', [
