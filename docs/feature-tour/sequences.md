@@ -63,6 +63,8 @@ Developers can add audiences of their own with the [`registerAudiences` event](.
 
 On a multi-site install, **Sites** limits the sequence to carts from the sites you tick. Leave every site unticked to include them all. An email's heading and message are written in one language, so a store with sites in several languages gives each language its own sequence and limits it to the matching sites. Subjects can also be translated with Twig, as [Emails & Email Templates](emails-email-templates.md#twig-in-subjects-and-preview-text) explains.
 
+If you delete a site, sequences limited to it keep it ticked under **Sites**, marked as deleted, so they don't start taking carts from your other sites. A sequence whose only ticked sites have been deleted gets no carts until you change its sites, and the sequence page warns you about it. Untick a deleted site to remove it, or leave every site unticked to include them all.
+
 ### Checking an Audience with a Real Cart
 
 To check an audience before relying on it, use **Try It With a Real Cart** on the sequence page and choose one of the store's incomplete carts. Abandoned Cart tells you whether the cart matches and why, and warns you if a sequence higher in the list would take the cart first.

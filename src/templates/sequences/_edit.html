@@ -219,15 +219,17 @@
         </div>
     </div>
 
-    {% if isSiteMulti %}
+    {# Deleted sites the sequence is limited to stay listed and ticked, even when only one site is left. #}
+    {% if isSiteMulti or deletedSites %}
         <div class="meta ac-meta">
             {{ forms.checkboxSelectField({
                 label: 'Sites' | t('app'),
                 instructions: 'Carts from these sites can get this sequence. Leave all unchecked for every site.' | t('abandoned-cart'),
                 name: 'siteIds',
-                options: craft.app.sites.allSites | map(site => { label: site.name, value: site.id }),
+                options: craft.app.sites.allSites | map(site => { label: site.name, value: site.id }) | merge(deletedSites),
                 values: sequence.siteIds,
                 showAllOption: false,
+                warning: deletedSites and deletedSites | length == sequence.siteIds | length ? 'Only deleted sites are ticked, so this sequence won’t get any carts.' | t('abandoned-cart') : null,
             }) }}
         </div>
     {% endif %}

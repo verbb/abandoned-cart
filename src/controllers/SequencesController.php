@@ -9,6 +9,8 @@ use verbb\abandonedcart\services\State;
 
 use Craft;
 use craft\db\Query;
+use craft\db\Table as CraftTable;
+use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 
 use DateTime;
@@ -101,6 +103,7 @@ class SequencesController extends BaseCpController
                 'discountCodes' => $this->_discountCodes(),
             ],
             'isSiteMulti' => Craft::$app->getIsMultiSite(),
+            'deletedSites' => $this->_deletedSites($sequence),
         ]);
     }
 
@@ -353,6 +356,34 @@ class SequencesController extends BaseCpController
             ->orderBy(['d.enabled' => SORT_DESC, 'd.name' => SORT_ASC, 'c.code' => SORT_ASC])
             ->limit(500)
             ->all());
+    }
+
+    /**
+     * The Sites field's options for sites the sequence is limited to that have since been deleted. The engine keeps
+     * matching on their IDs, so the sequence takes no carts from other sites, and picks the site up again if it comes back
+     * with the same ID (project config restores a deleted site's row when it re-adds a site with the same UID). Listing
+     * them ticked shows that limit on the page, and saving the page for another reason doesn't drop it and widen the
+     * sequence to every site.
+     */
+    private function _deletedSites(Sequence $sequence): array
+    {
+        $siteIds = array_values(array_diff(array_map('intval', $sequence->siteIds), Craft::$app->getSites()->getAllSiteIds(true)));
+
+        if (!$siteIds) {
+            return [];
+        }
+
+        // A deleted site keeps its row, and its name, until garbage collection removes it.
+        $names = (new Query())
+            ->select(['id', 'name'])
+            ->from(CraftTable::SITES)
+            ->where(['id' => $siteIds])
+            ->pairs();
+
+        return array_map(static fn(int $siteId): array => [
+            'label' => isset($names[$siteId]) ? Craft::t('abandoned-cart', '{name} (deleted)', ['name' => App::parseEnv($names[$siteId])]) : Craft::t('abandoned-cart', 'Deleted site'),
+            'value' => $siteId,
+        ], $siteIds);
     }
 
     /**
