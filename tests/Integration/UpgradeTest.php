@@ -314,6 +314,37 @@ it('resolves 4.x environment variables in settings that 5.0 stores as plain text
     }
 });
 
+it('keeps the discount code that emails sent before the upgrade apply, once the email changes', function() {
+    $orders = [];
+
+    try {
+        $plugin = AbandonedCart::$plugin;
+        $first = $this->turnOn($plugin->getSequences()->getFallbackSequence())->getEmails()[0];
+        $first->discountCode = 'SAVE10';
+        $plugin->getEmails()->saveEmail($first);
+
+        $orders[] = $this->createCart('sent.before@example.test', idleMinutes: 90);
+        $plugin->getRecoveries()->run();
+        $recovery = recoveryForOrder($orders[0]);
+        [$sent, $scheduled] = $recovery->getAttempts();
+
+        // Back to a 5.0 install that didn't record the code an email showed.
+        Craft::$app->getDb()->createCommand()->dropColumn(Table::ATTEMPTS, 'discountCode')->execute();
+        Db::delete(CraftTable::MIGRATIONS, ['track' => 'plugin:abandoned-cart', 'name' => 'm261202_000000_attempt_discount_code']);
+        upgradeToFive();
+
+        $first->discountCode = 'SAVE5';
+        $plugin->getEmails()->saveEmail($first);
+        $attempts = $plugin->getAttempts();
+
+        expect($attempts->getAttemptById($sent->id)->discountCode)->toBe('SAVE10')
+            ->and($attempts->getAttemptById($sent->id)->getDiscountCode())->toBe('SAVE10')
+            ->and($attempts->getAttemptById($scheduled->id)->discountCode)->toBeNull();
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
 it('runs safely on a fresh 5.0 install', function() {
     $sequences = count(AbandonedCart::$plugin->getSequences()->getAllSequences());
 

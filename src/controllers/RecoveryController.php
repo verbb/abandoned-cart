@@ -51,7 +51,7 @@ class RecoveryController extends Controller
 
         [$recovery, $attempt] = $resolved;
 
-        return $this->_restore($recovery, $recovery->getOrder(), $attempt?->getEmail()?->discountCode, $attempt);
+        return $this->_restore($recovery, $recovery->getOrder(), $attempt?->getDiscountCode(), $attempt);
     }
 
     /**

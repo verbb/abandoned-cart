@@ -352,6 +352,8 @@ class Attempts extends Component
                 'status' => Attempt::STATUS_SENT,
                 'sentAt' => Db::prepareDateForDb($now),
                 'subject' => mb_substr((string)$rendered?->subject, 0, 255),
+                // What the email showed, so its link applies the same code after the email changes.
+                'discountCode' => $email->discountCode ?: null,
                 'tries' => $attempt->tries + 1,
                 'leaseToken' => null,
                 'leaseExpiresAt' => null,
@@ -436,6 +438,7 @@ class Attempts extends Component
                 'dueAt',
                 'sentAt',
                 'subject',
+                'discountCode',
                 'tries',
                 'leaseToken',
                 'leaseExpiresAt',

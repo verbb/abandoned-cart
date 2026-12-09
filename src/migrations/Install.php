@@ -160,6 +160,7 @@ class Install extends Migration
             'dueAt' => $this->dateTime()->notNull(),
             'sentAt' => $this->dateTime(),
             'subject' => $this->string(),
+            'discountCode' => $this->string(),
             'tries' => $this->smallInteger()->notNull()->defaultValue(0),
             'leaseToken' => $this->string(64),
             'leaseExpiresAt' => $this->dateTime(),

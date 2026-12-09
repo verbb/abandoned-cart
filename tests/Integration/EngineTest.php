@@ -749,6 +749,69 @@ it('doesn’t move later emails back when a recovery link is followed from anoth
         ->and($activityTypes())->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
 });
 
+it('applies the discount code a sent email showed, after the email is changed or deleted', function() {
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $emails = AbandonedCart::$plugin->getEmails();
+    $attempts = AbandonedCart::$plugin->getAttempts();
+    $first = $sequence->getEmails()[0];
+    $first->discountCode = 'SAVE10';
+    $emails->saveEmail($first);
+
+    $this->createCart('promised.code@example.test', idleMinutes: 90);
+    engine()->run();
+    $sentFor = fn(string $email) => engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email)->id)[0]->getAttempts()[0];
+    $promised = $sentFor('promised.code@example.test');
+
+    // A cart that got the same email while it had no code.
+    $first->discountCode = null;
+    $emails->saveEmail($first);
+    $this->createCart('no.code@example.test', idleMinutes: 90);
+    engine()->run();
+    $withoutCode = $sentFor('no.code@example.test');
+
+    expect($promised->status)->toBe(Attempt::STATUS_SENT)
+        ->and($withoutCode->status)->toBe(Attempt::STATUS_SENT);
+
+    $codes = fn() => [
+        $attempts->getAttemptById($promised->id)->getDiscountCode(),
+        $attempts->getAttemptById($withoutCode->id)->getDiscountCode(),
+    ];
+
+    // Cleared since it was sent.
+    expect($codes())->toBe(['SAVE10', null]);
+
+    // Changed to another code.
+    $first->discountCode = 'SAVE5';
+    $emails->saveEmail($first);
+    expect($codes())->toBe(['SAVE10', null]);
+
+    // Deleted from its sequence.
+    $emails->deleteEmail($first);
+    expect($codes())->toBe(['SAVE10', null]);
+});
+
+it('applies the email’s current discount code when it isn’t known whether the email went out', function() {
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $first = $sequence->getEmails()[0];
+    $first->discountCode = 'SAVE10';
+    AbandonedCart::$plugin->getEmails()->saveEmail($first);
+
+    $this->createCart('interrupted.send@example.test', idleMinutes: 90);
+    engine()->run();
+    $attempt = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('interrupted.send@example.test')->id)[0]->getAttempts()[0];
+
+    // The worker died mid-send, so the attempt was never marked as sent.
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['status' => Attempt::STATUS_SENDING, 'discountCode' => null, 'leaseExpiresAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['id' => $attempt->id]);
+    AbandonedCart::$plugin->getAttempts()->releaseStaleLeases(new DateTime());
+
+    $first->discountCode = 'SAVE5';
+    AbandonedCart::$plugin->getEmails()->saveEmail($first);
+    $interrupted = AbandonedCart::$plugin->getAttempts()->getAttemptById($attempt->id);
+
+    expect($interrupted->status)->toBe(Attempt::STATUS_FAILED)
+        ->and($interrupted->getDiscountCode())->toBe('SAVE5');
+});
+
 it('points the older cart at the recovery that carried on after a takeover', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $older = $this->createCart('moved.on@example.test', idleMinutes: 300);

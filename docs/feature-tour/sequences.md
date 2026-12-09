@@ -122,4 +122,4 @@ Carts that are already in a sequence keep the audience and timing they entered w
 
 Changes to an email's subject, message, discount code or template reach every copy that hasn't been sent yet, including those for carts already in the sequence, so you can fix a typo without waiting for carts to work through.
 
-Deleting a sequence deletes its emails too, so its carts receive nothing more from it. Those carts stay **In recovery** on the Carts screen until their recovery period ends, then move to **Not recovered**. Their history stays on the Carts and Customers screens.
+Deleting a sequence deletes its emails too, so its carts receive nothing more from it. Links in emails they've already received still restore the cart and apply the discount code those emails showed. Those carts stay **In recovery** on the Carts screen until their recovery period ends, then move to **Not recovered**. Their history stays on the Carts and Customers screens.

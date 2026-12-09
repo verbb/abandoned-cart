@@ -33,6 +33,7 @@ class Attempt extends Model
     public ?DateTime $dueAt = null;
     public ?DateTime $sentAt = null;
     public ?string $subject = null;
+    public ?string $discountCode = null;
     public int $tries = 0;
     public ?string $leaseToken = null;
     public ?DateTime $leaseExpiresAt = null;
@@ -64,6 +65,20 @@ class Attempt extends Model
     public function getEmail(): ?Email
     {
         return $this->emailId ? AbandonedCart::$plugin->getEmails()->getEmailById($this->emailId) : null;
+    }
+
+    /**
+     * The discount code this email's link applies. A sent email keeps the code it showed, even after the email is
+     * changed or deleted. An email whose send was interrupted may still have gone out, so it gets the email's current
+     * code.
+     */
+    public function getDiscountCode(): ?string
+    {
+        if ($this->status === self::STATUS_SENT) {
+            return $this->discountCode;
+        }
+
+        return $this->getEmail()?->discountCode;
     }
 
     public function getStatusLabel(): string
