@@ -12,6 +12,7 @@
 - Fixed the 4.x `abandoned-cart/reminders/schedule-emails` console command failing with “Unknown option: --silent”, which stopped 4.x cron jobs that passed `--silent` from running after the upgrade.
 - Fixed the upgrade from 4.x copying environment variables in the discount code, reminder subjects and reminder template paths as literal text. Emails showed or applied a code like `$DISCOUNT_CODE`, or couldn't find their template.
 - Fixed the default sequence’s emails not using the 4.x Reminder email templates after upgrading from 4.x on environments that receive the upgrade through project config, so they sent with the bundled design.
+- Fixed a blank or zero Recovery Ends After in General Settings, or a zero one on a sequence, being saved, which stopped any cart from being picked up or emailed.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.

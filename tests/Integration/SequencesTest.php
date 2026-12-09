@@ -11,10 +11,13 @@ use verbb\abandonedcart\services\Sequences;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
+use craft\helpers\App;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use craft\web\Request;
 use craft\web\Response;
+use craft\web\TemplateResponseBehavior;
+use craft\web\View;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -62,6 +65,49 @@ function postSequenceForm(Sequence $sequence, array $body, bool $admin = false):
     try {
         return (new SequencesController('sequences', AbandonedCart::$plugin))->actionSave();
     } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+}
+
+/**
+ * Renders a sequence's edit page as an admin, as the control panel shows it after a failed save.
+ */
+function renderSequenceEditPage(Sequence $sequence): string
+{
+    $app = Craft::$app;
+    $user = new User(['username' => 'sequences-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setIsCpRequest(true);
+    $request->setHostInfo('https://shop.test');
+    $request->setBaseUrl('');
+    $request->setScriptUrl('/index.php');
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+    $originalView = $app->get('view');
+
+    $app->set('request', $request);
+    $app->set('response', new Response());
+    $app->getUser()->setIdentity($user);
+    // A new view, so its Twig globals such as `currentUser` come from this request.
+    $app->set('view', App::viewConfig());
+
+    try {
+        $page = (new SequencesController('sequences', AbandonedCart::$plugin))->actionEdit($sequence->id, $sequence)->getBehavior(TemplateResponseBehavior::NAME);
+        $view = $app->getView();
+
+        // Craft's control panel chrome needs a session, which the console test app doesn't have, so only the page's own blocks are rendered.
+        $layout = $view->getTwig()->createTemplate('{% block main %}{% endblock %}{% block details %}{% endblock %}');
+
+        return $view->renderTemplate($page->template, ['parentLayout' => $layout] + $page->variables, View::TEMPLATE_MODE_CP);
+    } finally {
+        $app->set('view', $originalView);
         $app->getUser()->setIdentity($originalIdentity);
         $app->set('request', $originalRequest);
         $app->set('response', $originalResponse);
@@ -222,6 +268,31 @@ it('matches the Products audience on the products chosen, and nothing else', fun
     // There's no category setting. One left in a sequence's settings is ignored.
     $sequence->audienceSettings = ['match' => 'any', 'productIds' => [], 'categoryIds' => [123]];
     expect($audiences->matches($sequence, $cart))->toBeFalse();
+});
+
+it('refuses a zero recovery period override, but lets a blank one use the Recovery Default', function() {
+    $sequence = saveSequence();
+    $sequences = AbandonedCart::$plugin->getSequences();
+
+    $zero = postSequenceForm($sequence, ['overrideDefaults' => '1', 'recoveryWindowMinutes' => ['value' => '0', 'unit' => 'days']]);
+    $afterZero = $sequences->getSequenceById($sequence->id)->recoveryWindowMinutes;
+
+    $blank = postSequenceForm($sequence, ['overrideDefaults' => '1', 'recoveryWindowMinutes' => ['value' => '', 'unit' => 'days']]);
+
+    expect($zero->getStatusCode())->toBe(400)
+        ->and($zero->data['errors']['recoveryWindowMinutes'] ?? [])->not->toBeEmpty()
+        ->and($afterZero)->toBeNull()
+        ->and($blank->getStatusCode())->toBe(200)
+        ->and($sequences->getSequenceById($sequence->id)->getRecoveryWindowMinutes())->toBe(AbandonedCart::$plugin->getSettings()->recoveryWindowMinutes);
+
+    // The edit page shows the refused value's error on its own field.
+    $failed = $sequences->getSequenceById($sequence->id);
+    $failed->recoveryWindowMinutes = 0;
+
+    expect($sequences->saveSequence($failed))->toBeFalse();
+
+    expect($failed->getFirstError('recoveryWindowMinutes'))->not->toBeNull()
+        ->and(renderSequenceEditPage($failed))->toMatch('/<ul id="recoveryWindowMinutes-errors" class="errors">\s*<li>.*?' . preg_quote($failed->getFirstError('recoveryWindowMinutes'), '/') . '\s*<\/li>/s');
 });
 
 it('only lets admins point a sequence’s return page at an environment variable', function() {

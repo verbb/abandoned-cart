@@ -53,7 +53,7 @@ Where a recovery link takes the customer once their cart has been restored, usua
 
 **Type:** `int` · **Default:** `10080` (7 days)
 
-The recovery period, meaning how long a cart stays in recovery after it's abandoned. It's labelled **Recovery Ends After** in the control panel. When this time is up, any emails that haven't been sent are cancelled and the cart's recovery links stop restoring it. Make sure it's long enough for every email in your longest sequence to be sent.
+The recovery period, meaning how long a cart stays in recovery after it's abandoned. It's labelled **Recovery Ends After** in the control panel. When this time is up, any emails that haven't been sent are cancelled and the cart's recovery links stop restoring it. Make sure it's long enough for every email in your longest sequence to be sent. The minimum is `1`.
 :::
 
 ::: reference

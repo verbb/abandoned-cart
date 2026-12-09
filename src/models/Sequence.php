@@ -156,7 +156,9 @@ class Sequence extends Model
         // Plugins can register more audiences, so the registered list is the one that counts.
         $rules[] = [['audienceType'], 'in', 'range' => fn(): array => array_keys(AbandonedCart::$plugin->getAudiences()->getAllAudiences())];
         $rules[] = [['abandonedAfterMinutes'], 'integer', 'min' => 1];
-        $rules[] = [['recoveryWindowMinutes', 'attributionWindowMinutes', 'contactLimitMinutes'], 'integer', 'min' => 0];
+        // A blank override uses the Recovery Default, but a zero recovery period would end every recovery as soon as it starts.
+        $rules[] = [['recoveryWindowMinutes'], 'integer', 'min' => 1];
+        $rules[] = [['attributionWindowMinutes', 'contactLimitMinutes'], 'integer', 'min' => 0];
         $rules[] = [['audienceType'], function(string $attribute): void {
             if ($this->isFallback && $this->audienceType !== self::AUDIENCE_ALL) {
                 $this->addError($attribute, Craft::t('abandoned-cart', 'The default sequence always takes every cart that reaches it.'));

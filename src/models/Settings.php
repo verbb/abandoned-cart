@@ -96,8 +96,10 @@ class Settings extends Model
         $rules = parent::defineRules();
 
         $rules[] = [['pluginName'], 'required'];
-        $rules[] = [['abandonedAfterMinutes', 'recoveryWindowMinutes', 'attributionWindowMinutes', 'contactLimitMinutes'], 'integer', 'min' => 0];
+        $rules[] = [['abandonedAfterMinutes', 'attributionWindowMinutes', 'contactLimitMinutes'], 'integer', 'min' => 0];
         $rules[] = [['abandonedAfterMinutes'], 'integer', 'min' => 1];
+        // A zero recovery period leaves no time to pick up an abandoned cart, so no cart would ever be emailed.
+        $rules[] = [['recoveryWindowMinutes'], 'integer', 'min' => 1];
         $rules[] = [['historyRetentionDays'], 'integer', 'min' => self::MIN_HISTORY_RETENTION_DAYS];
         $rules[] = [['maxEnrollmentsPerRun'], 'integer', 'min' => 1, 'max' => 1000];
         $rules[] = [['returnUrl', 'customerPageTemplate'], 'string', 'max' => 1024];
