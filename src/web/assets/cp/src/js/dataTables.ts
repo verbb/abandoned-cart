@@ -20,6 +20,8 @@ type TableConfig = {
     status?: string;
     sequenceId?: string | null;
     search?: string | null;
+    // The Overview period, in days, that the Carts screen was opened from.
+    range?: number | null;
     canManage?: boolean;
 };
 
@@ -220,6 +222,10 @@ function mount(container: HTMLElement): void {
 
         if (state.sequenceId) {
             url.searchParams.set('sequenceId', String(state.sequenceId));
+        }
+
+        if (config.range) {
+            url.searchParams.set('range', String(config.range));
         }
 
         if (query.sort[0]) {

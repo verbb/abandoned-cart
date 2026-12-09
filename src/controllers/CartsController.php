@@ -22,6 +22,9 @@ use yii\web\MethodNotAllowedHttpException;
 use yii\web\NotFoundHttpException;
 use yii\web\Response;
 
+use DateInterval;
+use DateTime;
+
 use craft\commerce\elements\Order;
 
 class CartsController extends BaseCpController
@@ -89,10 +92,13 @@ class CartsController extends BaseCpController
 
     public function actionIndex(): Response
     {
+        $range = $this->_range();
+
         return $this->renderTemplate('abandoned-cart/carts/index', [
-            'counts' => AbandonedCart::$plugin->getReports()->getCartCounts(),
+            'counts' => AbandonedCart::$plugin->getReports()->getCartCounts($this->_rangeFilters($range)),
             'sequences' => AbandonedCart::$plugin->getSequences()->getAllSequences(),
             'reasons' => SkippedCart::reasonLabels(),
+            'range' => $range,
         ]);
     }
 
@@ -109,7 +115,7 @@ class CartsController extends BaseCpController
             'search' => $this->request->getParam('search'),
             'sequenceId' => $this->request->getParam('sequenceId'),
             'reason' => $this->request->getParam('reason'),
-        ], $page, $pageSize, (string)($sort['sortField'] ?? 'abandonedAt'), (string)($sort['direction'] ?? 'desc'));
+        ] + $this->_rangeFilters($this->_range()), $page, $pageSize, (string)($sort['sortField'] ?? 'abandonedAt'), (string)($sort['direction'] ?? 'desc'));
 
         $recoveryIds = array_map(static fn(array $row): int => (int)$row['id'], array_filter($result['rows'], static fn(array $row): bool => $row['kind'] === 'recovery'));
         $progress = $plugin->getReports()->getEmailProgress($recoveryIds);
@@ -274,6 +280,33 @@ class CartsController extends BaseCpController
         }
 
         return $recovery;
+    }
+
+    /**
+     * The Overview period, in days, that the list was opened from. Anything the Overview doesn't offer lists every cart.
+     */
+    private function _range(): ?int
+    {
+        $days = (int)$this->request->getParam('range');
+
+        return in_array($days, OverviewController::RANGES, true) ? $days : null;
+    }
+
+    /**
+     * List filters for the carts behind the Overview's figures for a period: those abandoned in it, apart from carts
+     * from blocked domains, which the Overview leaves out.
+     */
+    private function _rangeFilters(?int $days): array
+    {
+        if (!$days) {
+            return [];
+        }
+
+        return [
+            // The period starts where the Overview's does, so the list holds the same carts as its figures.
+            'since' => (new DateTime('tomorrow'))->sub(new DateInterval("P{$days}D")),
+            'excludeBlockedDomains' => true,
+        ];
     }
 
     private function _bearerToken(): ?string

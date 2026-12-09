@@ -25,6 +25,8 @@ The Carts screen lists carts newest first. Each row shows the customer, the cart
 
 Use the sidebar to show carts with one status, or only the carts that entered one of your sequences. Each shows how many carts it holds.
 
+The **See why** link on the [Overview](recovery-results.md#where-carts-drop-out) opens this screen for the Overview's period. A note above the list says which period it shows, and the list and sidebar then hold only the carts the Overview counts: those abandoned in that period, apart from carts from blocked domains. Choose **Show all carts** in the note to see every cart again.
+
 When a customer gets in touch, search by their email address to find their carts. The search only matches email addresses, so when a customer gives you their name, look them up in [Customers](customers.md#finding-a-customer) instead, where each customer's page lists all their carts.
 
 ## Why a Cart Might Not Be Listed

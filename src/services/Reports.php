@@ -321,15 +321,27 @@ class Reports extends Component
         return $progress;
     }
 
-    public function getCartCounts(): array
+    /**
+     * How many carts each of the Carts screen's sources holds. Pass the list's `since` and `excludeBlockedDomains`
+     * filters to count the same carts as a list filtered by them.
+     */
+    public function getCartCounts(array $filters = []): array
     {
-        $recoveries = (new Query())->select(['status', 'count' => 'COUNT(*)'])->from([Table::RECOVERIES])->groupBy(['status'])->pairs();
-        $skipped = (int)(new Query())->from([Table::SKIPPED_CARTS])->count();
+        $filters = array_intersect_key($filters, ['since' => true, 'excludeBlockedDomains' => true]);
+        $recoveries = (new Query())->select(['r.status', 'count' => 'COUNT(*)'])->from(['r' => Table::RECOVERIES])->groupBy(['r.status']);
+        $skipped = (new Query())->from(['s' => Table::SKIPPED_CARTS]);
+        $sequences = (new Query())->select(['r.sequenceId', 'count' => 'COUNT(*)'])->from(['r' => Table::RECOVERIES])->where(['not', ['r.sequenceId' => null]])->groupBy(['r.sequenceId']);
+
+        $this->_applyListFilters($recoveries, 'r', $filters);
+        $this->_applyListFilters($skipped, 's', $filters);
+        $this->_applyListFilters($sequences, 'r', $filters);
+
+        $recoveries = $recoveries->pairs();
+        $skipped = (int)$skipped->count();
+        $sequences = $sequences->pairs();
         $active = (int)($recoveries[Recovery::STATUS_ACTIVE] ?? 0);
         $recovered = (int)($recoveries[Recovery::STATUS_RECOVERED] ?? 0);
         $ended = (int)($recoveries[Recovery::STATUS_ENDED] ?? 0);
-
-        $sequences = (new Query())->select(['sequenceId', 'count' => 'COUNT(*)'])->from([Table::RECOVERIES])->where(['not', ['sequenceId' => null]])->groupBy(['sequenceId'])->pairs();
 
         return [
             'all' => $active + $recovered + $ended + $skipped,
@@ -699,6 +711,11 @@ class Reports extends Component
 
         if (!empty($filters['since'])) {
             $query->andWhere(['>=', "{$alias}.abandonedAt", Db::prepareDateForDb($filters['since'])]);
+        }
+
+        // The Overview leaves carts from blocked domains out of its figures, so a list matching them does too.
+        if (!empty($filters['excludeBlockedDomains']) && $alias === 's') {
+            $query->andWhere(['not', ["{$alias}.reason" => SkippedCart::REASON_BLOCKED_DOMAIN]]);
         }
     }
 }

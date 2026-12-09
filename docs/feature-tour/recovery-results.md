@@ -35,7 +35,7 @@ Recovered revenue is what the customer paid, after any discount. Discounts given
 
 **From Abandoned to Recovered** shows the funnel: carts abandoned, carts emailed, carts whose customer clicked through, and carts recovered. Under each stage is the value left in abandoned carts, the share of carts that could be emailed and how many were skipped, and the share of emailed carts that clicked through and that were recovered. Opens aren't tracked, so clicks are the measure of interest.
 
-The info icon beside the heading says how many carts were skipped before any email, with a **See why** link to those carts, so you can see each one's reason. [Skipped Carts](carts.md#skipped-carts) explains the reasons.
+The info icon beside the heading says how many carts were skipped before any email, with a **See why** link to those carts, so you can see each one's reason. The Carts screen it opens lists only the skipped carts from the period you chose, without the carts from blocked domains, so the list matches the count. [Skipped Carts](carts.md#skipped-carts) explains the reasons.
 
 ## Comparing Sequences and Their Emails
 
@@ -67,7 +67,7 @@ On a store that sells in more than one currency, the Overview adds totals from e
 
 ## Carts from Blocked Domains
 
-Carts from a [Blocked Domain](../get-started/configuration.md#blockeddomains) are usually bots or test orders, so the results leave them out of the totals, the funnel, **Why Carts Didn't Recover** and the count of customers who abandon often. The funnel's info icon says how many it left out. They're still listed under **Skipped** on the Carts screen.
+Carts from a [Blocked Domain](../get-started/configuration.md#blockeddomains) are usually bots or test orders, so the results leave them out of the totals, the funnel, **Why Carts Didn't Recover** and the count of customers who abandon often. The funnel's info icon says how many it left out. They're still listed under **Skipped** on the Carts screen, except when the funnel's **See why** link opens it.
 
 ## Before Recovery Starts
 

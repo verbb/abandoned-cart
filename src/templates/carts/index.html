@@ -7,6 +7,9 @@
 {% set status = craft.app.request.getParam('status') ?: 'all' %}
 {% set sequenceId = craft.app.request.getParam('sequenceId') %}
 
+{# Opened from an Overview period, every source keeps to it until "Show all carts" is chosen. #}
+{% set rangeParams = range ? { range: range } : {} %}
+
 {# The table's search and View menu sit in the page header, like a Craft element index. #}
 {% block toolbar %}
     <pk-data-table-toolbar for="ac-carts-table" class="ac-index-toolbar"></pk-data-table-toolbar>
@@ -19,11 +22,11 @@
         { label: 'Recovered' | t('abandoned-cart'), count: counts.recovered, status: 'green', params: { status: 'recovered' } },
         { label: 'Not recovered' | t('abandoned-cart'), count: counts.not, status: 'grey', params: { status: 'not' } },
         { label: 'Skipped' | t('abandoned-cart'), count: counts.skipped, status: 'orange', params: { status: 'skipped' } },
-    ] | map(item => item | merge({ selected: not sequenceId and item.params.status == status })) %}
+    ] | map(item => item | merge({ params: item.params | merge(rangeParams), selected: not sequenceId and item.params.status == status })) %}
     {% set sequenceItems = sequences | map(s => {
         label: s.name,
         count: counts.sequences[s.id] ?? 0,
-        params: { sequenceId: s.id },
+        params: { sequenceId: s.id } | merge(rangeParams),
         selected: sequenceId == s.id,
     }) %}
     {% include 'abandoned-cart/_includes/sources' with {
@@ -40,6 +43,13 @@
 {% endblock %}
 
 {% block blockContent %}
+    {% if range %}
+        <pk-alert class="ac-alert" variant="info" appearance="raised" heading="{{ 'Carts abandoned in the last {count} days' | t('abandoned-cart', { count: range }) }}">
+            {{ 'These are the carts the Overview counts for this period, so carts from blocked domains aren’t listed.' | t('abandoned-cart') }}
+            <a href="{{ url('abandoned-cart/carts') }}">{{ 'Show all carts' | t('abandoned-cart') }}</a>
+        </pk-alert>
+    {% endif %}
+
     {{ tag('div', {
         class: 'ac-table--index',
         data: {
@@ -51,6 +61,7 @@
                 status: sequenceId ? 'all' : status,
                 sequenceId: sequenceId,
                 search: craft.app.request.getParam('search'),
+                range: range,
             },
         },
     }) }}

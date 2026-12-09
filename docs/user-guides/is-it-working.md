@@ -22,7 +22,7 @@ Recovered revenue is the amount the customer paid, after any discount. Discounts
 
 **From Abandoned to Recovered** shows how far carts got, in four stages. Read the share under each stage, because each gap points to a different fix.
 
-**Carts Abandoned** to **Emailed** shows how many carts could be emailed. A low share means many carts were skipped. Select the info icon beside the heading, then **See why**, to list the skipped carts with each one's reason. If most were skipped as **Didn't opt in**, your consent field is probably shown too late, at checkout, as [Consent](../feature-tour/customers.md#consent) explains. If most were **Contacted recently**, your **Contact Limit** may be longer than you need.
+**Carts Abandoned** to **Emailed** shows how many carts could be emailed. A low share means many carts were skipped. Select the info icon beside the heading, then **See why**, to list the period's skipped carts with each one's reason. If most were skipped as **Didn't opt in**, your consent field is probably shown too late, at checkout, as [Consent](../feature-tour/customers.md#consent) explains. If most were **Contacted recently**, your **Contact Limit** may be longer than you need.
 
 **Emailed** to **Clicked Through** shows how many customers followed a link. A low share suggests the emails aren't persuading people to open them or come back. Try a clearer subject line, a shorter message, or a different first delay. Opens aren't tracked, so clicks are the measure.
 

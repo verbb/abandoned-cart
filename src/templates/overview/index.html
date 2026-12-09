@@ -74,7 +74,7 @@
             <span class="info">
                 <p>{{ 'Carts abandoned in this period, and how far each got. Opens aren’t tracked, because tracking pixels are unreliable and privacy-sensitive.' | t('abandoned-cart') }}</p>
                 {% if current.skipped %}
-                    <p>{{ '{count, plural, =1{1 cart was} other{# carts were}} skipped before any email.' | t('abandoned-cart', { count: current.skipped }) }} <a href="{{ url('abandoned-cart/carts', { status: 'skipped' }) }}">{{ 'See why' | t('abandoned-cart') }}</a></p>
+                    <p>{{ '{count, plural, =1{1 cart was} other{# carts were}} skipped before any email.' | t('abandoned-cart', { count: current.skipped }) }} <a href="{{ url('abandoned-cart/carts', { status: 'skipped', range: range }) }}">{{ 'See why' | t('abandoned-cart') }}</a></p>
                 {% endif %}
                 {% if current.blockedDomains %}
                     <p>{{ '{count, plural, =1{1 cart from a blocked domain isn’t} other{# carts from blocked domains aren’t}} counted.' | t('abandoned-cart', { count: current.blockedDomains }) }}</p>
