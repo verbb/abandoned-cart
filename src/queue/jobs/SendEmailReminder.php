@@ -1,6 +1,8 @@
 <?php
 namespace verbb\abandonedcart\queue\jobs;
 
+use verbb\abandonedcart\AbandonedCart;
+
 use Craft;
 use craft\queue\BaseJob;
 
@@ -33,6 +35,11 @@ class SendEmailReminder extends BaseJob
 
     protected function defaultDescription(): ?string
     {
+        // A disabled plugin's translations aren't registered, and Craft still reads the description to run the job.
+        if (!AbandonedCart::$plugin) {
+            return 'Clearing a 4.x reminder job';
+        }
+
         return Craft::t('abandoned-cart', 'Clearing a 4.x reminder job');
     }
 }
