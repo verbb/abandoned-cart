@@ -2,11 +2,13 @@
 namespace verbb\abandonedcart\models;
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\records\EmailTemplate as EmailTemplateRecord;
 
 use Craft;
 use craft\base\Model;
 use craft\helpers\UrlHelper;
 use craft\validators\HandleValidator;
+use craft\validators\UniqueValidator;
 
 use DateTime;
 
@@ -67,13 +69,11 @@ class EmailTemplate extends Model
         $rules[] = [['name', 'handle'], 'string', 'max' => 255];
         $rules[] = [['htmlTemplate', 'textTemplate'], 'string', 'max' => 500];
         $rules[] = [['handle'], HandleValidator::class];
-        $rules[] = [['handle'], function(string $attribute): void {
-            $existing = AbandonedCart::$plugin->getEmailTemplates()->getTemplateByHandle((string)$this->handle);
 
-            if ($existing && $existing->id !== $this->id) {
-                $this->addError($attribute, Craft::t('abandoned-cart', 'This handle is already in use.'));
-            }
-        }];
+        // Checked in the database, so handles that differ only in case clash wherever the unique index says they do
+        // (on MySQL's case-insensitive collations, not on PostgreSQL), as with Craft's own handles.
+        $rules[] = [['handle'], UniqueValidator::class, 'targetClass' => EmailTemplateRecord::class, 'message' => Craft::t('abandoned-cart', 'This handle is already in use.')];
+
         $rules[] = [['isDefault'], function(string $attribute): void {
             $default = AbandonedCart::$plugin->getEmailTemplates()->getDefaultTemplate();
 

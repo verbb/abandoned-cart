@@ -36,6 +36,59 @@ it('saves a template to project config and its table', function() {
     }
 });
 
+it('checks handles that differ only in case the way the database compares them', function() {
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+
+    // MySQL's default collations treat `blackFriday` and `blackfriday` as the same handle, like its unique index does.
+    // PostgreSQL compares them case-sensitively, as it does for Craft's own handles.
+    $caseInsensitive = Craft::$app->getDb()->getIsMysql();
+
+    $storedDefaults = fn() => (new \craft\db\Query())
+        ->select(['handle'])
+        ->from([\verbb\abandonedcart\db\Table::EMAIL_TEMPLATES])
+        ->where(['isDefault' => true])
+        ->column();
+
+    try {
+        $blackFriday = new EmailTemplate(['name' => 'Black Friday', 'handle' => 'blackFriday']);
+        $winBack = new EmailTemplate(['name' => 'Win Back', 'handle' => 'winBack']);
+
+        expect($templates->saveTemplate($blackFriday))->toBeTrue()
+            ->and($templates->saveTemplate($winBack))->toBeTrue();
+
+        // A template can always change the case of its own handle.
+        $blackFriday = $templates->getTemplateByHandle('blackFriday');
+        $blackFriday->handle = 'BlackFriday';
+
+        expect($templates->saveTemplate($blackFriday))->toBeTrue();
+
+        // A new template that's also the default, so a save that fails part way would show up as a lost default.
+        $clash = new EmailTemplate(['name' => 'Blackfriday', 'handle' => 'blackfriday', 'isDefault' => true]);
+
+        // An existing template renamed to the same handle in a different case.
+        $renamed = $templates->getTemplateByHandle('winBack');
+        $renamed->handle = 'BLACKFRIDAY';
+
+        if ($caseInsensitive) {
+            expect($templates->saveTemplate($clash))->toBeFalse()
+                ->and($clash->getFirstError('handle'))->toBe('This handle is already in use.')
+                ->and($templates->saveTemplate($renamed))->toBeFalse()
+                ->and($renamed->getFirstError('handle'))->toBe('This handle is already in use.')
+                ->and($storedDefaults())->toBe(['default'])
+                ->and($templates->getDefaultTemplate()?->handle)->toBe('default')
+                ->and(Craft::$app->getProjectConfig()->get('abandoned-cart.emailTemplates.' . $templates->getTemplateByHandle('default')->uid . '.isDefault'))->toBeTrue()
+                ->and($templates->getTemplateByHandle('winBack'))->not->toBeNull();
+        } else {
+            expect($templates->saveTemplate($clash))->toBeTrue()
+                ->and($templates->saveTemplate($renamed))->toBeTrue()
+                ->and($storedDefaults())->toBe(['blackfriday'])
+                ->and($templates->getTemplateByHandle('BLACKFRIDAY'))->not->toBeNull();
+        }
+    } finally {
+        restoreDefaultTemplate();
+    }
+});
+
 it('keeps exactly one default template', function() {
     $templates = AbandonedCart::$plugin->getEmailTemplates();
     $editorial = new EmailTemplate(['name' => 'Editorial', 'handle' => 'editorial', 'isDefault' => true]);
