@@ -16,6 +16,7 @@ use verbb\abandonedcart\services\EmailTemplates;
 use Craft;
 use craft\db\Migration;
 use craft\db\Query;
+use craft\db\Table as CraftTable;
 use craft\helpers\App;
 use craft\helpers\Db;
 use craft\helpers\Json;
@@ -411,6 +412,7 @@ class m261106_000000_upgrade_to_5 extends Migration
         $hasSecond = isset($emails[2]);
         $recoveryWindow = $this->_legacyInt('restoreExpiryHours') * 60 ?: $settings->recoveryWindowMinutes;
         $attributionWindow = $settings->attributionWindowMinutes;
+        $sentTrackedFrom = $this->_sentTrackedFrom();
 
         $rows = (new Query())
             ->select([
@@ -441,8 +443,13 @@ class m261106_000000_upgrade_to_5 extends Migration
             $customer = $customers->getOrCreateCustomer($email, $row['customerId'] ? (int)$row['customerId'] : null);
             $abandonedAt = $this->_date($row['dateCreated']);
             $lastSent = $row['dateLastSent'] ? $this->_date($row['dateLastSent']) : null;
-            $sentFirst = (bool)$row['firstReminder'];
-            $sentSecond = (bool)$row['secondReminder'];
+
+            // 4.x marked a reminder before sending it and set `isSent` only once one went out, so a reminder that was
+            // cancelled or failed isn't imported as sent. Carts from before 4.x recorded `isSent` keep every marked reminder.
+            $wasSent = $row['isSent'] || !$sentTrackedFrom || $abandonedAt < $sentTrackedFrom;
+            $claimedUnsent = !$wasSent && ($row['firstReminder'] || $row['secondReminder']);
+            $sentFirst = $wasSent && $row['firstReminder'];
+            $sentSecond = $wasSent && $row['secondReminder'];
 
             // 4.x only kept when the latest reminder went, so the first one's time is estimated when both went.
             $firstSentAt = $sentFirst ? (($sentSecond ? null : $lastSent) ?? (clone $abandonedAt)->modify("+$firstDelay minutes")) : null;
@@ -458,7 +465,9 @@ class m261106_000000_upgrade_to_5 extends Migration
             if ($orderedAt) {
                 $inWindow = $lastSentAt && $orderedAt >= $lastSentAt && $orderedAt <= (clone $lastSentAt)->modify("+$attributionWindow minutes");
 
-                if ($row['isRecovered'] || $inWindow) {
+                // 4.x marked a cart recovered whenever its order was completed. One whose reminders were marked but never
+                // went out wasn't recovered by an email, so it ends as ordered before any email.
+                if (($row['isRecovered'] && !$claimedUnsent) || $inWindow) {
                     $status = Recovery::STATUS_RECOVERED;
                 } else {
                     $endReason = $lastSentAt ? Recovery::END_COMPLETED_OUTSIDE_WINDOW : Recovery::END_COMPLETED_BEFORE_EMAIL;
@@ -538,6 +547,20 @@ class m261106_000000_upgrade_to_5 extends Migration
                 $this->_activity($recoveryId, Activities::TYPE_ENDED, $endedAt, null, ['reason' => Recovery::endReasonLabels()[$endReason] ?? $endReason]);
             }
         }
+    }
+
+    /**
+     * When 4.x started recording `isSent`, from the migration that added it. Null when that's unknown.
+     */
+    private function _sentTrackedFrom(): ?DateTime
+    {
+        $appliedAt = (new Query())
+            ->select(['applyTime'])
+            ->from([CraftTable::MIGRATIONS])
+            ->where(['track' => AbandonedCart::$plugin->getMigrator()->track, 'name' => 'm250516_000000_sent_column'])
+            ->scalar($this->db);
+
+        return $appliedAt ? $this->_date($appliedAt) : null;
     }
 
     private function _attempt(int $recoveryId, Email $email, string $status, DateTime $dueAt, ?DateTime $sentAt): int

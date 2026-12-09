@@ -345,6 +345,92 @@ it('keeps the discount code that emails sent before the upgrade apply, once the 
     }
 });
 
+it('imports a 4.x reminder that was marked but never sent as unsent', function() {
+    $orders = [];
+
+    try {
+        $orders['cancelled'] = $this->createCart('cancelled@example.test', idleMinutes: 1260);
+        $orders['ordered'] = $this->createCart('ordered@example.test', idleMinutes: 1260);
+        $orders['sent'] = $this->createCart('sent@example.test', idleMinutes: 1860);
+        $orders['older'] = $this->createCart('older@example.test', idleMinutes: 300);
+        $orders['ordered'] = $this->completeOrder($orders['ordered']);
+
+        rebuildLegacyInstall([
+            'restoreExpiryHours' => 48,
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'recipientCooldownHours' => 24,
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        // 4.x started recording `isSent` when this migration ran, so a cart from before then can't be judged by it.
+        Db::update(CraftTable::MIGRATIONS, ['applyTime' => Db::prepareDateForDb(new DateTime('-60 days'))], ['track' => 'plugin:abandoned-cart', 'name' => 'm250516_000000_sent_column']);
+
+        $hoursAgo = static fn(int $hours): DateTime => new DateTime("-$hours hours");
+
+        // Both reminders were marked, then cancelled by a `beforeMailSend` listener, so `isSent` stayed off.
+        insertLegacyCart($orders['cancelled'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => false, 'dateCreated' => $hoursAgo(20), 'dateUpdated' => $hoursAgo(7), 'recipientKey' => 'cancelled@example.test']);
+        insertLegacyCart($orders['ordered'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => false, 'isRecovered' => true, 'dateCreated' => $hoursAgo(20), 'recipientKey' => 'ordered@example.test']);
+        insertLegacyCart($orders['sent'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => true, 'dateCreated' => $hoursAgo(30), 'dateUpdated' => $hoursAgo(17), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(17)), 'recipientKey' => 'sent@example.test']);
+        insertLegacyCart($orders['older'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => false, 'dateCreated' => $hoursAgo(24 * 70), 'dateUpdated' => $hoursAgo(24 * 69), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(24 * 69)), 'recipientKey' => 'older@example.test']);
+
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $statuses = static fn(Recovery $recovery): array => array_map(fn(Attempt $attempt) => $attempt->status, $recovery->getAttempts());
+        $cancelled = recoveryForOrder($orders['cancelled']);
+        $ordered = recoveryForOrder($orders['ordered']);
+        $summary = $plugin->getReports()->getSummary(new DateTime('-30 days'), new DateTime('tomorrow'));
+
+        // The customer whose reminders were cancelled leaves a new cart, which the Contact Limit doesn't hold back.
+        $orders['cancelledNew'] = $this->createCart('cancelled@example.test', idleMinutes: 0);
+        $plugin->getRecoveries()->run(new DateTime('+90 minutes'));
+
+        expect($cancelled->status)->toBe(Recovery::STATUS_ENDED)
+            ->and($cancelled->endReason)->toBe(Recovery::END_IMPORTED)
+            ->and($statuses($cancelled))->toBe([])
+            ->and($ordered->status)->toBe(Recovery::STATUS_ENDED)
+            ->and($ordered->endReason)->toBe(Recovery::END_COMPLETED_BEFORE_EMAIL)
+            ->and($statuses($ordered))->toBe([])
+            ->and(recoveryForOrder($orders['sent'])?->endReason)->toBe(Recovery::END_FINISHED)
+            ->and($statuses(recoveryForOrder($orders['sent'])))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT])
+            ->and($statuses(recoveryForOrder($orders['older'])))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT])
+            ->and($summary['emailed'])->toBe(1)
+            ->and($summary['emailsSent'])->toBe(2)
+            ->and($summary['recovered'])->toBe(0)
+            ->and(recoveryForOrder($orders['cancelledNew'])?->status)->toBe(Recovery::STATUS_ACTIVE);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
+it('imports every marked 4.x reminder as sent when upgrading from a release before 4.x recorded sends', function() {
+    $orders = [];
+
+    try {
+        $orders['unknown'] = $this->createCart('unknown@example.test', idleMinutes: 1260);
+
+        rebuildLegacyInstall(['pluginName' => 'Abandoned Cart'], true);
+
+        // A release before 4.0.6 hasn't run the migration that added `isSent`. It runs in the same update as the upgrade,
+        // so no cart has a trustworthy `isSent` yet.
+        Db::delete(CraftTable::MIGRATIONS, ['track' => 'plugin:abandoned-cart', 'name' => 'm250516_000000_sent_column']);
+
+        $hoursAgo = static fn(int $hours): DateTime => new DateTime("-$hours hours");
+        insertLegacyCart($orders['unknown'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => false, 'dateCreated' => $hoursAgo(30), 'dateUpdated' => $hoursAgo(17), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(17))]);
+
+        upgradeToFive();
+
+        $recovery = recoveryForOrder($orders['unknown']);
+
+        expect($recovery?->endReason)->toBe(Recovery::END_FINISHED)
+            ->and(array_map(fn(Attempt $attempt) => $attempt->status, $recovery->getAttempts()))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT]);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
 it('runs safely on a fresh 5.0 install', function() {
     $sequences = count(AbandonedCart::$plugin->getSequences()->getAllSequences());
 
