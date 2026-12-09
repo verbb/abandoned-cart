@@ -16,7 +16,13 @@
 {% endmacro %}
 
 {% block actionButton %}
+    {% set generalConfig = craft.app.config.general %}
     <form method="get" class="ac-inline-form">
+        {# A GET form replaces the URL's query string with its fields. Without URL rewriting, Craft keeps the route
+         # in the query string (`index.php?p=admin/abandoned-cart`), so carry it over or the menu leaves the control panel. #}
+        {% if not generalConfig.omitScriptNameInUrls and not generalConfig.usePathInfo and generalConfig.pathParam %}
+            {{ hiddenInput(generalConfig.pathParam, craft.app.request.fullPath) }}
+        {% endif %}
         {{ forms.select({
             name: 'range',
             value: range,

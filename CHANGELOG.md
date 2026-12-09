@@ -44,6 +44,7 @@
 - Fixed the upgrade from 4.x importing reminders that a `beforeMailSend` listener cancelled or that failed to send as sent emails, which counted them on the Overview, counted later orders from those carts as recovered and held back the customer’s next cart under the Contact Limit.
 - Fixed upgrading from Abandoned Cart 3 or 4 putting a customer into recovery once for each of their carts that was waiting for its second reminder, which sent them email 2 for every cart.
 - Fixed pressing Escape in the email editor’s Send a Test dialog also closing the email panel and losing its unsaved changes.
+- Fixed choosing a period from the Overview’s date range menu leaving the control panel on sites that don’t omit `index.php` from URLs.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

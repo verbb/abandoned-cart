@@ -1,0 +1,108 @@
+<?php
+
+use craft\helpers\UrlHelper;
+use craft\web\Request;
+use craft\web\View;
+
+uses(verbb\abandonedcart\tests\Integration\TestCase::class);
+
+/**
+ * Renders the Overview's date range menu as a control panel request for `$path` would, then submits it the way a
+ * browser submits a GET form: to the form's action (the page itself when there's none), with the URL's query string
+ * replaced by the form's fields. Returns the page URL and the URL the browser goes to.
+ */
+function chooseOverviewRange(array $urlFormat, string $requestUrl, string $pathInfo, array $queryParams, int $days): array
+{
+    $app = Craft::$app;
+    $generalConfig = $app->getConfig()->getGeneral();
+    $settings = ['omitScriptNameInUrls' => $generalConfig->omitScriptNameInUrls, 'usePathInfo' => $generalConfig->usePathInfo, 'pathParam' => $generalConfig->pathParam];
+    $originalRequest = $app->getRequest();
+    $originalSite = $app->getSites()->getCurrentSite();
+    $aliases = ['@web' => Craft::getRootAlias('@web'), '@webroot' => Craft::getRootAlias('@webroot')];
+    $view = $app->getView();
+    $templateMode = $view->getTemplateMode();
+
+    try {
+        foreach ($urlFormat as $name => $value) {
+            $generalConfig->$name = $value;
+        }
+
+        $app->set('request', new Request([
+            'hostInfo' => 'https://example.test',
+            'baseUrl' => '',
+            'scriptUrl' => '/index.php',
+            'scriptFile' => $app->getPath()->getRuntimePath() . '/index.php',
+            'url' => $requestUrl,
+            'pathInfo' => $pathInfo,
+            'queryParams' => $queryParams,
+            'isCpRequest' => true,
+        ]));
+
+        $pageUrl = UrlHelper::cpUrl('abandoned-cart');
+        $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+        $twig = $view->getTwig();
+        $template = $twig->load('abandoned-cart/overview/index');
+
+        // Only the menu's block is rendered, not the whole page and its layout, so set up the `forms` import
+        // the page body would otherwise have made.
+        $macros = new ReflectionProperty($template->unwrap(), 'macros');
+        $macros->setValue($template->unwrap(), ['forms' => $twig->load('_includes/forms')->unwrap()->getMacroNamespace()] + $macros->getValue($template->unwrap()));
+
+        $html = $template->renderBlock('actionButton', ['range' => 30, 'ranges' => [7, 30, 90]]);
+    } finally {
+        $view->setTemplateMode($templateMode);
+        $app->set('request', $originalRequest);
+        $app->getSites()->setCurrentSite($originalSite);
+
+        foreach ($aliases as $alias => $value) {
+            Craft::setAlias($alias, $value === false ? null : $value);
+        }
+
+        foreach ($settings as $name => $value) {
+            $generalConfig->$name = $value;
+        }
+    }
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+    $form = $dom->getElementsByTagName('form')->item(0);
+
+    expect($form)->not->toBeNull()
+        ->and(strtolower($form->getAttribute('method')))->toBe('get');
+
+    $action = $form->getAttribute('action') ?: $pageUrl;
+    $fields = [];
+
+    foreach ((new DOMXPath($dom))->query('.//input[@name] | .//select[@name]', $form) as $field) {
+        $name = $field->getAttribute('name');
+        $fields[$name] = $field->nodeName === 'select' ? (string)$days : $field->getAttribute('value');
+    }
+
+    expect($fields)->toHaveKey('range');
+
+    return [$pageUrl, strtok($action, '?#') . '?' . http_build_query($fields)];
+}
+
+/**
+ * A URL split into its path and decoded query params, so the two can be compared whatever the encoding.
+ */
+function overviewUrlParts(string $url): array
+{
+    parse_str((string)parse_url($url, PHP_URL_QUERY), $params);
+    ksort($params);
+
+    return [strtok($url, '?#'), $params];
+}
+
+it('keeps the Overview when a period is chosen from the date range menu', function(array $urlFormat, string $requestUrl, string $pathInfo, array $queryParams) {
+    [$pageUrl, $submittedUrl] = chooseOverviewRange($urlFormat, $requestUrl, $pathInfo, $queryParams, 7);
+
+    // The Overview's own URL is in the format being tested.
+    expect($pageUrl)->toEndWith($requestUrl)
+        ->and(overviewUrlParts($submittedUrl))->toBe(overviewUrlParts($pageUrl . (str_contains($pageUrl, '?') ? '&' : '?') . 'range=7'));
+})->with([
+    // Craft's default: without URL rewriting, the route is in the `p` query param.
+    'script name and path param' => [['omitScriptNameInUrls' => false, 'usePathInfo' => false, 'pathParam' => 'p'], '/index.php?p=admin/abandoned-cart', '', ['p' => 'admin/abandoned-cart']],
+    'script name and path info' => [['omitScriptNameInUrls' => false, 'usePathInfo' => true, 'pathParam' => 'p'], '/index.php/admin/abandoned-cart', 'admin/abandoned-cart', []],
+    'URL rewriting' => [['omitScriptNameInUrls' => true, 'usePathInfo' => false, 'pathParam' => 'p'], '/admin/abandoned-cart', 'admin/abandoned-cart', []],
+]);
