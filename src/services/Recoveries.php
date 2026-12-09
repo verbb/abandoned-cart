@@ -1013,7 +1013,7 @@ class Recoveries extends Component
             $record = new RecoveryRecord();
             $record->orderId = $order->id;
             $record->customerId = $customer->id;
-            $record->siteId = $order->orderSiteId;
+            $record->siteId = $this->_getOrderSiteId($order);
             $record->sequenceId = $current->sequenceId;
             $record->sequenceVersionId = $current->sequenceVersionId;
             $record->status = Recovery::STATUS_ENDED;
