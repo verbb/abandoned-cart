@@ -84,6 +84,9 @@ class Reports extends Component
     /**
      * Sent, clicked and credited recoveries per email since a date, keyed by email ID.
      *
+     * Sends and clicks count by the date each email was sent. Credited recoveries count by the date their cart was
+     * abandoned, as getSequenceStats() does, so a sequence's emails add up to its own recovered carts and revenue.
+     *
      * @param Email[] $emails
      */
     public function getEmailStats(array $emails, DateTime $since): array
@@ -118,7 +121,7 @@ class Reports extends Component
             ->from(['r' => Table::RECOVERIES])
             ->innerJoin(['a' => Table::ATTEMPTS], '[[a.id]] = [[r.creditedAttemptId]]')
             ->where(['a.emailId' => $ids, 'r.status' => Recovery::STATUS_RECOVERED])
-            ->andWhere(['>=', 'r.recoveredAt', Db::prepareDateForDb($since)])
+            ->andWhere(['>=', 'r.abandonedAt', Db::prepareDateForDb($since)])
             ->groupBy(['a.emailId'])
             ->all();
 

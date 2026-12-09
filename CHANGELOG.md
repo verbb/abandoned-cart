@@ -81,6 +81,7 @@
 - Fixed a recovered cart's page and the Overview's Recent Recoveries showing the order's amount in the cart's currency when the customer completed the order in a store with a different currency.
 - Fixed a customer’s record and the Abandoned Carts tab on their user account being slow, running out of memory or failing on PostgreSQL for an address with tens of thousands of carts, such as a checkout monitor. The Carts table now lists the 50 newest carts and links to the rest on the Carts screen.
 - Fixed a customer’s Patterns card saying they click but rarely buy when they had clicked more than one email for a cart they went on to buy, or while a clicked cart was still in recovery, and its counts mixing emails with carts.
+- Fixed each email’s Recovered and Revenue in the Overview’s Sequence Performance counting orders placed in the period rather than carts abandoned in it, so a sequence’s emails didn’t add up to its own figures.
 
 ## 5.0.2 - 2026-11-29
 
