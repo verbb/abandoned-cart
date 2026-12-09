@@ -163,14 +163,25 @@ function mount(container: HTMLElement): void {
     let addAddress: HTMLElement | null = null;
 
     bindSources((params) => {
-        state.status = params.status ?? 'all';
-        state.sequenceId = params.sequenceId ? String(params.sequenceId) : '';
+        const status = params.status ?? 'all';
+        const sequenceId = params.sequenceId ? String(params.sequenceId) : '';
+
+        // Clicking the source that's already shown leaves the table as it is, as Craft's element index does.
+        if (status === state.status && sequenceId === state.sequenceId) {
+            return;
+        }
+
+        state.status = status;
+        state.sequenceId = sequenceId;
 
         if (addAddress) {
             addAddress.hidden = state.status !== 'doNotEmail';
         }
 
-        void table.refresh();
+        // A new source is a criteria change, so it opens on its first page with nothing selected, as Craft's element
+        // index does. `refresh()` would keep the previous source's page and selection. The `dataSource` below reads
+        // `state`, and `criteria` mirrors it only so the table treats the switch as a criteria change.
+        table.setQuery({ criteria: { ...state } });
     });
 
     if (config.kind === 'customers' && config.canManage) {
