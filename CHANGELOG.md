@@ -18,6 +18,7 @@
 - Fixed prices in recovery emails, previews and test sends not always being formatted for the email’s language. On multi-language stores they could follow whichever cart was sent first in a run, or the signed-in user’s formatting locale.
 - Fixed recovery links for a customer account’s cart looping between the link and the login page when followed by someone signed in to a different account. They now see a page saying the cart belongs to another account.
 - Fixed recovery links in emails already sent applying the email’s current discount code, so changing or clearing the code, or deleting the email or its sequence, took away the code the customer was sent.
+- Fixed the Carts and Customers screens’ search matching letter case exactly on PostgreSQL, so an email address or name typed in a different case found nothing.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 
 ## 5.0.2 - 2026-11-29

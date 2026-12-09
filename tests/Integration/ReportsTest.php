@@ -3,6 +3,8 @@
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\models\Recovery;
 
+use craft\elements\User;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 /**
@@ -119,4 +121,27 @@ it('counts recoveries that ran out after a failed email as failed', function() {
 
     expect($reasons['failed'])->toBe(1)
         ->and($reasons['ended'][Recovery::END_FINISHED])->toBe(2);
+});
+
+it('searches carts and customers regardless of letter case', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('Jane.Doe@Example.com', idleMinutes: 90);
+
+    // A name that isn't part of the email address, so a name search can only match the user's full name.
+    $this->createCart('Customer.M77@Example.com', idleMinutes: 90);
+    $user = User::find()->email('customer.m77@example.com')->status(null)->one();
+    $user->fullName = 'Mary Smith';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    $reports = AbandonedCart::$plugin->getReports();
+    $cartEmails = static fn(string $search): array => array_column($reports->getCartList(['search' => $search])['rows'], 'email');
+    $customerEmails = static fn(string $search): array => array_column($reports->getCustomerList(['search' => $search])['rows'], 'email');
+
+    expect($cartEmails('Jane.Doe@Example.com'))->toBe(['jane.doe@example.com'])
+        ->and($cartEmails('JANE'))->toBe(['jane.doe@example.com'])
+        ->and($customerEmails('Jane.Doe@Example.com'))->toBe(['jane.doe@example.com'])
+        ->and($customerEmails('mary smith'))->toBe(['customer.m77@example.com'])
+        ->and($customerEmails('SMITH'))->toBe(['customer.m77@example.com']);
 });

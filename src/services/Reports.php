@@ -7,6 +7,7 @@ use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Recovery;
 use verbb\abandonedcart\models\SkippedCart;
 
+use Craft;
 use craft\base\Component;
 use craft\db\Query;
 use craft\helpers\Db;
@@ -209,7 +210,7 @@ class Reports extends Component
         $query = (new Query())->from(['u' => $union])->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[u.customerId]]');
 
         if ($search !== '') {
-            $query->andWhere(['like', 'c.email', $search]);
+            $query->andWhere([$this->_caseInsensitiveLike(), 'c.email', $search]);
         }
 
         $total = (int)(clone $query)->count();
@@ -322,7 +323,8 @@ class Reports extends Component
         }
 
         if ($search = trim((string)($filters['search'] ?? ''))) {
-            $query->andWhere(['or', ['like', 'c.email', $search], ['like', 'u.fullName', $search]]);
+            $like = $this->_caseInsensitiveLike();
+            $query->andWhere(['or', [$like, 'c.email', $search], [$like, 'u.fullName', $search]]);
         }
 
         $total = (int)(clone $query)->count();
@@ -599,6 +601,16 @@ class Reports extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The `LIKE` operator for list searches, matched regardless of letter case as Craft's own searches are. PostgreSQL's
+     * `LIKE` is case-sensitive, so it needs `ILIKE`. MySQL's default collations already ignore case, and MySQL has no
+     * `ILIKE`.
+     */
+    private function _caseInsensitiveLike(): string
+    {
+        return Craft::$app->getDb()->getIsPgsql() ? 'ilike' : 'like';
+    }
 
     private function _applyListFilters(Query $query, string $alias, array $filters): void
     {
