@@ -111,6 +111,8 @@ class EmailPanel {
     private previewTimer = 0;
     private lastFocused: HTMLInputElement | HTMLTextAreaElement | null = null;
     private discountPicker: PkCombobox | null = null;
+    private saveButton: HTMLButtonElement | null = null;
+    private saving = false;
 
     constructor(private config: EditorConfig, private email: EmailData) {}
 
@@ -293,8 +295,13 @@ class EmailPanel {
             : t('Saved wording changes also apply to carts already waiting for this email. Timing changes apply to carts that enter from now on.'));
         const close = el('button', { type: 'button', class: 'btn' }, t('Close'));
         close.addEventListener('click', () => this.slideout?.close());
-        const save = el('button', { type: 'button', class: 'btn submit' }, isNew ? t('Add Email') : t('Save'));
+        // Craft's button markup: its `loading` class hides the `.label` child and shows the `.spinner` child.
+        const save = el('button', { type: 'button', class: 'btn submit' },
+            el('div', { class: 'label' }, isNew ? t('Add Email') : t('Save')),
+            el('div', { class: 'spinner spinner-absolute' }, el('span', { class: 'visually-hidden' }, Craft.t('app', 'Loading'))),
+        );
         save.addEventListener('click', () => void this.save());
+        this.saveButton = save;
 
         const footer = el('footer', { class: 'ac-panel__foot' }, note, test, close);
 
@@ -429,14 +436,35 @@ class EmailPanel {
         }
     }
 
+    /**
+     * A second click while the save is running would post the same email again, and for a new email that adds a
+     * duplicate. So the button is disabled until the request fails, and stays disabled while the page reloads. If
+     * the merchant cancels the reload at the browser's leave-page prompt, the email is already saved and the button
+     * stays disabled, so it can't add the email again.
+     */
     private async save(): Promise<void> {
+        if (this.saving) {
+            return;
+        }
+
+        this.setSaving(true);
         try {
             const response = await Craft.sendActionRequest('POST', 'abandoned-cart/emails/save', { data: this.values() });
             Craft.cp.displaySuccess(response.data.message);
             location.reload();
         } catch (error) {
             Craft.cp.displayError(errorMessage(error) ?? t('Couldn’t save email.'));
+            this.setSaving(false);
+
+            // Disabling the focused button dropped focus to the page, so give it back unless the user moved on.
+            if (document.activeElement === document.body) this.saveButton?.focus();
         }
+    }
+
+    private setSaving(saving: boolean): void {
+        this.saving = saving;
+        this.saveButton?.classList.toggle('loading', saving);
+        if (this.saveButton) this.saveButton.disabled = saving;
     }
 
     private async remove(): Promise<void> {
