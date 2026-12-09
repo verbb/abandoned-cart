@@ -16,6 +16,7 @@ use craft\helpers\Db;
 
 use DateTime;
 
+use yii\db\Expression;
 use yii\web\NotFoundHttpException;
 use yii\web\Response;
 
@@ -103,7 +104,7 @@ class SequencesController extends BaseCpController
                 'starts' => $this->_starts(),
                 'templates' => array_map(static fn($template): array => ['id' => $template->id, 'name' => $template->name, 'isDefault' => $template->isDefault], $plugin->getEmailTemplates()->getAllTemplates()),
                 'abandonedAfter' => Duration::humanize($sequence->getAbandonedAfterMinutes()),
-                'discountCodes' => $this->_discountCodes(),
+                'discountCodes' => $this->_discountCodes($emails),
             ],
             'isSiteMulti' => Craft::$app->getIsMultiSite(),
             'deletedSites' => $this->_deletedSites($sequence),
@@ -390,21 +391,74 @@ class SequencesController extends BaseCpController
     /**
      * Commerce coupon codes for the email editor's Discount Code menu, with their discount's name. Codes from enabled
      * discounts come first. A store with many generated codes gets the first 500; others can still be typed.
+     *
+     * Each email's saved code is listed too, as saved, when Commerce has it. Otherwise the editor would report a code
+     * past the first 500, or saved in different letter case, as not found in Commerce.
      */
-    private function _discountCodes(): array
+    private function _discountCodes(array $emails): array
     {
-        return array_map(static fn(array $row): array => [
-            'code' => $row['code'],
-            'discount' => $row['name'],
-            'enabled' => (bool)$row['enabled'],
-        ], (new Query())
+        $query = (new Query())
             ->select(['c.code', 'd.name', 'd.enabled'])
             ->from(['c' => CommerceTable::COUPONS])
             ->innerJoin(['d' => CommerceTable::DISCOUNTS], '[[d.id]] = [[c.discountId]]')
             ->where(['not', ['c.code' => null]])
-            ->orderBy(['d.enabled' => SORT_DESC, 'd.name' => SORT_ASC, 'c.code' => SORT_ASC])
-            ->limit(500)
-            ->all());
+            ->orderBy(['d.enabled' => SORT_DESC, 'd.name' => SORT_ASC, 'c.code' => SORT_ASC]);
+
+        $codes = array_map(static fn(array $row): array => [
+            'code' => $row['code'],
+            'discount' => $row['name'],
+            'enabled' => (bool)$row['enabled'],
+        ], (clone $query)->limit(500)->all());
+
+        $listed = array_column($codes, 'code');
+        $saved = array_map(static fn(Email $email): string => (string)$email->discountCode, $emails);
+        $missing = array_values(array_unique(array_filter($saved, static fn(string $code): bool => $code !== '' && !in_array($code, $listed, true))));
+
+        if (!$missing) {
+            return $codes;
+        }
+
+        // Commerce matches coupon codes case-insensitively, through the column's collation on MySQL and with `LOWER()` on
+        // both sides on PostgreSQL.
+        $condition = ['c.code' => $missing];
+
+        if (Craft::$app->getDb()->getIsPgsql()) {
+            $condition = ['or', ...array_map(static fn(int $i, string $code): Expression => new Expression("LOWER([[c.code]]) = LOWER(:code$i)", [":code$i" => $code]), array_keys($missing), $missing)];
+        }
+
+        $rows = $query->andWhere($condition)->all();
+        $found = [];
+        $variants = [];
+
+        foreach ($missing as $code) {
+            // The same comparison Commerce makes when it applies the code, preferring a coupon in the same letter case.
+            // Rows are ordered enabled first.
+            $matches = array_filter($rows, static fn(array $row): bool => strcasecmp($row['code'], $code) === 0);
+            $row = current(array_filter($matches, static fn(array $row): bool => $row['code'] === $code)) ?: current($matches);
+
+            if (!$row) {
+                continue;
+            }
+
+            $discount = ['discount' => $row['name'], 'enabled' => (bool)$row['enabled']];
+
+            if ($row['code'] === $code) {
+                $found[$code] = ['code' => $code] + $discount;
+            } else {
+                $variants[$code] = ['code' => $code] + $discount;
+
+                // Commerce's spelling is listed too when it's past the first 500, so typing it in another email
+                // doesn't land on the variant.
+                if (!in_array($row['code'], $listed, true)) {
+                    $found[$row['code']] = ['code' => $row['code']] + $discount;
+                }
+            }
+        }
+
+        // Codes spelled as in Commerce go first, where the editor already puts a saved code it can't find. A variant in
+        // different letter case goes last, because the menu commits the first option that matches its text in any case,
+        // and customers see the committed spelling in the email.
+        return array_merge(array_values($found), $codes, array_values($variants));
     }
 
     /**

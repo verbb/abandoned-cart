@@ -599,6 +599,107 @@ it('lets sequence managers keep, replace or clear a return page an admin set to 
         ->and($sequences->getSequenceById($sequence->id)->returnUrl)->toBeNull();
 });
 
+/**
+ * Saves an enabled Commerce discount with the given coupon codes.
+ */
+function saveCouponDiscount(string $name, array $codes): void
+{
+    $commerce = craft\commerce\Plugin::getInstance();
+    $discount = new craft\commerce\models\Discount([
+        'storeId' => $commerce->getStores()->getPrimaryStore()->id,
+        'name' => $name,
+        'percentDiscount' => -0.10,
+        'allPurchasables' => true,
+        'allCategories' => true,
+        'enabled' => true,
+        'requireCouponCode' => true,
+    ]);
+    $discount->setCoupons(array_map(fn(string $code) => new craft\commerce\models\Coupon(['code' => $code]), $codes));
+
+    expect($commerce->getDiscounts()->saveDiscount($discount))->toBeTrue(implode(' ', $discount->getFirstErrors()));
+}
+
+/**
+ * The Discount Code menu's options, as the sequence page hands them to the email editor.
+ */
+function editorDiscountCodes(Sequence $sequence): array
+{
+    $app = Craft::$app;
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $app->set('request', new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+    $app->set('response', new Response());
+
+    try {
+        $response = (new SequencesController('sequences', AbandonedCart::$plugin))->actionEdit($sequence->id);
+    } finally {
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+
+    return $response->getBehavior(craft\web\TemplateResponseBehavior::NAME)->variables['editorConfig']['discountCodes'];
+}
+
+it('shows each email’s saved Commerce code with its discount when it’s past the first 500 codes or in different letter case', function() {
+    // A generated batch that sorts first fills the menu up to `SAVE10`, so `COMEBACK10` is the 501st code.
+    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
+    saveCouponDiscount('Save Ten', ['SAVE10']);
+    saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+
+    // `save10` is how a 4.x upgrade or a preset can store it. Commerce applies it to the `SAVE10` coupon.
+    $sequence = saveSequence();
+
+    foreach (['COMEBACK10', 'save10', 'FROM-ANOTHER-PLUGIN', null] as $code) {
+        expect(AbandonedCart::$plugin->getEmails()->saveEmail(new Email(['sequenceId' => $sequence->id, 'subject' => 'Your cart is saved', 'discountCode' => $code])))->toBeTrue();
+    }
+
+    $codes = editorDiscountCodes($sequence);
+    $positions = array_flip(array_column($codes, 'code'));
+    $byCode = array_column($codes, null, 'code');
+
+    expect(craft\commerce\Plugin::getInstance()->getDiscounts()->getDiscountByCode('save10')?->name)->toBe('Save Ten')
+        ->and($byCode['COMEBACK10'] ?? null)->toBe(['code' => 'COMEBACK10', 'discount' => 'Win Back 10%', 'enabled' => true])
+        ->and($byCode['save10'] ?? null)->toBe(['code' => 'save10', 'discount' => 'Save Ten', 'enabled' => true])
+        ->and($byCode['SAVE10'] ?? null)->toBe(['code' => 'SAVE10', 'discount' => 'Save Ten', 'enabled' => true])
+        // Typing `SAVE10` in any email commits the first option that matches in any case, so Commerce's spelling comes first.
+        ->and($positions['SAVE10'])->toBeLessThan($positions['save10'])
+        // A code Commerce doesn't have is left for the editor to label as not found.
+        ->and($byCode)->not->toHaveKey('FROM-ANOTHER-PLUGIN')
+        ->and($codes)->toHaveCount(502);
+});
+
+it('lists Commerce’s spelling of a saved code before its letter case variant when neither is in the first 500 codes', function() {
+    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 500)));
+    saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+
+    $sequence = saveSequence();
+
+    expect(AbandonedCart::$plugin->getEmails()->saveEmail(new Email(['sequenceId' => $sequence->id, 'subject' => 'Your cart is saved', 'discountCode' => 'comeback10'])))->toBeTrue();
+
+    $codes = editorDiscountCodes($sequence);
+
+    expect($codes[0])->toBe(['code' => 'COMEBACK10', 'discount' => 'Win Back 10%', 'enabled' => true])
+        ->and(end($codes))->toBe(['code' => 'comeback10', 'discount' => 'Win Back 10%', 'enabled' => true])
+        ->and($codes)->toHaveCount(502);
+});
+
+it('shows a saved code past the first 500 with the coupon in the same letter case when Commerce also has a case-only duplicate', function() {
+    // Commerce's validation refuses a case-only duplicate on MySQL, but a PostgreSQL database can hold one.
+    saveCouponDiscount('Save Ten', ['SAVE10']);
+    saveCouponDiscount('Autumn Sale', ['AUTUMN-PLACEHOLDER']);
+    Db::update(craft\commerce\db\Table::COUPONS, ['code' => 'save10'], ['code' => 'AUTUMN-PLACEHOLDER']);
+    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
+
+    $sequence = saveSequence();
+
+    expect(AbandonedCart::$plugin->getEmails()->saveEmail(new Email(['sequenceId' => $sequence->id, 'subject' => 'Your cart is saved', 'discountCode' => 'SAVE10'])))->toBeTrue();
+
+    $codes = editorDiscountCodes($sequence);
+
+    expect($codes[0])->toBe(['code' => 'SAVE10', 'discount' => 'Save Ten', 'enabled' => true])
+        ->and($codes)->toHaveCount(501);
+});
+
 it('says a cart from another site doesn’t match because of Sites when trying a real cart', function() {
     $sites = Craft::$app->getSites();
     $primary = $sites->getPrimarySite();

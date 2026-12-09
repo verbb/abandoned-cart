@@ -94,6 +94,7 @@
 - Fixed removing an unsubscribed customer from Do Not Email failing with a database error once the user account that recorded their unsubscribe had been permanently deleted.
 - Fixed a cart whose email failed to send showing “All emails sent” on its page and in the Carts list, and ending as “Emails finished” instead of “Recovery period ended”, which disagreed with the Overview’s “Email failed to send”.
 - Fixed saving or adding an email failing with a server error when its email template had been deleted after the sequence page was loaded. The email now uses the default template, as emails using a deleted template already do.
+- Fixed the email editor’s Discount Code menu labelling an email’s Commerce coupon code as “Not found in Commerce (disabled)” when the code wasn’t among the first 500 listed or differed from the coupon only in letter case.
 
 ## 5.0.2 - 2026-11-29
 
