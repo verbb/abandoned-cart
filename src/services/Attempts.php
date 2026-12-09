@@ -318,12 +318,29 @@ class Attempts extends Component
     public function releaseStaleLeases(DateTime $now): void
     {
         // A worker that died mid-send leaves the attempt held. Nobody knows whether the mailer sent it, so it isn't retried.
-        Db::update(Table::ATTEMPTS, [
-            'status' => Attempt::STATUS_FAILED,
-            'failureReason' => Craft::t('abandoned-cart', 'Sending was interrupted, so it isn’t known whether the email went out.'),
-            'leaseToken' => null,
-            'leaseExpiresAt' => null,
-        ], ['and', ['status' => Attempt::STATUS_SENDING], ['<', 'leaseExpiresAt', Db::prepareDateForDb($now)]]);
+        $reason = Craft::t('abandoned-cart', 'Sending was interrupted, so it isn’t known whether the email went out.');
+        $stale = ['and', ['status' => Attempt::STATUS_SENDING], ['<', 'leaseExpiresAt', Db::prepareDateForDb($now)]];
+
+        $rows = (new Query())
+            ->select(['id', 'recoveryId', 'position'])
+            ->from([Table::ATTEMPTS])
+            ->where($stale)
+            ->all();
+
+        foreach ($rows as $row) {
+            // Released one at a time, so the cart's history records each failure, and only the run that releases it
+            // writes the line when two runs overlap.
+            $released = Db::update(Table::ATTEMPTS, [
+                'status' => Attempt::STATUS_FAILED,
+                'failureReason' => $reason,
+                'leaseToken' => null,
+                'leaseExpiresAt' => null,
+            ], ['and', ['id' => $row['id']], $stale]);
+
+            if ($released) {
+                AbandonedCart::$plugin->getActivities()->log((int)$row['recoveryId'], Activities::TYPE_FAILED, (int)$row['id'], ['position' => (int)$row['position'], 'reason' => $reason, 'retrying' => false]);
+            }
+        }
     }
 
 

@@ -447,6 +447,31 @@ it('lets staff retry an email that failed, but nothing else', function() {
         ->and($this->sentMailCount())->toBe($before + 1);
 });
 
+it('records an interrupted send in the cart’s history', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('interrupted@example.test', idleMinutes: 90);
+    engine()->run();
+
+    $attempts = AbandonedCart::$plugin->getAttempts();
+    $activities = AbandonedCart::$plugin->getActivities();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('interrupted@example.test')->id)[0];
+    $second = $recovery->getAttempts()[1];
+
+    // A run claimed email 2 and died mid-send, so its lease ran out without the attempt being settled.
+    $attempts->claim($second->id, new DateTime('-10 minutes'));
+    engine()->run();
+
+    // A later run doesn't release it again.
+    $attempts->releaseStaleLeases(new DateTime());
+
+    $failures = array_values(array_filter($activities->getActivitiesByRecoveryId($recovery->id), fn(array $activity) => $activity['attemptId'] === $second->id));
+
+    expect($attempts->getAttemptById($second->id)->status)->toBe(Attempt::STATUS_FAILED)
+        ->and($failures)->toHaveCount(1)
+        ->and($failures[0]['type'])->toBe(verbb\abandonedcart\services\Activities::TYPE_FAILED)
+        ->and($activities->describe($failures[0]))->toBe('Email 2 couldn’t be sent: Sending was interrupted, so it isn’t known whether the email went out.');
+});
+
 it('builds recovery and unsubscribe links from URL-safe tokens that resolve', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('link.check@example.test', idleMinutes: 90);

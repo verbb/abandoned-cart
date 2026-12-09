@@ -60,6 +60,7 @@
 - Fixed the Email Templates and Sequence Presets editors showing a Save button where admin changes aren’t allowed, which made the template or preset look blanked out when used. They’re now read-only with Craft’s notice, as General Settings is.
 - Fixed a cart's page counting orders placed after the cart was abandoned, including the order that recovered it, as the customer's earlier orders.
 - Fixed a customer’s record and their user account’s Abandoned Carts tab showing no lifetime orders in Commerce after the customer changed their account’s email address.
+- Fixed an email whose sending was interrupted, such as by a server restart, showing as Failed on the cart’s page without a matching line in its Full History.
 
 ## 5.0.2 - 2026-11-29
 
