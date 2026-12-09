@@ -57,7 +57,7 @@
                     {% set lastSent = recovery.attempts | filter(attempt => attempt.status == 'sent') | last %}
 
                     {% if lastSent and lastSent.sentAt %}
-                        <p>{{ 'An order before {date} still counts as recovered.' | t('abandoned-cart', { date: lastSent.sentAt | date_modify('+' ~ recovery.attributionWindowMinutes ~ ' minutes') | datetime('short') }) }}</p>
+                        <p>{{ 'An order before {date} still counts as recovered.' | t('abandoned-cart', { date: recovery.getAttributionWindowEndsAt(lastSent.sentAt) | datetime('short') }) }}</p>
                     {% endif %}
                 {% endif %}
             </div>

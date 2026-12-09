@@ -7,6 +7,7 @@ use Craft;
 use craft\base\Model;
 use craft\helpers\UrlHelper;
 
+use DateInterval;
 use DateTime;
 
 use craft\commerce\elements\Order;
@@ -131,5 +132,15 @@ class Recovery extends Model
     public function getIsActive(): bool
     {
         return $this->status === self::STATUS_ACTIVE;
+    }
+
+    /**
+     * When the attribution window after an email sent at `$lastSentAt` ends. The window is elapsed time, so when it
+     * spans a daylight saving change it ends an hour earlier or later on the clock than a `modify()` by the same
+     * minutes would. The engine and the cart page both use this, so the page shows the cutoff the engine applies.
+     */
+    public function getAttributionWindowEndsAt(DateTime $lastSentAt): DateTime
+    {
+        return (clone $lastSentAt)->add(new DateInterval('PT' . $this->attributionWindowMinutes . 'M'));
     }
 }

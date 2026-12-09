@@ -1028,7 +1028,7 @@ class Recoveries extends Component
         }
 
         $lastSent = end($sent);
-        $windowEnds = (clone $lastSent->sentAt)->add(new DateInterval('PT' . $recovery->attributionWindowMinutes . 'M'));
+        $windowEnds = $recovery->getAttributionWindowEndsAt($lastSent->sentAt);
 
         if ($orderedAt > $windowEnds) {
             if ($recovery->getIsActive()) {
