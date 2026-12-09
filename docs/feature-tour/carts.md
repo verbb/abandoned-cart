@@ -98,7 +98,7 @@ When a cart is recovered, its page shows the amount and the order, which email t
 
 ![The page for a recovered cart, headed Recovered $337.00 with the order number, labels reading Credited to "Still thinking it over?", Clicked before ordering, First order and No discount used, and a Journey showing Email 1 sent, Clicked email 2, Email 3 not sent because the order was completed, and Ordered](../../screenshots/cart-recovered.png)
 
-When the customer completed a different cart, such as one on another device, the page says so, and **View Order** opens the order that was completed. The cart on this page stays incomplete in Commerce.
+When the customer completed a different cart, such as one on another device, the page says so, and **View Order** opens the order that was completed. The cart on this page stays incomplete in Commerce, and the recovery links in its emails still restore it until its recovery period ends. A link followed after the order appears in **Full History** but not in **Journey**, and it doesn't change which email the order was credited to or whether the customer clicked before ordering.
 
 ## When a Newer Cart Takes Over
 

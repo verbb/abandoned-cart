@@ -628,6 +628,135 @@ it('ends the recovery and credits the email when the customer orders from anothe
         ->and(attemptStatuses($recovery))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED]);
 });
 
+/**
+ * Follows email 1's recovery link as a signed-out visitor in another browser. Returns the visits recorded and the cart
+ * number the response would put in the visitor's cart cookie, if any. The request is marked as a web request so
+ * Commerce sets its cart cookie. The tests run in a console app, which has no session, so a link that restores the cart
+ * stops at the "welcome back" notice, after the cart and visit are set.
+ */
+function followFirstEmailLink(Recovery $recovery): array
+{
+    $app = Craft::$app;
+    $original = ['request' => $app->get('request'), 'response' => $app->get('response')];
+    $carts = craft\commerce\Plugin::getInstance()->getCarts();
+    $token = tokenFrom(engine()->getUrls($recovery, $recovery->getAttempts()[0])['recoverUrl']);
+    $response = new craft\web\Response();
+
+    $app->set('request', new craft\web\Request([
+        'cookieValidationKey' => 'abandoned-cart-tests',
+        'hostInfo' => 'https://shop.test',
+        'baseUrl' => '',
+        'scriptUrl' => '/index.php',
+        'url' => '/abandoned-cart/recover/' . $token,
+        'isConsoleRequest' => false,
+    ]));
+    $app->set('response', $response);
+
+    try {
+        (new verbb\abandonedcart\controllers\RecoveryController('recovery', AbandonedCart::$plugin))->actionRestore($token);
+    } catch (craft\errors\MissingComponentException $e) {
+        if (!str_contains($e->getMessage(), 'Session')) {
+            throw $e;
+        }
+    } finally {
+        foreach ($original as $id => $component) {
+            $app->set($id, $component);
+        }
+
+        $carts->forgetCart();
+    }
+
+    $visits = (new craft\db\Query())->select(['result'])->from([verbb\abandonedcart\db\Table::VISITS])->where(['recoveryId' => $recovery->id])->column();
+
+    return [$visits, $response->getCookies()->getValue($carts->cartCookie['name'])];
+}
+
+it('restores a cart from its recovery link after the customer orders from another cart', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $left = $this->createCart('second.device@example.test', $this->createVariant(60), idleMinutes: 90);
+    engine()->run();
+
+    $this->completeOrder($this->createCart('second.device@example.test', $this->createVariant(40), idleMinutes: 0));
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('second.device@example.test')->id)[0];
+
+    expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($recovery->getOrder()->isCompleted)->toBeFalse()
+        ->and(followFirstEmailLink($recovery))->toBe([['restored'], $left->number]);
+});
+
+it('still says the order is complete when the recovery link’s own cart was ordered', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('same.cart@example.test', idleMinutes: 90);
+    engine()->run();
+    $this->completeOrder($order);
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('same.cart@example.test')->id)[0];
+
+    expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and(followFirstEmailLink($recovery))->toBe([['alreadyCompleted'], null]);
+});
+
+/**
+ * The emails the cart's page marks as clicked in its Journey, from the variables its view action passes to the template.
+ */
+function journeyClicks(Recovery $recovery): array
+{
+    $app = Craft::$app;
+    $original = ['request' => $app->get('request'), 'response' => $app->get('response')];
+
+    $app->set('request', new craft\web\Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+    $app->set('response', new craft\web\Response());
+
+    try {
+        $response = (new verbb\abandonedcart\controllers\CartsController('carts', AbandonedCart::$plugin))->actionView($recovery->id);
+    } finally {
+        foreach ($original as $id => $component) {
+            $app->set($id, $component);
+        }
+    }
+
+    return array_values($response->getBehavior(craft\web\TemplateResponseBehavior::NAME)->variables['clicked']);
+}
+
+it('leaves a recovery link followed after an order from another cart out of the recovered cart’s Journey', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('later.click@example.test', $this->createVariant(60), idleMinutes: 90);
+    engine()->run();
+
+    $this->completeOrder($this->createCart('later.click@example.test', $this->createVariant(40), idleMinutes: 0));
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('later.click@example.test')->id)[0];
+
+    // The order was placed a minute before the link was followed.
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::RECOVERIES, ['recoveredAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['id' => $recovery->id], [], false);
+    $recovery = engine()->getRecoveryById($recovery->id);
+    $visits = followFirstEmailLink($recovery)[0];
+    $after = engine()->getRecoveryById($recovery->id);
+    $history = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), 'type');
+
+    expect($visits)->toBe(['restored'])
+        ->and($history)->toContain('clicked')
+        ->and(journeyClicks($after))->toBe([])
+        ->and($after->clickedBeforeOrder)->toBeFalse()
+        ->and($after->creditedAttemptId)->toBe($recovery->creditedAttemptId);
+});
+
+it('shows a recovery link followed before the order in the recovered cart’s Journey', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('earlier.click@example.test', $this->createVariant(60), idleMinutes: 90);
+    engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('earlier.click@example.test')->id)[0];
+
+    expect(followFirstEmailLink($recovery)[0])->toBe(['restored']);
+
+    // The link was followed a minute before the order.
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ACTIVITIES, ['dateCreated' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['recoveryId' => $recovery->id, 'type' => 'clicked'], [], false);
+    $this->completeOrder($this->createCart('earlier.click@example.test', $this->createVariant(40), idleMinutes: 0));
+    $recovery = engine()->getRecoveryById($recovery->id);
+
+    expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($recovery->clickedBeforeOrder)->toBeTrue()
+        ->and(journeyClicks($recovery))->toBe([$recovery->getAttempts()[0]->id]);
+});
+
 it('ends the recovery without credit when the customer orders another cart before any email', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $first = $sequence->getEmails()[0];

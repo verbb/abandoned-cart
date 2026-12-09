@@ -179,7 +179,7 @@ class CartsController extends BaseCpController
             'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order) : null,
             'sequence' => $sequence,
             'audience' => $sequence ? $plugin->getAudiences()->describe($sequence) : null,
-            'clicked' => array_unique(array_column(array_filter($activities, static fn(array $a): bool => $a['type'] === 'clicked'), 'attemptId')),
+            'clicked' => $this->_clickedAttemptIds($recovery, $activities),
             'continuedIn' => $this->_continuedIn($recovery, $activities),
         ]);
     }
@@ -305,6 +305,19 @@ class CartsController extends BaseCpController
         }
 
         return $steps ? Craft::t('abandoned-cart', 'All emails sent') : null;
+    }
+
+    /**
+     * The emails whose link restored the cart, for the Journey. A recovered cart's Journey ends with the order, so it
+     * only counts links followed at or before it, as its credit does. A link can still restore the cart after an order
+     * from a different cart, and that later restore shows in Full History only.
+     */
+    private function _clickedAttemptIds(Recovery $recovery, array $activities): array
+    {
+        $orderedAt = $recovery->status === Recovery::STATUS_RECOVERED ? $recovery->recoveredAt : null;
+        $clicks = array_filter($activities, static fn(array $activity): bool => $activity['type'] === Activities::TYPE_CLICKED && (!$orderedAt || $activity['date'] <= $orderedAt));
+
+        return array_unique(array_column($clicks, 'attemptId'));
     }
 
     /**

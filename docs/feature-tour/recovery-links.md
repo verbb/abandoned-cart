@@ -21,7 +21,7 @@ A recovery link works until the cart's recovery period ends, seven days after it
 | Page | When It Appears |
 | --- | --- |
 | This link has expired | The cart's recovery period has ended. |
-| This order is already complete | The customer has already completed the order. |
+| This order is already complete | The customer has already completed this cart. |
 | This cart is empty | The items have been removed from the cart since the email was sent. |
 | This cart belongs to another account | The cart belongs to a customer account, and the visitor is signed in to a different one. |
 | This link isn't valid | The link is incomplete or altered, the cart no longer exists, or the site's security key has changed since the email was sent. |

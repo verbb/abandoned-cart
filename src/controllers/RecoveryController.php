@@ -123,7 +123,8 @@ class RecoveryController extends Controller
             return $this->_page('notFound', 404);
         }
 
-        if ($order->isCompleted || $recovery->status === Recovery::STATUS_RECOVERED) {
+        // An order from a different cart also recovers this cart, but leaves it incomplete, so its links still restore it.
+        if ($order->isCompleted) {
             $recoveries->recordVisit($recovery, $attempt, 'alreadyCompleted');
 
             return $this->_page('alreadyCompleted');
