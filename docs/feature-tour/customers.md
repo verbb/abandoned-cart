@@ -44,7 +44,7 @@ On a customer's record, enter an optional note in the sidebar's **Do Not Email N
 
 You can also switch off **Can be emailed** in a cart's sidebar.
 
-Customers can't change a Do Not Email status themselves, even from their account. Switching **Can be emailed** back on, on the customer's record or in a cart's sidebar, removes them from Do Not Email and gives them back the status they had before. A customer who had unsubscribed before being added stays **Unsubscribed**, with the date of their original unsubscribe, and their record says so while they're on Do Not Email. Everyone else can be emailed again. Carts that were skipped while they were on the list aren't revisited unless the customer changes one and leaves it again.
+Customers can't change a Do Not Email status themselves, even from their account. A customer who unsubscribes while they're on Do Not Email, from an email's unsubscribe link or their mail app, stays on Do Not Email, and the unsubscribe is kept underneath it. Switching **Can be emailed** back on, on the customer's record or in a cart's sidebar, removes them from Do Not Email and gives them back the status kept underneath. A customer who unsubscribed, whether before or after being added, stays **Unsubscribed**, with the date of their unsubscribe, and their record says so while they're on Do Not Email. Everyone else can be emailed again. Carts that were skipped while they were on the list aren't revisited unless the customer changes one and leaves it again.
 
 Do Not Email records are kept whatever the **Keep History For** setting, until the customer is deleted.
 
@@ -58,7 +58,7 @@ The field is read from the order first, and then from the customer's user accoun
 
 Consent is read when the cart is abandoned, which is often before the customer reaches checkout. A checkbox that only appears at checkout therefore leaves many abandoned carts skipped. A preference in the customer's account settings, or a field they can switch on earlier, such as on the cart page, reaches more carts.
 
-A consent field also gives unsubscribed customers a way back. When an unsubscribed customer completes an order with the consent field switched on for that order, their status returns to **Can be emailed**. A value already saved on their user account doesn't count, because their unsubscribe is the more recent choice. This only works when the field is on the order itself, which your developer sets up in Commerce's order fields, so checkout can offer it.
+A consent field also gives unsubscribed customers a way back. When an unsubscribed customer completes an order with the consent field switched on for that order, their status returns to **Can be emailed**. A value already saved on their user account doesn't count, because their unsubscribe is the more recent choice. This only works when the field is on the order itself, which your developer sets up in Commerce's order fields, so checkout can offer it. A customer who is also on [Do Not Email](#do-not-email) stays on it, and the opt-in replaces the unsubscribe kept underneath it, so they can be emailed once staff remove them from Do Not Email.
 
 Developers who store consent elsewhere, such as in a newsletter service, can decide it with the [`resolveConsent` event](../developers/events.md#the-resolveconsent-event).
 

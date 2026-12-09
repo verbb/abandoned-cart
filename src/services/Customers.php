@@ -94,6 +94,13 @@ class Customers extends Component
         // A customer's own unsubscribe always takes effect, as unsubscribe laws and one-click unsubscribe require.
         // Plugins are still told about it, but can't cancel it.
         $isOptOut = $status === Customer::STATUS_UNSUBSCRIBED && in_array($source, [Customer::SOURCE_UNSUBSCRIBE, Customer::SOURCE_ACCOUNT], true);
+        $isOptIn = $status === Customer::STATUS_ACTIVE && in_array($source, [Customer::SOURCE_CHECKOUT, Customer::SOURCE_ACCOUNT], true);
+
+        // Do Not Email is the store's decision and stays in force, so a choice the customer makes meanwhile is kept
+        // underneath it, as the status that removing Do Not Email gives back.
+        if ($customer->status === Customer::STATUS_DO_NOT_EMAIL && ($isOptOut || $isOptIn)) {
+            return $this->_changeStatusUnderDoNotEmail($customer, $status, $source, $note, $isOptOut);
+        }
 
         if ($this->hasEventHandlers(self::EVENT_BEFORE_CHANGE_STATUS)) {
             $event = new CustomerStatusEvent(['customer' => $customer, 'status' => $status, 'source' => $source, 'note' => $note]);
@@ -235,6 +242,41 @@ class Customers extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Records a customer's own unsubscribe or opt-in as the status underneath Do Not Email. Their current status
+     * doesn't change, so `afterChangeStatus` isn't triggered until Do Not Email is removed. `beforeChangeStatus` is
+     * triggered for both, and a plugin can cancel the opt-in but not the unsubscribe.
+     */
+    private function _changeStatusUnderDoNotEmail(Customer $customer, string $status, ?string $source, ?string $note, bool $isOptOut): bool
+    {
+        // A record without an earlier status counts as Can be emailed, as in `removeDoNotEmail()`. Repeating the
+        // choice already kept leaves its original date alone.
+        if (($customer->previousStatus['status'] ?? Customer::STATUS_ACTIVE) === $status) {
+            return true;
+        }
+
+        // This is the only point where plugins see the choice as the customer's own, because removing Do Not Email
+        // later restores an opt-in with the `staff` source. As in `changeStatus()`, the unsubscribe can't be cancelled.
+        if ($this->hasEventHandlers(self::EVENT_BEFORE_CHANGE_STATUS)) {
+            $event = new CustomerStatusEvent(['customer' => $customer, 'status' => $status, 'source' => $source, 'note' => $note]);
+            $this->trigger(self::EVENT_BEFORE_CHANGE_STATUS, $event);
+
+            if (!$event->isValid && !$isOptOut) {
+                return false;
+            }
+        }
+
+        $customer->previousStatus = [
+            'status' => $status,
+            'source' => $source,
+            'note' => $note,
+            'changedById' => Craft::$app->getUser()->getId(),
+            'changedAt' => Db::prepareDateForDb(new DateTime()),
+        ];
+
+        return $this->_saveCustomer($customer, !$isOptOut, !$isOptOut);
+    }
 
     private function _saveCustomer(Customer $customer, bool $runValidation, bool $cancelable): bool
     {

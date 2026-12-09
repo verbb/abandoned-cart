@@ -1,6 +1,7 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\RecoveryController;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
@@ -8,6 +9,9 @@ use verbb\abandonedcart\models\Sequence;
 use verbb\abandonedcart\models\SkippedCart;
 use verbb\abandonedcart\services\Presets;
 use verbb\abandonedcart\services\State;
+
+use craft\web\Request;
+use craft\web\Response;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -26,6 +30,37 @@ function tokenFrom(string $url): string
 function attemptStatuses(Recovery $recovery): array
 {
     return array_map(fn(Attempt $attempt) => $attempt->status, $recovery->getAttempts());
+}
+
+/**
+ * Opens an unsubscribe link as an anonymous visitor. A body posts to it, like the confirmation form or a one-click
+ * unsubscribe, and no body only opens it.
+ */
+function visitUnsubscribe(string $unsubscribeUrl, ?array $body = null): Response
+{
+    $app = Craft::$app;
+    $token = tokenFrom($unsubscribeUrl);
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setUrl('/abandoned-cart/unsubscribe/' . $token);
+    $request->setHostInfo('https://shop.test');
+
+    if ($body !== null) {
+        $request->setBodyParams($body);
+        $request->getHeaders()->set('X-Http-Method-Override', 'POST');
+    }
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+
+    $app->set('request', $request);
+    $app->set('response', new Response());
+
+    try {
+        return (new RecoveryController('recovery', AbandonedCart::$plugin))->actionUnsubscribe($token);
+    } finally {
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
 }
 
 it('does nothing while every sequence is off', function() {
@@ -228,6 +263,47 @@ it('stops a sequence when the customer unsubscribes and remembers the choice', f
         ->and(attemptStatuses($recovery))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED]);
 });
 
+it('keeps an unsubscribe made while on Do Not Email, from the form or one click', function(array $body) {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('blocked.then.left@example.test');
+    engine()->run();
+
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customer = $customers->getCustomerByEmail('blocked.then.left@example.test');
+    $unsubscribeUrl = engine()->getUrls(engine()->getRecoveriesByCustomerId($customer->id)[0])['unsubscribeUrl'];
+    expect($customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, 'Asked by phone'))->toBeTrue();
+
+    expect(visitUnsubscribe($unsubscribeUrl, $body)->getStatusCode())->toBe(200);
+
+    // Do Not Email stays in force, with the unsubscribe kept underneath it.
+    $blocked = $customers->getCustomerById($customer->id);
+
+    expect($blocked->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+        ->and($blocked->statusNote)->toBe('Asked by phone')
+        ->and($blocked->previousStatus['status'] ?? null)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($blocked->previousStatus['source'] ?? null)->toBe(Customer::SOURCE_UNSUBSCRIBE);
+
+    // Opening the link again says they're unsubscribed, and unsubscribing again keeps the first unsubscribe's date.
+    $blocked->previousStatus = ['changedAt' => '2020-01-01 00:00:00'] + $blocked->previousStatus;
+    expect($customers->saveCustomer($blocked))->toBeTrue()
+        ->and(visitUnsubscribe($unsubscribeUrl)->data)->toContain('data-page="unsubscribed"')
+        ->and(visitUnsubscribe($unsubscribeUrl, $body)->getStatusCode())->toBe(200);
+
+    $blocked = $customers->getCustomerById($customer->id);
+
+    expect($blocked->previousStatus['changedAt'] ?? null)->toBe('2020-01-01 00:00:00');
+
+    expect($customers->removeDoNotEmail($blocked))->toBeTrue();
+    $restored = $customers->getCustomerById($customer->id);
+
+    expect($restored->status)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($restored->statusSource)->toBe(Customer::SOURCE_UNSUBSCRIBE)
+        ->and($restored->getIsEmailable())->toBeFalse();
+})->with([
+    'confirmation form' => [[]],
+    'one-click' => [['List-Unsubscribe' => 'One-Click']],
+]);
+
 it('resolves recovery links to the recovery and the email clicked', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('clicker@example.test');
@@ -396,6 +472,23 @@ it('only undoes an unsubscribe when the customer opts in on the order itself', f
     $this->completeOrder($order);
 
     expect($customers->getCustomerById($customer->id)->status)->toBe(Customer::STATUS_ACTIVE);
+
+    // On Do Not Email, the opt-in replaces the unsubscribe kept underneath it, and Do Not Email stays in force.
+    $blocked = $customers->getOrCreateCustomer('opted.in.blocked@example.test');
+    $customers->changeStatus($blocked, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
+    expect($customers->changeStatus($customers->getCustomerById($blocked->id), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF))->toBeTrue();
+
+    $order = $this->createCart('opted.in.blocked@example.test');
+    $order->setFieldValue($handle, true);
+    expect(Craft::$app->getElements()->saveElement($order, false))->toBeTrue();
+    $this->completeOrder($order);
+    $blocked = $customers->getCustomerById($blocked->id);
+
+    expect($blocked->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+        ->and($blocked->previousStatus['status'] ?? null)->toBe(Customer::STATUS_ACTIVE)
+        ->and($blocked->previousStatus['source'] ?? null)->toBe(Customer::SOURCE_CHECKOUT)
+        ->and($customers->removeDoNotEmail($blocked))->toBeTrue()
+        ->and($customers->getCustomerById($blocked->id)->status)->toBe(Customer::STATUS_ACTIVE);
 });
 
 it('ends the recovery and credits the email when the customer orders from another cart', function() {

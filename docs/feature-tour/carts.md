@@ -112,7 +112,7 @@ Staff with the **Manage sequences and send emails** permission can act on a cart
 - **Stop Emails** ends the cart's recovery and cancels its remaining emails, with the reason **Stopped by staff**. If the customer later changes the same cart and leaves it again, that counts as a new abandonment, and the cart can enter a sequence again.
 - **Retry** appears beside an email that failed to send, in the cart's **Journey**. It sends that email again straight away, with a fresh set of automatic retries if it fails again. It isn't available once the cart has left recovery, or while all sending is paused.
 
-To stop every email to a customer, rather than for one cart, switch off **Can be emailed** in the cart's sidebar. That adds the customer to [Do Not Email](customers.md#do-not-email), and needs the **Manage Do Not Email** permission. Switching it back on removes them. It can't be switched on for a customer who unsubscribed, and removing Do Not Email from a customer who had unsubscribed first leaves them unsubscribed.
+To stop every email to a customer, rather than for one cart, switch off **Can be emailed** in the cart's sidebar. That adds the customer to [Do Not Email](customers.md#do-not-email), and needs the **Manage Do Not Email** permission. Switching it back on removes them. It can't be switched on for a customer who unsubscribed, and removing Do Not Email from a customer who had unsubscribed leaves them unsubscribed.
 
 ## Why Recovery Ends
 

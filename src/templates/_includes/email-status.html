@@ -30,7 +30,7 @@
                 {%- if customer.statusNote %} “{{ customer.statusNote }}”{% endif -%}
             </p>
             {% if (customer.previousStatus.status ?? null) == 'unsubscribed' %}
-                <p class="light ac-meta-note">{{ 'They had unsubscribed before this, so they stay unsubscribed if removed.' | t('abandoned-cart') }}</p>
+                <p class="light ac-meta-note">{{ 'They’ve also unsubscribed, so they stay unsubscribed if removed.' | t('abandoned-cart') }}</p>
             {% endif %}
         {% endif %}
     </fieldset>

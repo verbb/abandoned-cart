@@ -625,7 +625,7 @@ return [
   'The test couldn’t be sent: {error}' => 'The test couldn’t be sent: {error}',
   'The tests couldn’t be sent: {error}' => 'The tests couldn’t be sent: {error}',
   'The usual pattern of a quick nudge, a follow-up and a last reminder.' => 'The usual pattern of a quick nudge, a follow-up and a last reminder.',
-  'They had unsubscribed before this, so they stay unsubscribed if removed.' => 'They had unsubscribed before this, so they stay unsubscribed if removed.',
+  'They’ve also unsubscribed, so they stay unsubscribed if removed.' => 'They’ve also unsubscribed, so they stay unsubscribed if removed.',
   'This cart is empty' => 'This cart is empty',
   'This code is added to your cart when you return' => 'This code is added to your cart when you return',
   'This customer hasn’t abandoned a cart.' => 'This customer hasn’t abandoned a cart.',

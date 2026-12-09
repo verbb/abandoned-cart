@@ -515,7 +515,9 @@ Event::on(Customers::class, Customers::EVENT_AFTER_SAVE_CUSTOMER, function(Custo
 
 The event that is triggered before a customer's email status changes, such as when they unsubscribe, change their preference from their account, or staff add them to Do Not Email. `$event->status` is the new status (`active`, `unsubscribed` or `doNotEmail`), and `$event->source` says what caused it (`unsubscribe`, `account`, `staff`, `checkout` or `upgrade`). Set `$event->isValid` to `false` to keep the current status. Recoveries that are under way carry on, and the `afterChangeStatus` event isn't triggered.
 
-A customer's own unsubscribe can't be cancelled, whether it comes from an email's unsubscribe link, a one-click unsubscribe in their mail app or turning reminders off from their account. Unsubscribe laws and the one-click unsubscribe standard require it to take effect, so `isValid` is ignored for those changes. Your listener is still called and can record or react to the change. The event is also triggered for a change that Abandoned Cart then refuses, such as staff trying to undo an unsubscribe, which only the customer can do. When staff remove Do Not Email from a customer who had unsubscribed first, the event is triggered with `unsubscribed` as the status and the original unsubscribe's source, because that's the status they return to. Cancelling it keeps them on Do Not Email.
+A customer's own unsubscribe can't be cancelled, whether it comes from an email's unsubscribe link, a one-click unsubscribe in their mail app or turning reminders off from their account. Unsubscribe laws and the one-click unsubscribe standard require it to take effect, so `isValid` is ignored for those changes. Your listener is still called and can record or react to the change. The event is also triggered for a change that Abandoned Cart then refuses, such as staff trying to undo an unsubscribe, which only the customer can do. When staff remove Do Not Email from a customer who had unsubscribed, the event is triggered with `unsubscribed` as the status and the original unsubscribe's source, because that's the status they return to. Cancelling it keeps them on Do Not Email.
+
+A customer on Do Not Email stays on it when they unsubscribe or opt in at checkout. Their choice is kept underneath Do Not Email and becomes their status when staff remove them from it. The event is triggered for both, with `unsubscribe` or `checkout` as the source. Cancelling the opt-in keeps the choice they made before, and the unsubscribe can't be cancelled. When staff then remove Do Not Email from a customer who opted in, the event is triggered with `staff` as the source.
 
 ```php
 use verbb\abandonedcart\events\CustomerStatusEvent;
@@ -534,6 +536,8 @@ Event::on(Customers::class, Customers::EVENT_BEFORE_CHANGE_STATUS, function(Cust
 ### The `afterChangeStatus` Event
 
 The event that is triggered after a customer's email status changes, and after any recoveries under way have ended. Use it to keep another system in step, such as unsubscribing the customer from a newsletter list too.
+
+A customer who unsubscribes or opts in while they're on Do Not Email keeps the Do Not Email status, so the event isn't triggered then. It's triggered once staff remove them from Do Not Email, with the status they return to.
 
 ```php
 use verbb\abandonedcart\events\CustomerStatusEvent;

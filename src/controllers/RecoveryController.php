@@ -87,14 +87,18 @@ class RecoveryController extends Controller
 
         // Mail filters open every link in an email, so opening the link only asks; posting the form unsubscribes.
         if (!$this->request->getIsPost()) {
-            if ($customer->status === Customer::STATUS_UNSUBSCRIBED) {
+            // A customer on Do Not Email who has also unsubscribed sees the page they saw when they unsubscribed.
+            $isUnsubscribedUnderDoNotEmail = $customer->status === Customer::STATUS_DO_NOT_EMAIL && ($customer->previousStatus['status'] ?? null) === Customer::STATUS_UNSUBSCRIBED;
+
+            if ($customer->status === Customer::STATUS_UNSUBSCRIBED || $isUnsubscribedUnderDoNotEmail) {
                 return $this->_page('unsubscribed', 200, ['customer' => $customer]);
             }
 
             return $this->_page('unsubscribe', 200, ['customer' => $customer, 'token' => $token]);
         }
 
-        if ($customer->status === Customer::STATUS_ACTIVE) {
+        // A customer on Do Not Email can still unsubscribe, so they stay unsubscribed once Do Not Email is removed.
+        if ($customer->status !== Customer::STATUS_UNSUBSCRIBED) {
             AbandonedCart::$plugin->getCustomers()->changeStatus($customer, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
         }
 

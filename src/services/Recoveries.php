@@ -441,9 +441,12 @@ class Recoveries extends Component
 
         // Opting in on this order is the customer's own, fresh choice, so it undoes an earlier unsubscribe. A value
         // already saved on their account isn't, as the unsubscribe is the more recent decision.
+        // For a customer on Do Not Email, it undoes the unsubscribe kept underneath it, and Do Not Email stays.
         $handle = AbandonedCart::$plugin->getSettings()->consentFieldHandle;
+        $isUnsubscribedUnderDoNotEmail = $customer?->status === Customer::STATUS_DO_NOT_EMAIL && ($customer->previousStatus['status'] ?? null) === Customer::STATUS_UNSUBSCRIBED;
+        $isUnsubscribed = $customer?->status === Customer::STATUS_UNSUBSCRIBED || $isUnsubscribedUnderDoNotEmail;
 
-        if ($customer && $customer->status === Customer::STATUS_UNSUBSCRIBED && $handle && $this->_readConsent($order, $handle) === true) {
+        if ($isUnsubscribed && $handle && $this->_readConsent($order, $handle) === true) {
             $customers->changeStatus($customer, Customer::STATUS_ACTIVE, Customer::SOURCE_CHECKOUT);
         }
 

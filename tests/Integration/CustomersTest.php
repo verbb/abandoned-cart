@@ -63,6 +63,38 @@ it('always applies a customer’s own unsubscribe, even when a handler cancels i
     expect($customers->getCustomerById($customer->id)->status)->toBe(Customer::STATUS_UNSUBSCRIBED);
 });
 
+it('lets a handler cancel an opt-in made on Do Not Email, but not an unsubscribe', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $returning = $customers->getOrCreateCustomer('blocked.opting.in@example.test');
+    $customers->changeStatus($returning, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
+    $customers->changeStatus($returning, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+    $leaving = $customers->getOrCreateCustomer('blocked.leaving@example.test');
+    $customers->changeStatus($leaving, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+
+    $seen = [];
+    $cancel = function(CustomerStatusEvent $event) use (&$seen) {
+        $seen[] = $event->source;
+        $event->isValid = false;
+    };
+    $customers->on(Customers::EVENT_BEFORE_CHANGE_STATUS, $cancel);
+
+    try {
+        expect($customers->changeStatus($customers->getCustomerById($returning->id), Customer::STATUS_ACTIVE, Customer::SOURCE_CHECKOUT))->toBeFalse()
+            ->and($customers->changeStatus($customers->getCustomerById($leaving->id), Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE))->toBeTrue();
+    } finally {
+        $customers->off(Customers::EVENT_BEFORE_CHANGE_STATUS, $cancel);
+    }
+
+    $returning = $customers->getCustomerById($returning->id);
+    $leaving = $customers->getCustomerById($leaving->id);
+
+    expect($seen)->toContain(Customer::SOURCE_CHECKOUT, Customer::SOURCE_UNSUBSCRIBE)
+        ->and($returning->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+        ->and($returning->previousStatus['status'] ?? null)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($leaving->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+        ->and($leaving->previousStatus['status'] ?? null)->toBe(Customer::STATUS_UNSUBSCRIBED);
+});
+
 it('only lets the customer undo an unsubscribe', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     $customer = $customers->getOrCreateCustomer('m.oconnor@example.test');
