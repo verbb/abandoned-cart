@@ -269,6 +269,8 @@ class SequencesController extends BaseCpController
         return $this->asJson([
             'matches' => $matches,
             'message' => match (true) {
+                // The site check comes before the audience, so the audience isn't why a cart from another site fails.
+                !$matches && !$plugin->getAudiences()->matchesSites($sequence, $order) => $this->_otherSiteMessage($sequence, $order),
                 !$matches => Craft::t('abandoned-cart', 'Doesn’t match: {audience}.', ['audience' => mb_strtolower($plugin->getAudiences()->describe($sequence))]),
                 $earlier !== null => Craft::t('abandoned-cart', 'Matches, but “{name}” is higher in the list and would take it first.', ['name' => $earlier->name]),
                 default => Craft::t('abandoned-cart', 'Matches: {audience}.', ['audience' => mb_strtolower($plugin->getAudiences()->describe($sequence))]),
@@ -306,6 +308,37 @@ class SequencesController extends BaseCpController
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Why Try It With a Real Cart says a cart from another site doesn't match, naming the cart's site and the sequence's
+     * sites. A deleted site has no name to show, so when the cart's site or all the sequence's sites are gone, the
+     * message only says the cart isn't from one of them.
+     */
+    private function _otherSiteMessage(Sequence $sequence, Order $order): string
+    {
+        $sites = Craft::$app->getSites();
+        $cartSite = $order->orderSiteId ? $sites->getSiteById((int)$order->orderSiteId, true) : null;
+        $names = [];
+
+        foreach ($sequence->siteIds as $siteId) {
+            $site = $sites->getSiteById((int)$siteId, true);
+
+            if ($site) {
+                $names[] = $site->getName();
+            }
+        }
+
+        if (!$cartSite || !$names) {
+            return Craft::t('abandoned-cart', 'Doesn’t match: the cart isn’t from one of the sites this sequence is limited to.');
+        }
+
+        $last = array_pop($names);
+
+        return Craft::t('abandoned-cart', 'Doesn’t match: the cart is from {site}, and this sequence is only for {sites}.', [
+            'site' => $cartSite->getName(),
+            'sites' => $names ? Craft::t('abandoned-cart', '{list} and {last}', ['list' => implode(', ', $names), 'last' => $last]) : $last,
+        ]);
+    }
 
     private function _schedule(Sequence $sequence): array
     {

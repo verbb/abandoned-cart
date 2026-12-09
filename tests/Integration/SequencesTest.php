@@ -453,6 +453,85 @@ it('lets sequence managers keep, replace or clear a return page an admin set to 
         ->and($sequences->getSequenceById($sequence->id)->returnUrl)->toBeNull();
 });
 
+it('says a cart from another site doesn’t match because of Sites when trying a real cart', function() {
+    $sites = Craft::$app->getSites();
+    $primary = $sites->getPrimarySite();
+
+    // Sites are added as rows and removed afterwards, so the rest of the suite keeps a single-site install.
+    $addSite = function(string $name) use ($sites, $primary): int {
+        $handle = StringHelper::toCamelCase($name) . StringHelper::randomString(4);
+
+        Db::insert(CraftTable::SITES, [
+            'groupId' => $primary->groupId,
+            'primary' => false,
+            'enabled' => 'true',
+            'name' => $name,
+            'handle' => $handle,
+            'language' => 'fr-FR',
+            'hasUrls' => false,
+            'sortOrder' => 99,
+        ]);
+
+        $sites->refreshSites();
+
+        return (int)(new Query())->select(['id'])->from(CraftTable::SITES)->where(['handle' => $handle])->scalar();
+    };
+
+    // Runs Try It With a Real Cart as the sequence page does.
+    $tryCart = function(Sequence $sequence, $cart): array {
+        $app = Craft::$app;
+        $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+        $request->setQueryParams(['sequenceId' => $sequence->id, 'orderId' => $cart->id]);
+        $request->getHeaders()->set('Accept', 'application/json');
+
+        $originalRequest = $app->get('request');
+        $originalResponse = $app->get('response');
+
+        $app->set('request', $request);
+        $app->set('response', new Response());
+
+        try {
+            return (new SequencesController('sequences', AbandonedCart::$plugin))->actionTestCart()->data;
+        } finally {
+            $app->set('request', $originalRequest);
+            $app->set('response', $originalResponse);
+        }
+    };
+
+    $frenchId = $addSite('French');
+    $germanId = $addSite('German');
+
+    try {
+        $sequences = AbandonedCart::$plugin->getSequences();
+
+        // A $300 cart from the primary site.
+        $cart = $this->createCart('english@example.test', $this->createVariant(300));
+        $wrongSite = 'Doesn’t match: the cart is from ' . $primary->getName() . ', and this sequence is only for French.';
+
+        $paniers = saveSequence(['name' => 'Paniers FR', 'siteIds' => [$frenchId]]);
+        $everyone = saveSequence(['name' => 'Tous les paniers', 'audienceType' => Sequence::AUDIENCE_ALL, 'audienceSettings' => [], 'siteIds' => [$frenchId, $germanId]]);
+        $gone = saveSequence(['name' => 'Gone', 'siteIds' => [$germanId + 1000]]);
+        $bigger = saveSequence(['name' => 'Bigger', 'audienceSettings' => ['operator' => 'atLeast', 'amount' => 500], 'siteIds' => [$primary->id]]);
+        $both = saveSequence(['name' => 'Both', 'siteIds' => [$primary->id, $frenchId]]);
+
+        $fallback = $sequences->getFallbackSequence();
+        $fallback->siteIds = [$frenchId];
+
+        expect($sequences->saveSequence($fallback))->toBeTrue();
+
+        expect($tryCart($paniers, $cart))->toBe(['matches' => false, 'message' => $wrongSite])
+            ->and($tryCart($everyone, $cart))->toBe(['matches' => false, 'message' => 'Doesn’t match: the cart is from ' . $primary->getName() . ', and this sequence is only for French and German.'])
+            ->and($tryCart($fallback, $cart))->toBe(['matches' => false, 'message' => $wrongSite])
+            ->and($tryCart($gone, $cart))->toBe(['matches' => false, 'message' => 'Doesn’t match: the cart isn’t from one of the sites this sequence is limited to.'])
+            // A cart from one of the sequence's sites is still judged on the audience.
+            ->and($tryCart($bigger, $cart))->toBe(['matches' => false, 'message' => 'Doesn’t match: cart total is 500.00 or more.'])
+            ->and($tryCart($both, $cart))->toBe(['matches' => true, 'message' => 'Matches: cart total is 200.00 or more.']);
+    } finally {
+        Db::delete(CraftTable::SITES, ['id' => [$frenchId, $germanId]]);
+        $sites->refreshSites();
+    }
+});
+
 it('doesn’t call an email sent more than 30 days ago “Not sent yet” on the sequence page', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('quiet.sequence@example.test', idleMinutes: 90);

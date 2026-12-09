@@ -79,7 +79,7 @@ class Audiences extends Component
 
     public function matches(Sequence $sequence, Order $order): bool
     {
-        if ($sequence->siteIds && !in_array((int)$order->orderSiteId, array_map('intval', $sequence->siteIds), true)) {
+        if (!$this->matchesSites($sequence, $order)) {
             return false;
         }
 
@@ -102,6 +102,15 @@ class Audiences extends Component
         }
 
         return (bool)$matches;
+    }
+
+    /**
+     * Whether the cart is from one of the sites the sequence is limited to. A sequence with no sites ticked takes carts
+     * from every site. This is checked before the audience, so a cart from another site never matches.
+     */
+    public function matchesSites(Sequence $sequence, Order $order): bool
+    {
+        return !$sequence->siteIds || in_array((int)$order->orderSiteId, array_map('intval', $sequence->siteIds), true);
     }
 
     /**

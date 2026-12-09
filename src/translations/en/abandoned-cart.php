@@ -221,6 +221,8 @@ return [
   'does not contain' => 'does not contain',
   'does not equal' => 'does not equal',
   'Doesn’t match: {audience}.' => 'Doesn’t match: {audience}.',
+  'Doesn’t match: the cart is from {site}, and this sequence is only for {sites}.' => 'Doesn’t match: the cart is from {site}, and this sequence is only for {sites}.',
+  'Doesn’t match: the cart isn’t from one of the sites this sequence is limited to.' => 'Doesn’t match: the cart isn’t from one of the sites this sequence is limited to.',
   'Does what the cron job does, straight away. It picks up carts that have gone quiet, sends emails that are due and ends finished recoveries.' => 'Does what the cron job does, straight away. It picks up carts that have gone quiet, sends emails that are due and ends finished recoveries.',
   'Do not email' => 'Do not email',
   'Do Not Email Note' => 'Do Not Email Note',
