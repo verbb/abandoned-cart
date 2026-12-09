@@ -6,6 +6,7 @@ use verbb\abandonedcart\helpers\LineItems;
 use Craft;
 use craft\base\Model;
 
+use craft\commerce\base\PurchasableInterface;
 use craft\commerce\elements\Order;
 use craft\commerce\elements\Variant;
 use craft\commerce\models\LineItem;
@@ -56,15 +57,19 @@ class CartSummary extends Model
             'total' => (float)$order->getTotal(),
             'subtotal' => (float)$order->getItemSubtotal(),
             'itemCount' => (int)$order->getTotalQty(),
-            'items' => array_map(static fn(LineItem $item): array => [
-                'title' => self::_title($item),
-                'description' => self::_variant($item) ?? self::_describeOptions($item->getOptions()),
-                'qty' => (int)$item->qty,
-                'price' => (float)$item->getSalePrice(),
-                'subtotal' => (float)$item->getSubtotal(),
-                'url' => LineItems::getPurchasable($item)?->getUrl(),
-                'purchasableId' => $item->purchasableId,
-            ], $order->getLineItems()),
+            'items' => array_map(static function(LineItem $item) use ($order): array {
+                $purchasable = self::_purchasable($item, $order->orderSiteId);
+
+                return [
+                    'title' => self::_title($item, $purchasable),
+                    'description' => self::_variant($purchasable) ?? self::_describeOptions($item->getOptions()),
+                    'qty' => (int)$item->qty,
+                    'price' => (float)$item->getSalePrice(),
+                    'subtotal' => (float)$item->getSubtotal(),
+                    'url' => $purchasable?->getUrl(),
+                    'purchasableId' => $item->purchasableId,
+                ];
+            }, $order->getLineItems()),
         ]);
     }
 
@@ -133,20 +138,37 @@ class CartSummary extends Model
     // Private Methods
     // =========================================================================
 
-    private static function _title(LineItem $item): string
+    /**
+     * The line item's purchasable in the cart's site. Commerce memoizes purchasables by ID alone for the rest of the
+     * request, so when one run sends carts from several sites, `getPurchasable()` can return the copy loaded for an
+     * earlier cart's site, with that site's titles and URLs, or `null` if the purchasable isn't in that site. Either is
+     * swapped for the cart's own site's. A purchasable that isn't localized is the same in every site, so it's kept.
+     */
+    private static function _purchasable(LineItem $item, ?int $siteId): ?PurchasableInterface
     {
         $purchasable = LineItems::getPurchasable($item);
 
+        if (!$siteId || !$item->purchasableId) {
+            return $purchasable;
+        }
+
+        if ($purchasable && (!$purchasable::isLocalized() || $purchasable->siteId === $siteId)) {
+            return $purchasable;
+        }
+
+        return Craft::$app->getElements()->getElementById($item->purchasableId, $purchasable ? $purchasable::class : null, $siteId);
+    }
+
+    private static function _title(LineItem $item, ?PurchasableInterface $purchasable): string
+    {
         return $purchasable instanceof Variant ? (string)($purchasable->getOwner()?->title ?? $purchasable->title) : (string)$item->getDescription();
     }
 
     /**
      * A variant's own title when it says something the product title doesn't, such as a size or colour.
      */
-    private static function _variant(LineItem $item): ?string
+    private static function _variant(?PurchasableInterface $purchasable): ?string
     {
-        $purchasable = LineItems::getPurchasable($item);
-
         if (!$purchasable instanceof Variant || $purchasable->title === ($purchasable->getOwner()?->title)) {
             return null;
         }

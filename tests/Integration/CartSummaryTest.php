@@ -4,15 +4,26 @@ use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\models\CartSummary;
 
 use craft\elements\Asset;
+use craft\enums\PropagationMethod;
 use craft\fieldlayoutelements\CustomField;
 use craft\fields\Assets as AssetsField;
 use craft\fs\Local;
 use craft\helpers\FileHelper;
 use craft\helpers\StringHelper;
+use craft\models\FieldLayout;
 use craft\models\FieldLayoutTab;
+use craft\models\Site;
 use craft\models\Volume;
 
+use craft\commerce\elements\Order;
+use craft\commerce\elements\Product;
+use craft\commerce\elements\Variant;
+use craft\commerce\models\ProductType;
+use craft\commerce\models\ProductTypeSite;
 use craft\commerce\Plugin as Commerce;
+use craft\commerce\services\Purchasables;
+
+use Illuminate\Support\Collection;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -117,5 +128,114 @@ it('gives the sample cart the store whose currency it uses, so its store name ma
             ->and(CartSummary::sample()->storeId)->toBe($store->id);
     } finally {
         $store->setName($original);
+    }
+});
+
+it('names and links each cart’s items in the cart’s own site when one run handles carts from several sites', function() {
+    $sites = Craft::$app->getSites();
+    $en = $sites->getPrimarySite();
+    $suffix = strtolower(StringHelper::randomString(6));
+    $fr = new Site(['groupId' => $en->groupId, 'name' => 'Boutique ' . $suffix, 'handle' => 'fr' . $suffix, 'language' => 'fr-FR', 'hasUrls' => true, 'baseUrl' => 'https://example.test/fr/', 'enabled' => true]);
+
+    // Craft remembers whether it's a multi-site install, counting soft-deleted sites, and element queries only filter by
+    // site when it is. It's worked out again once the site is added, and put back once the site is gone, since the
+    // soft-deleted row only goes when the test's transaction rolls back. The memo is private, so a rename fails here
+    // rather than leaving the fixture's queries unfiltered.
+    expect(property_exists(Craft::$app, '_isMultiSiteWithTrashed'))->toBeTrue('Craft no longer has the _isMultiSiteWithTrashed memo this test resets.');
+    $wasMultiSite = Craft::$app->getIsMultiSite(true, true);
+    $setMultiSite = static function(bool $value): void {
+        Closure::bind(function() use ($value) {
+            $this->_isMultiSiteWithTrashed = $value;
+        }, Craft::$app, Craft::$app::class)();
+    };
+
+    expect($sites->saveSite($fr))->toBeTrue(json_encode($fr->getErrors()));
+    Craft::$app->getIsMultiSite(true);
+    Craft::$app->getIsMultiSite(true, true);
+
+    // Commerce memoizes purchasables by ID for the rest of the request. Each customer builds their cart in their
+    // own request, and a run starts in a fresh process, so the memo is cleared at those points, or seeded to stand in
+    // for an earlier cart. It's private, so a rename fails here rather than silently leaving the memo in place.
+    expect(property_exists(Purchasables::class, '_purchasableById'))->toBeTrue('Commerce no longer has the _purchasableById memo this test resets.');
+    $freshRequest = static function(?Collection $memo = null): void {
+        Closure::bind(function() use ($memo) {
+            $this->_purchasableById = $memo;
+        }, Commerce::getInstance()->getPurchasables(), Purchasables::class)();
+    };
+
+    try {
+        // Titles translate per site, and each site has its own product URIs.
+        $type = new ProductType(['name' => 'Bags ' . $suffix, 'handle' => 'bags' . $suffix, 'maxVariants' => 1, 'hasProductTitleField' => true, 'hasVariantTitleField' => true, 'skuFormat' => null, 'propagationMethod' => PropagationMethod::All]);
+        $type->setSiteSettings([
+            $en->id => new ProductTypeSite(['siteId' => $en->id, 'hasUrls' => true, 'uriFormat' => 'products/{slug}', 'template' => 'shop/_product', 'enabledByDefault' => true]),
+            $fr->id => new ProductTypeSite(['siteId' => $fr->id, 'hasUrls' => true, 'uriFormat' => 'produits/{slug}', 'template' => 'shop/_product', 'enabledByDefault' => true]),
+        ]);
+        $type->getBehavior('productFieldLayout')->setFieldLayout(new FieldLayout(['type' => Product::class]));
+        $type->getBehavior('variantFieldLayout')->setFieldLayout(new FieldLayout(['type' => Variant::class]));
+        expect(Commerce::getInstance()->getProductTypes()->saveProductType($type))->toBeTrue();
+
+        $product = new Product(['typeId' => $type->id, 'siteId' => $en->id, 'title' => 'Canvas Weekender', 'slug' => 'canvas-weekender-' . $suffix, 'postDate' => new DateTime('-1 day'), 'enabled' => true]);
+        expect(Craft::$app->getElements()->saveElement($product))->toBeTrue();
+
+        $variant = new Variant(['title' => 'Slate', 'siteId' => $en->id, 'enabled' => true, 'isDefault' => true, 'inventoryTracked' => false, 'availableForPurchase' => true]);
+        $variant->setSku('AC-' . strtoupper($suffix));
+        $variant->setBasePrice(100);
+        $variant->setOwnerId($product->id);
+        $variant->setPrimaryOwnerId($product->id);
+        expect(Craft::$app->getElements()->saveElement($variant))->toBeTrue();
+
+        $frProduct = Product::find()->id($product->id)->siteId($fr->id)->status(null)->one();
+        $frProduct->title = 'Sac week-end en toile';
+        $frProduct->slug = 'sac-week-end-en-toile-' . $suffix;
+        expect(Craft::$app->getElements()->saveElement($frProduct))->toBeTrue(json_encode($frProduct->getErrors()));
+
+        $frVariant = Variant::find()->id($variant->id)->siteId($fr->id)->status(null)->one();
+        $frVariant->title = 'Ardoise';
+        expect(Craft::$app->getElements()->saveElement($frVariant))->toBeTrue();
+
+        // A variant's URL is its product's page in that site, with the variant selected.
+        $urls = [
+            $en->id => Variant::find()->id($variant->id)->siteId($en->id)->status(null)->one()->getUrl(),
+            $fr->id => Variant::find()->id($variant->id)->siteId($fr->id)->status(null)->one()->getUrl(),
+        ];
+
+        expect($urls[$en->id])->toContain('products/canvas-weekender-')
+            ->and($urls[$fr->id])->toContain('produits/sac-week-end-en-toile-');
+
+        // The same variant in a cart on each site.
+        $orderIds = [];
+
+        foreach ([$en, $fr] as $site) {
+            $freshRequest();
+            $commerce = Commerce::getInstance();
+            $order = new Order(['number' => $commerce->getCarts()->generateCartNumber(), 'orderSiteId' => $site->id, 'orderLanguage' => $site->language, 'storeId' => $commerce->getStores()->getStoreBySiteId($site->id)->id]);
+            $order->setCustomer(Craft::$app->getUsers()->ensureUserByEmail($site->handle . '-guest@example.test'));
+            $order->addLineItem($commerce->getLineItems()->create($order, ['purchasableId' => $variant->id, 'qty' => 1]));
+            expect(Craft::$app->getElements()->saveElement($order, false))->toBeTrue();
+            $orderIds[$site->id] = $order->id;
+        }
+
+        // One run, either cart first: each cart keeps its own site's titles and URLs.
+        foreach ([[$en, $fr], [$fr, $en]] as $runOrder) {
+            $freshRequest();
+            $items = [];
+
+            foreach ($runOrder as $site) {
+                $items[$site->id] = CartSummary::fromOrder(Order::find()->id($orderIds[$site->id])->status(null)->one())->items[0];
+            }
+
+            expect($items[$en->id])->toMatchArray(['title' => 'Canvas Weekender', 'description' => 'Slate', 'url' => $urls[$en->id]])
+                ->and($items[$fr->id])->toMatchArray(['title' => 'Sac week-end en toile', 'description' => 'Ardoise', 'url' => $urls[$fr->id]]);
+        }
+
+        // An earlier cart in the run was on a site without the purchasable, so Commerce remembers it as missing.
+        $freshRequest(collect([$variant->id => null]));
+        $item = CartSummary::fromOrder(Order::find()->id($orderIds[$fr->id])->status(null)->one())->items[0];
+
+        expect($item)->toMatchArray(['title' => 'Sac week-end en toile', 'description' => 'Ardoise', 'url' => $urls[$fr->id]]);
+    } finally {
+        $sites->deleteSite($sites->getSiteById($fr->id));
+        Craft::$app->getIsMultiSite(true);
+        $setMultiSite($wasMultiSite);
     }
 });
