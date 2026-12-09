@@ -10,8 +10,10 @@ use verbb\abandonedcart\models\Recovery;
 use Craft;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
+use craft\helpers\ArrayHelper;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\UrlHelper;
+use craft\models\Site;
 use craft\web\Controller;
 use craft\web\View;
 
@@ -19,6 +21,7 @@ use DateTime;
 use yii\web\Response;
 
 use craft\commerce\elements\Order;
+use craft\commerce\Plugin as Commerce;
 
 /**
  * The customer-facing side: recovery links and unsubscribing.
@@ -145,6 +148,25 @@ class RecoveryController extends Controller
             return $this->_page('cartEmpty');
         }
 
+        // A newer cart from another store can take over the recovery, so a link in an email already sent can open on a
+        // site of a different store. Commerce only finds carts in the current site's store, so the link is followed
+        // again on a site of the cart's own store, with the cart's own site preferred.
+        if ($order->storeId !== Commerce::getInstance()->getStores()->getCurrentStore()->id) {
+            $site = $this->_getStoreSite($order);
+            $baseUrl = rtrim((string)$site?->getBaseUrl(), '/') . '/';
+            $url = $site ? UrlHelper::siteUrl($this->request->getPathInfo(), $this->request->getQueryParamsWithoutPath(), parse_url($baseUrl, PHP_URL_SCHEME) ?: null, $site->id) : null;
+
+            // A URL outside that site's base URL, as Craft builds for a site with a base path when it adds the script
+            // name to URLs, would open on this site again and loop, so the cart can't be reopened from here.
+            if (!$url || !str_starts_with($url, $baseUrl)) {
+                $recoveries->recordVisit($recovery, $attempt, 'orderUnavailable');
+
+                return $this->_page('notFound', 404);
+            }
+
+            return $this->redirect($url);
+        }
+
         // A cart that belongs to an account only reopens for that account, so a forwarded email can't expose it.
         $owner = $order->getCustomer();
         $user = Craft::$app->getUser();
@@ -207,6 +229,17 @@ class RecoveryController extends Controller
         $sent = array_filter($recovery->getAttempts(), static fn(Attempt $attempt): bool => $attempt->status === Attempt::STATUS_SENT && $attempt->sentAt && $attempt->sentAt < $upgradedAt);
 
         return $sent ? end($sent) : null;
+    }
+
+    /**
+     * Returns an enabled site with URLs that belongs to the order's store, preferring the site the cart was made on.
+     */
+    private function _getStoreSite(Order $order): ?Site
+    {
+        $stores = Commerce::getInstance()->getStores();
+        $sites = array_filter(Craft::$app->getSites()->getAllSites(false), fn(Site $site) => $site->hasUrls && $stores->getStoreBySiteId($site->id)?->id === $order->storeId);
+
+        return ArrayHelper::firstWhere($sites, 'id', $order->orderSiteId) ?? ArrayHelper::firstValue($sites);
     }
 
     private function _page(string $page, int $status = 200, array $variables = []): Response

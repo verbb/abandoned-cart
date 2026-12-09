@@ -26,7 +26,7 @@ A cart is picked up when it's an incomplete Commerce order with at least one ite
 
 Before a cart starts a sequence, Abandoned Cart checks, in order, whether its customer is on Do Not Email or has unsubscribed, whether the address is at a blocked domain, whether the customer has given consent, and whether the store only emails returning customers. Then it finds the first sequence the cart matches and checks the Contact Limit. Finally, plugins and modules can exclude a cart with the [`beforeEnroll` event](../developers/events.md#the-beforeenroll-event). A cart that fails a check is recorded as skipped, with the reason, so you can see on the Carts screen why it wasn't emailed. [Skipped Carts](carts.md#skipped-carts) lists the reasons.
 
-A customer has at most one cart in recovery at a time. When they abandon a newer cart while an older one is still in recovery, the newer cart takes over the older cart's recovery, as [Sequences](sequences.md#when-a-customer-leaves-a-newer-cart) explains. Links in emails already sent restore the newer cart too. The Contact Limit doesn't apply to a takeover, because no extra email is sent.
+A customer has at most one cart in recovery at a time. When they abandon a newer cart while an older one is still in recovery, the newer cart takes over the older cart's recovery, as [Sequences](sequences.md#when-a-customer-leaves-a-newer-cart) explains. Links in emails already sent restore the newer cart too. When the newer cart is in a different Commerce store, the link first moves to a site of that store, because a cart only opens on its own store's sites. The Contact Limit doesn't apply to a takeover, because no extra email is sent.
 
 ## Recovery Period, Attribution and Contact Limit
 
