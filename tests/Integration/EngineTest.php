@@ -1219,6 +1219,31 @@ it('points the older cart at the recovery that carried on after a takeover', fun
         ->and($activities[0]['data']['recoveryId'])->toBe($original->id);
 });
 
+it('gives afterEnroll listeners and enroll() callers the recovery as it was stored', function() {
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('listener@example.test', idleMinutes: 120);
+    $seen = null;
+    $listen = function(verbb\abandonedcart\events\RecoveryEvent $event) use (&$seen) {
+        $seen = ['abandonedAt' => $event->recovery->abandonedAt, 'expiresAt' => $event->recovery->expiresAt];
+    };
+    engine()->on(verbb\abandonedcart\services\Recoveries::EVENT_AFTER_ENROLL, $listen);
+
+    try {
+        $recovery = engine()->enroll($order, new DateTime());
+    } finally {
+        engine()->off(verbb\abandonedcart\services\Recoveries::EVENT_AFTER_ENROLL, $listen);
+    }
+
+    $stored = engine()->getRecoveryById($recovery->id);
+    $firstDelay = $sequence->getAbandonedAfterMinutes() + $sequence->getEmails()[0]->delayMinutes;
+
+    expect($stored->abandonedAt)->toEqual(craft\helpers\DateTimeHelper::toDateTime($order->dateUpdated))
+        ->and($seen)->toEqual(['abandonedAt' => $stored->abandonedAt, 'expiresAt' => $stored->expiresAt])
+        ->and($recovery->abandonedAt)->toEqual($stored->abandonedAt)
+        // The first email is still due Abandoned After (plus its own delay) from when the cart was abandoned.
+        ->and($recovery->getAttempts()[0]->dueAt->getTimestamp() - $stored->abandonedAt->getTimestamp())->toBe($firstDelay * 60);
+});
+
 it('looks for idle carts through an indexed Commerce column, not by reading every order', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $cart = $this->createCart('amelia.hart@example.test', idleMinutes: 90);

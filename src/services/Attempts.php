@@ -78,7 +78,9 @@ class Attempts extends Component
      */
     public function scheduleAttempts(Recovery $recovery, array $snapshotEmails, int $abandonedAfterMinutes): void
     {
-        $due = DateTimeHelper::toDateTime($recovery->abandonedAt)->add(new DateInterval('PT' . max(0, $abandonedAfterMinutes) . 'M'));
+        // `toDateTime()` hands back the recovery's own `DateTime`, so clone it or `afterEnroll` listeners and
+        // `Recoveries::enroll()` callers see `abandonedAt` moved on by Abandoned After.
+        $due = (clone DateTimeHelper::toDateTime($recovery->abandonedAt))->add(new DateInterval('PT' . max(0, $abandonedAfterMinutes) . 'M'));
 
         foreach ($snapshotEmails as $email) {
             $due = (clone $due)->add(new DateInterval('PT' . max(0, (int)$email['delayMinutes']) . 'M'));
