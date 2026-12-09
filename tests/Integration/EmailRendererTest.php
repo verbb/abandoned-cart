@@ -9,6 +9,9 @@ use verbb\abandonedcart\services\EmailRenderer;
 
 use yii\base\Event;
 
+use craft\helpers\UrlHelper;
+use craft\models\Site;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 function renderEmail(array $attributes, ?CartSummary $cart = null): verbb\abandonedcart\models\RenderedEmail
@@ -56,6 +59,69 @@ it('renders a site template, with the variables 4.x templates expect', function(
     } finally {
         $templates->deleteTemplate($templates->getTemplateByHandle('legacy'));
         @unlink($path);
+    }
+});
+
+it('renders site templates with the Twig globals of the cart’s own site, whichever site rendered first', function() {
+    $sites = Craft::$app->getSites();
+    $primary = $sites->getPrimarySite();
+    $generalConfig = Craft::$app->getConfig()->getGeneral();
+    $omitScriptName = $generalConfig->omitScriptNameInUrls;
+    // Console URLs otherwise include `index.php?p=`, which isn't how a store's links look.
+    $generalConfig->omitScriptNameInUrls = true;
+    $suffix = bin2hex(random_bytes(4));
+    $second = new Site([
+        'groupId' => $primary->groupId,
+        'name' => 'Second Store',
+        'handle' => 'second' . $suffix,
+        'language' => $primary->language,
+        'hasUrls' => true,
+        'baseUrl' => 'https://second-' . $suffix . '.test/de/',
+        'primary' => false,
+    ]);
+
+    if (!$sites->saveSite($second)) {
+        $this->fail('Unable to save the second site: ' . json_encode($second->getErrors()));
+    }
+
+    $path = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/globals.twig';
+    @mkdir(dirname($path), 0775, true);
+    file_put_contents($path, '{{ siteName }}|{{ siteUrl ~ checkoutLink }}');
+
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'Globals', 'handle' => 'globals', 'htmlTemplate' => '_emails/globals']);
+    $templates->saveTemplate($template);
+
+    // Returns the rendered HTML and the expected one: the site's name, and `siteUrl ~ checkoutLink` rebuilding the
+    // recovery link, built the way Recoveries builds real links for the cart's own site.
+    $render = function(Site $site) use ($template): array {
+        $email = new Email([
+            'sequenceId' => AbandonedCart::$plugin->getSequences()->getFallbackSequence()->id,
+            'subject' => 'Your cart is saved',
+            'emailTemplateId' => $template->id,
+        ]);
+        $urls = ['recoverUrl' => UrlHelper::siteUrl('abandoned-cart/recover/abc', null, null, $site->id), 'unsubscribeUrl' => UrlHelper::siteUrl('abandoned-cart/unsubscribe/xyz', null, null, $site->id)];
+        $html = AbandonedCart::$plugin->getEmailRenderer()->render($email, CartSummary::sample($site->id), null, $urls)->html;
+
+        return [$html, $site->getName() . '|' . $urls['recoverUrl']];
+    };
+
+    try {
+        // The primary site renders first, so its globals are the ones a reused Twig environment would keep.
+        [$primaryHtml, $primaryExpected] = $render($primary);
+        [$secondHtml, $secondExpected] = $render($second);
+        [$primaryAgainHtml] = $render($primary);
+
+        expect($primaryHtml)->toBe($primaryExpected)
+            ->and($secondHtml)->toBe($secondExpected)
+            ->and($secondHtml)->toStartWith('Second Store|https://second-' . $suffix . '.test/de/')
+            ->and($primaryAgainHtml)->toBe($primaryExpected)
+            ->and($sites->getCurrentSite()->id)->toBe($primary->id);
+    } finally {
+        $templates->deleteTemplate($templates->getTemplateByHandle('globals'));
+        @unlink($path);
+        $sites->deleteSite($sites->getSiteById($second->id));
+        $generalConfig->omitScriptNameInUrls = $omitScriptName;
     }
 });
 

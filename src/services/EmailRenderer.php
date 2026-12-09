@@ -54,6 +54,7 @@ class EmailRenderer extends Component
         $sites = Craft::$app->getSites();
         $originalSite = $sites->getCurrentSite();
         $cartSite = $cart->siteId ? $sites->getSiteById($cart->siteId) : null;
+        $originalSiteTwig = null;
 
         try {
             Craft::$app->language = $language;
@@ -76,10 +77,25 @@ class EmailRenderer extends Component
                 $text = $view->renderTemplate(self::BUNDLED_TEXT_TEMPLATE, $variables);
             } else {
                 $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
+
+                // Twig works out globals such as `siteUrl`, `siteName` and global sets once per environment, so the
+                // cached one keeps the site it first rendered for. Render another site's cart with a fresh one, as
+                // Craft's mailer does when it sends a message for another site.
+                if ($cartSite && $cartSite->id !== $originalSite->id) {
+                    $originalSiteTwig = $view->getTwig();
+                    $view->setTwig($view->createTwig());
+                }
+
                 $html = $view->renderTemplate($template->htmlTemplate, $variables);
                 $text = $template->textTemplate ? $view->renderTemplate($template->textTemplate, $variables) : $this->htmlToText($html);
             }
         } finally {
+            // `setTwig()` replaces the environment for the current mode, so put the site one back in site mode.
+            if ($originalSiteTwig) {
+                $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
+                $view->setTwig($originalSiteTwig);
+            }
+
             $view->setTemplateMode($originalMode);
             $sites->setCurrentSite($originalSite);
             Craft::$app->language = $originalLanguage;
