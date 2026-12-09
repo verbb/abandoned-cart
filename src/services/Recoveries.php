@@ -1013,6 +1013,11 @@ class Recoveries extends Component
         $sent = array_values(array_filter($attempts, static fn(Attempt $attempt): bool => $attempt->status === Attempt::STATUS_SENT));
         $orderedAt = DateTimeHelper::toDateTime($order->dateOrdered) ?: new DateTime();
 
+        // Attempts come in position order, but staff can retry a failed email after a later one has gone out, so the
+        // last email the customer was sent isn't always the highest position. The window runs from the latest send,
+        // which also takes the credit when no link was used. Emails sent at the same moment keep their position order.
+        usort($sent, static fn(Attempt $a, Attempt $b): int => [$a->sentAt, $a->position] <=> [$b->sentAt, $b->position]);
+
         if (!$sent) {
             if ($recovery->getIsActive()) {
                 $this->endRecovery($recovery, Recovery::END_COMPLETED_BEFORE_EMAIL);

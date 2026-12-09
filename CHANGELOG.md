@@ -55,6 +55,7 @@
 - Fixed the Overview and sequence pages reading every email sent in the kept history to count the emails sent in the last 7 or 30 days.
 - Fixed a Products sequence dropping chosen products that aren't in the primary site, or are in the trash, the next time the sequence was saved. The sequence page now shows them, and warns when a chosen product has been deleted or no longer exists.
 - Fixed Send Now sending the email after the one a cart’s page offered when it was clicked twice, used from a second tab, or used while a run was already sending that email. Staff are now told that email has already been sent or is being sent.
+- Fixed the attribution window running from the wrong email when staff retried a failed email after a later one had been sent, so an order within the window of the retried email wasn’t counted as recovered, and the cart’s page showed an earlier cutoff.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

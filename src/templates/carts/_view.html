@@ -64,7 +64,8 @@
                     {% else %}
                         <h2>{{ 'All emails sent' | t('abandoned-cart') }}</h2>
                     {% endif %}
-                    {% set lastSent = recovery.attempts | filter(attempt => attempt.status == 'sent') | last %}
+                    {# A retried email can go out after a later one, so the last email sent is the latest, not the highest position. #}
+                    {% set lastSent = recovery.attempts | filter(attempt => attempt.status == 'sent') | multisort(['sentAt', 'position']) | last %}
 
                     {% if lastSent and lastSent.sentAt %}
                         <p>{{ 'An order before {date} still counts as recovered.' | t('abandoned-cart', { date: recovery.getAttributionWindowEndsAt(lastSent.sentAt) | datetime('short') }) }}</p>
