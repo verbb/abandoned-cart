@@ -334,7 +334,7 @@ Every 4.x cart that was sent a reminder or recovered appears on the Carts screen
 
 ### Recovery Links
 
-Recovery links in emails customers already have restore their cart until its recovery period ends, regardless of compatibility mode. They use the `abandoned-cart-restore` path, so if your site uses full-page or static caching, exclude it along with the paths listed in [Excluding the Links from Caching](../feature-tour/recovery-links.md#excluding-the-links-from-caching).
+Recovery links in emails customers already have restore their cart until its recovery period ends, regardless of compatibility mode. Both 4.x reminders carried the same link, so a cart restored from one counts as a click on the last reminder Abandoned Cart 4 sent, and an order within the attribution window shows **Clicked before ordering**. The links use the `abandoned-cart-restore` path, so if your site uses full-page or static caching, exclude it along with the paths listed in [Excluding the Links from Caching](../feature-tour/recovery-links.md#excluding-the-links-from-caching).
 
 ## Behaviour Changes
 

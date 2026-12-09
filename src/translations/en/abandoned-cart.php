@@ -107,6 +107,7 @@ return [
   'Cart emptied' => 'Cart emptied',
   'Cart emptied or deleted' => 'Cart emptied or deleted',
   'Cart links only last a little while, to keep your details safe. Your items may still be in stock.' => 'Cart links only last a little while, to keep your details safe. Your items may still be in stock.',
+  'Cart restored from an email’s link' => 'Cart restored from an email’s link',
   'Cart restored from email {position}’s link' => 'Cart restored from email {position}’s link',
   'Carts' => 'Carts',
   'Carts Abandoned' => 'Carts Abandoned',

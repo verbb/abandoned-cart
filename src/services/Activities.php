@@ -73,7 +73,8 @@ class Activities extends Component
             self::TYPE_SENT => Craft::t('abandoned-cart', 'Email {position} sent: “{subject}”', ['position' => $data['position'] ?? '', 'subject' => $data['subject'] ?? '']),
             self::TYPE_FAILED => Craft::t('abandoned-cart', 'Email {position} couldn’t be sent: {reason}', ['position' => $data['position'] ?? '', 'reason' => $data['reason'] ?? '']),
             self::TYPE_CANCELLED => Craft::t('abandoned-cart', 'Email {position} wasn’t sent: {reason}', ['position' => $data['position'] ?? '', 'reason' => $data['reason'] ?? '']),
-            self::TYPE_CLICKED => Craft::t('abandoned-cart', 'Cart restored from email {position}’s link', ['position' => $data['position'] ?? '']),
+            // A click on a 4.x link has no email to name when it was recorded by an earlier release, or when the cart had no email from 4.x.
+            self::TYPE_CLICKED => isset($data['position']) ? Craft::t('abandoned-cart', 'Cart restored from email {position}’s link', ['position' => $data['position']]) : Craft::t('abandoned-cart', 'Cart restored from an email’s link'),
             self::TYPE_RECOVERED => Craft::t('abandoned-cart', 'Order {number} completed, credited to email {position}', ['number' => $data['number'] ?? '', 'position' => $data['position'] ?? '']),
             self::TYPE_ENDED => Craft::t('abandoned-cart', 'Recovery ended: {reason}', ['reason' => $data['reason'] ?? '']),
             self::TYPE_SEND_NOW => Craft::t('abandoned-cart', 'Next email sent manually'),

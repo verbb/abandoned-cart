@@ -3,11 +3,14 @@ namespace verbb\abandonedcart\controllers;
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
+use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\models\Recovery;
 
 use Craft;
 use craft\db\Query;
+use craft\db\Table as CraftTable;
+use craft\helpers\DateTimeHelper;
 use craft\helpers\UrlHelper;
 use craft\web\Controller;
 use craft\web\View;
@@ -72,7 +75,7 @@ class RecoveryController extends Controller
             return $this->_page('expired', 410);
         }
 
-        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), null);
+        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), $this->_getLastLegacyAttempt($recovery));
     }
 
     public function actionUnsubscribe(string $token): Response
@@ -179,6 +182,31 @@ class RecoveryController extends Controller
             ->scalar();
 
         return $id ? AbandonedCart::$plugin->getRecoveries()->getRecoveryById((int)$id) : null;
+    }
+
+    /**
+     * Finds the last reminder 4.x sent the cart. A 4.x link can only have come from a 4.x reminder, and both of its
+     * reminders carried the same link, so following it counts as a click on the later one, as the upgrade does for
+     * clicks made before it. Emails 5.x sent after the upgrade have their own links. Without a 4.x email, the click
+     * goes uncredited.
+     */
+    private function _getLastLegacyAttempt(Recovery $recovery): ?Attempt
+    {
+        // The upgrade imported the emails 4.x sent, all dated before it ran. A fresh 5.x install records the upgrade as
+        // applied when it installs, so none of its emails predates it.
+        $upgradedAt = DateTimeHelper::toDateTime((new Query())
+            ->select(['applyTime'])
+            ->from([CraftTable::MIGRATIONS])
+            ->where(['track' => 'plugin:abandoned-cart', 'name' => 'm261106_000000_upgrade_to_5'])
+            ->scalar());
+
+        if (!$upgradedAt) {
+            return null;
+        }
+
+        $sent = array_filter($recovery->getAttempts(), static fn(Attempt $attempt): bool => $attempt->status === Attempt::STATUS_SENT && $attempt->sentAt && $attempt->sentAt < $upgradedAt);
+
+        return $sent ? end($sent) : null;
     }
 
     private function _page(string $page, int $status = 200, array $variables = []): Response
