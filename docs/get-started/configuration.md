@@ -103,6 +103,8 @@ To treat returning customers differently without excluding everyone else, use th
 
 Email domains that are never emailed, such as your own company's domain or a domain used for test orders. A leading `@` is ignored, and domains are compared without regard to case. Each domain must match the part of the address after `@` exactly, so `example.com` doesn't block `shop.example.com`.
 
+Carts already in recovery at a domain you add get no more emails. Each one ends with the reason **Blocked domain** the next time one of its emails would be sent. Removing the domain again doesn't restart a recovery that has already ended. Its cart isn't revisited unless the customer changes it and leaves it again.
+
 In `config/abandoned-cart.php`, add the domains to the returned array:
 
 ```php

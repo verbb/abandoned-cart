@@ -35,7 +35,7 @@ Recovered revenue is what the customer paid, after any discount. Discounts given
 
 **From Abandoned to Recovered** shows the funnel: carts abandoned, carts emailed, carts whose customer clicked through, and carts recovered. Under each stage is the value left in abandoned carts, the share of carts that could be emailed and how many were skipped, and the share of emailed carts that clicked through and that were recovered. Opens aren't tracked, so clicks are the measure of interest.
 
-The info icon beside the heading says how many carts were skipped before any email, with a **See why** link to those carts, so you can see each one's reason. The Carts screen it opens lists only the skipped carts from the period you chose, without the carts from blocked domains, so the list matches the count. [Skipped Carts](carts.md#skipped-carts) explains the reasons.
+The info icon beside the heading says how many carts were skipped before any email, with a **See why** link to those carts, so you can see each one's reason. The Carts screen it opens lists only the skipped carts from the period you chose, without the carts skipped for a blocked domain, so the list matches the count. [Skipped Carts](carts.md#skipped-carts) explains the reasons.
 
 ## Comparing Sequences and Their Emails
 
@@ -51,7 +51,7 @@ When most recoveries name an email, your emails are bringing people back directl
 
 ## Why Carts Didn't Recover
 
-**Why Carts Didn't Recover** groups the carts that left recovery without a credited order: the sequence finished without a purchase, the customer started a newer cart, they unsubscribed or were added to Do Not Email, the cart was emptied or deleted, they ordered without an email's help, staff stopped the emails, or an email failed to send. Carts that were skipped before any email are in the funnel instead. A cart that ended with **Order credited to another cart** isn't in the chart either, because the customer's order already counts in **Recovered Orders** and **Recovered Revenue** through the cart it was credited to. [Why Recovery Ends](carts.md#why-recovery-ends) explains each reason a cart can leave recovery.
+**Why Carts Didn't Recover** groups the carts that left recovery without a credited order: the sequence finished without a purchase, the customer started a newer cart, they unsubscribed or were added to Do Not Email, the cart was emptied or deleted, they ordered without an email's help, staff stopped the emails or blocked the customer's domain, or an email failed to send. Carts that were skipped before any email are in the funnel instead. A cart that ended with **Order credited to another cart** isn't in the chart either, because the customer's order already counts in **Recovered Orders** and **Recovered Revenue** through the cart it was credited to. [Why Recovery Ends](carts.md#why-recovery-ends) explains each reason a cart can leave recovery.
 
 Most stores see **Sequence finished without a purchase** at the top, because most abandoned carts aren't recovered. A large share for another reason is a prompt to review the matching setting, such as the timing of your first email when many customers unsubscribe.
 
@@ -68,6 +68,8 @@ On a store that sells in more than one currency, the Overview adds totals from e
 ## Carts from Blocked Domains
 
 Carts from a [Blocked Domain](../get-started/configuration.md#blockeddomains) are usually bots or test orders, so the results leave them out of the totals, the funnel, **Why Carts Didn't Recover** and the count of customers who abandon often. The funnel's info icon says how many it left out. They're still listed under **Skipped** on the Carts screen, except when the funnel's **See why** link opens it.
+
+Carts already in recovery when you block their domain stay in the results, because their earlier emails were sent. They're listed under **Not recovered** with the reason **Blocked domain** once their next email falls due.
 
 ## Before Recovery Starts
 

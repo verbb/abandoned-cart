@@ -212,6 +212,15 @@ class Attempts extends Component
             return 'cancelled';
         }
 
+        // Blocked Domains can change while a cart is in recovery, so it's checked before every send, as Do Not Email is.
+        if (in_array($customer->getDomain(), AbandonedCart::$plugin->getSettings()->getBlockedDomains(), true)) {
+            // The same lower-case reason endRecovery() gives the remaining emails, so every cancelled email says why.
+            $this->_cancel($attempt, mb_strtolower(Recovery::endReasonLabels()[Recovery::END_BLOCKED_DOMAIN]));
+            $recoveries->endRecovery($recovery, Recovery::END_BLOCKED_DOMAIN);
+
+            return 'cancelled';
+        }
+
         $email = $attempt->getEmail();
 
         if (!$email) {

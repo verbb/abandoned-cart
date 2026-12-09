@@ -291,7 +291,8 @@ class OverviewController extends BaseCpController
             'optedOut' => [Craft::t('abandoned-cart', 'Unsubscribed or on Do Not Email'), $sum(Recovery::END_UNSUBSCRIBED, Recovery::END_DO_NOT_EMAIL)],
             'emptied' => [Craft::t('abandoned-cart', 'Cart emptied or deleted'), $sum(Recovery::END_CART_EMPTIED, Recovery::END_ORDER_REMOVED)],
             'ordered' => [Craft::t('abandoned-cart', 'Ordered, but not from an email'), $sum(Recovery::END_COMPLETED_BEFORE_EMAIL, Recovery::END_COMPLETED_OUTSIDE_WINDOW)],
-            'stopped' => [Craft::t('abandoned-cart', 'Stopped by staff'), $sum(Recovery::END_STOPPED)],
+            // Blocking a customer's domain is also a staff action, so those recoveries count as stopped.
+            'stopped' => [Craft::t('abandoned-cart', 'Stopped by staff'), $sum(Recovery::END_STOPPED, Recovery::END_BLOCKED_DOMAIN)],
             'failed' => [Craft::t('abandoned-cart', 'Email failed to send'), $failed],
         ];
         $rows = [];

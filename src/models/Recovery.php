@@ -32,6 +32,7 @@ class Recovery extends Model
     public const END_CART_EMPTIED = 'cartEmptied';
     public const END_ORDER_REMOVED = 'orderRemoved';
     public const END_STOPPED = 'stopped';
+    public const END_BLOCKED_DOMAIN = 'blockedDomain';
     public const END_IMPORTED = 'imported';
 
 
@@ -81,6 +82,7 @@ class Recovery extends Model
             self::END_CART_EMPTIED => Craft::t('abandoned-cart', 'Cart emptied'),
             self::END_ORDER_REMOVED => Craft::t('abandoned-cart', 'Cart deleted'),
             self::END_STOPPED => Craft::t('abandoned-cart', 'Stopped by staff'),
+            self::END_BLOCKED_DOMAIN => Craft::t('abandoned-cart', 'Blocked domain'),
             self::END_IMPORTED => Craft::t('abandoned-cart', 'Imported from 4.x'),
         ];
     }

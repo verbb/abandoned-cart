@@ -135,6 +135,7 @@ When a cart leaves recovery without being recovered, its page and the **Not reco
 | Cart emptied | All the items were removed from the cart, which is noticed when its next email falls due. |
 | Cart deleted | The Commerce order was deleted. |
 | Stopped by staff | Someone chose **Stop Emails**. |
+| Blocked domain | The customer's email domain was added to [Blocked Domains](../get-started/configuration.md#blockeddomains) while the cart was in recovery, which is noticed when its next email falls due. |
 
 ## Skipped Carts
 

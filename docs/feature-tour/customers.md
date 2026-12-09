@@ -48,7 +48,7 @@ Customers can't change a Do Not Email status themselves, even from their account
 
 Do Not Email records are kept whatever the **Keep History For** setting, until the customer is deleted.
 
-To stop emailing everyone at a domain, such as your own company's, add it to **Blocked Domains** under **Abandoned Carts → Settings → General Settings** instead.
+To stop emailing everyone at a domain, such as your own company's, add it to **Blocked Domains** under **Abandoned Carts → Settings → General Settings** instead, which also stops carts already in recovery at their next email.
 
 ## Consent
 

@@ -40,7 +40,7 @@ A recovery lasts until one of these happens:
 
 - the **recovery period** ends, seven days after the cart was abandoned by default (the **Recovery Ends After** setting), which cancels any emails not sent yet
 - the customer completes any order, from this cart or another one
-- the customer unsubscribes, or staff add them to Do Not Email
+- the customer unsubscribes, staff add them to Do Not Email, or their email domain is added to **Blocked Domains**
 - staff stop the emails, the cart is emptied or deleted, or a newer cart takes over
 
 [Carts](../feature-tour/carts.md#why-recovery-ends) lists every reason a recovery ends.
