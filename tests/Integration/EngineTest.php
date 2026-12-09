@@ -1469,11 +1469,13 @@ it('stops starting new emails once a run has used its sending time, and leaves t
         ->where(['recoveryId' => $recoveryIds, 'position' => 1])
         ->all();
     $waiting = array_values(array_filter($firsts, fn(array $row) => $row['status'] === Attempt::STATUS_SCHEDULED));
+    $statuses = array_count_values(array_column($firsts, 'status'));
+    ksort($statuses);
 
     // The first send starts in time but uses up what's left. The other three weren't claimed, so they're still
     // scheduled with no tries used.
     expect($summary)->toBe(['sent' => 1, 'failed' => 0, 'cancelled' => 0])
-        ->and(array_count_values(array_column($firsts, 'status')))->toBe([Attempt::STATUS_SENT => 1, Attempt::STATUS_SCHEDULED => 3])
+        ->and($statuses)->toBe([Attempt::STATUS_SCHEDULED => 3, Attempt::STATUS_SENT => 1])
         ->and(array_map('intval', array_column($waiting, 'tries')))->toBe([0, 0, 0])
         ->and(array_column($waiting, 'leaseToken'))->toBe([null, null, null]);
 
