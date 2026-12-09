@@ -543,6 +543,23 @@ class Reports extends Component
             $clicked += (int)$row['clicked'];
         }
 
+        // Finished carts that were emailed, those the customer clicked through, and those of them that were recovered,
+        // for "Clicks but rarely buys". It counts carts, not emails, because a customer can click several emails for
+        // one cart and then buy it. Recoveries still sending emails are left out, since their carts haven't gone unbought.
+        $finished = (new Query())
+            ->select([
+                'emailed' => 'COUNT(DISTINCT [[a.recoveryId]])',
+                'clicked' => 'COUNT(DISTINCT CASE WHEN [[c.attemptId]] IS NOT NULL THEN [[a.recoveryId]] END)',
+                'clickedRecovered' => 'COUNT(DISTINCT CASE WHEN [[c.attemptId]] IS NOT NULL AND [[r.status]] = :recovered THEN [[a.recoveryId]] END)',
+            ])
+            ->from(['a' => Table::ATTEMPTS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
+            ->leftJoin(['c' => $clicks], '[[c.attemptId]] = [[a.id]]')
+            ->where(['r.customerId' => $customerId, 'r.status' => [Recovery::STATUS_RECOVERED, Recovery::STATUS_ENDED]])
+            ->andWhere(['or', ['a.status' => Attempt::STATUS_SENT], ['not', ['c.attemptId' => null]]])
+            ->addParams([':recovered' => Recovery::STATUS_RECOVERED])
+            ->one();
+
         return [
             'carts' => (int)$recoveries['carts'] + (int)$skipped['carts'],
             'recentCarts' => (int)$recoveries['recent'] + (int)$skipped['recent'],
@@ -551,6 +568,9 @@ class Reports extends Component
             'recentContactLimitSkips' => (int)$skipped['contactLimit'],
             'sent' => $sent,
             'clicked' => $clicked,
+            'finishedEmailedCarts' => (int)$finished['emailed'],
+            'finishedClickedCarts' => (int)$finished['clicked'],
+            'finishedClickedCartsRecovered' => (int)$finished['clickedRecovered'],
         ];
     }
 

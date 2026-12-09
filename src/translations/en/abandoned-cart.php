@@ -4,7 +4,7 @@ return [
   '(done)' => '(done)',
   '(no subject)' => '(no subject)',
   '**Abandons often.** {count} carts in the last 30 days, none recovered.' => '**Abandons often.** {count} carts in the last 30 days, none recovered.',
-  '**Clicks but rarely buys.** Clicked {clicked} of {sent} emails and completed {recovered} of those carts.' => '**Clicks but rarely buys.** Clicked {clicked} of {sent} emails and completed {recovered} of those carts.',
+  '**Clicks but rarely buys.** Clicked through {clicked} of {carts} carts and completed {recovered} of them.' => '**Clicks but rarely buys.** Clicked through {clicked} of {carts} carts and completed {recovered} of them.',
   '**{count} of {total} carts weren’t emailed** because of the Contact Limit.' => '**{count} of {total} carts weren’t emailed** because of the Contact Limit.',
   '+ Add email' => '+ Add email',
   '+ Add email here' => '+ Add email here',

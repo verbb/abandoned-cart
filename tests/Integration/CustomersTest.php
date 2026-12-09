@@ -328,6 +328,55 @@ it('lets a handler stop a customer being deleted', function() {
     expect($customers->getCustomerById($customer->id))->not->toBeNull();
 });
 
+it('doesn’t say a customer rarely buys when they clicked two emails for a cart they bought', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $engine = AbandonedCart::$plugin->getRecoveries();
+    $order = $this->createCart('two.clicks@example.test', idleMinutes: 90);
+    $engine->run();
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('two.clicks@example.test');
+    $recovery = $engine->getRecoveriesByCustomerId($customer->id)[0];
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['dueAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['recoveryId' => $recovery->id, 'position' => 2]);
+    AbandonedCart::$plugin->getAttempts()->sendDue(new DateTime());
+    [$first, $second] = $recovery->getAttempts();
+
+    // The customer followed email 1 without buying, then followed email 2 and bought.
+    $engine->recordVisit($recovery, $first, 'restored');
+    $engine->recordVisit($recovery, $second, 'restored');
+    $this->completeOrder($order);
+
+    $variables = verbb\abandonedcart\controllers\CustomersController::profileVariables($customer);
+
+    expect($engine->getRecoveryById($recovery->id)->status)->toBe(verbb\abandonedcart\models\Recovery::STATUS_RECOVERED)
+        ->and($variables['stats']['clicked'])->toBe(2)
+        ->and($variables['stats']['recovered'])->toBe(1)
+        ->and(implode("\n", $variables['noticed']))->not->toContain('Clicks but rarely buys');
+});
+
+it('says a customer rarely buys once a cart they clicked through ends unbought, but not while it’s in recovery', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $engine = AbandonedCart::$plugin->getRecoveries();
+    $this->createCart('just.browsing@example.test', idleMinutes: 90);
+    $engine->run();
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('just.browsing@example.test');
+    $recovery = $engine->getRecoveriesByCustomerId($customer->id)[0];
+    $engine->recordVisit($recovery, $recovery->getAttempts()[0], 'restored');
+
+    // Emails 2 and 3 are still to come, so the cart hasn't gone unbought yet.
+    $whileActive = verbb\abandonedcart\controllers\CustomersController::profileVariables($customer);
+
+    expect($engine->getRecoveryById($recovery->id)->status)->toBe(verbb\abandonedcart\models\Recovery::STATUS_ACTIVE)
+        ->and(implode("\n", $whileActive['noticed']))->not->toContain('Clicks but rarely buys');
+
+    // The recovery period runs out without an order.
+    $engine->sweep(new DateTime('+1 year'));
+    $variables = verbb\abandonedcart\controllers\CustomersController::profileVariables($customer);
+
+    expect($engine->getRecoveryById($recovery->id)->status)->toBe(verbb\abandonedcart\models\Recovery::STATUS_ENDED)
+        ->and($variables['noticed'])->toContain('**Clicks but rarely buys.** Clicked through 1 of 1 carts and completed 0 of them.');
+});
+
 it('counts a linked customer’s lifetime orders after their account email changes, as the cart page does', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     $user = Craft::$app->getUsers()->ensureUserByEmail('lifetime.before@example.test');

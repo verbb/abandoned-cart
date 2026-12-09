@@ -84,6 +84,7 @@ it('lists a customer’s newest carts on their record, and counts every cart in 
         'clicked' => 1,
     ])->and($variables['noticed'])->toBe([
         Craft::t('abandoned-cart', '**{count} of {total} carts weren’t emailed** because of the Contact Limit.', ['count' => 30, 'total' => 105]),
+        Craft::t('abandoned-cart', '**Clicks but rarely buys.** Clicked through {clicked} of {carts} carts and completed {recovered} of them.', ['clicked' => 1, 'carts' => 1, 'recovered' => 0]),
     ]);
 
     // Only the newest carts are listed, newest first, and only their email progress is read: five skipped carts and 45

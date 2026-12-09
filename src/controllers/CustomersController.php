@@ -135,7 +135,7 @@ class CustomersController extends BaseCpController
             ],
             'noticed' => array_values(array_filter([
                 $totals['recentContactLimitSkips'] ? Craft::t('abandoned-cart', '**{count} of {total} carts weren’t emailed** because of the Contact Limit.', ['count' => $totals['recentContactLimitSkips'], 'total' => $totals['recentCarts']]) : null,
-                $totals['clicked'] && $totals['clicked'] > $totals['recovered'] ? Craft::t('abandoned-cart', '**Clicks but rarely buys.** Clicked {clicked} of {sent} emails and completed {recovered} of those carts.', ['clicked' => $totals['clicked'], 'sent' => $totals['sent'], 'recovered' => $totals['recovered']]) : null,
+                $totals['finishedClickedCarts'] > $totals['finishedClickedCartsRecovered'] ? Craft::t('abandoned-cart', '**Clicks but rarely buys.** Clicked through {clicked} of {carts} carts and completed {recovered} of them.', ['clicked' => $totals['finishedClickedCarts'], 'carts' => $totals['finishedEmailedCarts'], 'recovered' => $totals['finishedClickedCartsRecovered']]) : null,
                 $totals['recentCarts'] >= 3 && !$totals['recovered'] ? Craft::t('abandoned-cart', '**Abandons often.** {count} carts in the last 30 days, none recovered.', ['count' => $totals['recentCarts']]) : null,
             ])),
             'nextSequenceAt' => self::_nextSequenceAt($customer),
