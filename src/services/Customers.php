@@ -12,6 +12,7 @@ use verbb\abandonedcart\records\Customer as CustomerRecord;
 use Craft;
 use craft\base\Component;
 use craft\db\Query;
+use craft\db\Table as CraftTable;
 use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
@@ -198,7 +199,7 @@ class Customers extends Component
         $customer->status = Customer::STATUS_UNSUBSCRIBED;
         $customer->statusSource = $previous['source'] ?? null;
         $customer->statusNote = $previous['note'] ?? null;
-        $customer->statusChangedById = $previous['changedById'] ?? null;
+        $customer->statusChangedById = $this->_getExistingUserId($previous['changedById'] ?? null);
         $customer->statusChangedAt = DateTimeHelper::toDateTime($previous['changedAt'] ?? null) ?: null;
         $customer->previousStatus = null;
 
@@ -371,6 +372,19 @@ class Customers extends Component
         }
 
         return in_array(false, $parts, true) ? [$email] : [$email, implode('@', $parts)];
+    }
+
+    /**
+     * A user ID kept inside `previousStatus` isn't cleared by the `statusChangedById` foreign key when that user is
+     * deleted, so it's only restored while the user still exists. Soft-deleted users still have their row.
+     */
+    private function _getExistingUserId(?int $userId): ?int
+    {
+        if (!$userId) {
+            return null;
+        }
+
+        return (new Query())->from([CraftTable::USERS])->where(['id' => $userId])->exists() ? $userId : null;
     }
 
     private function _createCustomerQuery(): Query

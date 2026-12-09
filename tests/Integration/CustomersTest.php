@@ -278,6 +278,42 @@ it('keeps an unsubscribed customer unsubscribed when they come off Do Not Email'
         ->and($restored->getIsEmailable())->toBeFalse();
 });
 
+it('keeps an unsubscribe when its user account was deleted before the customer comes off Do Not Email', function() {
+    $app = Craft::$app;
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $user = new User(['email' => 'closed.account@example.test', 'username' => 'closed.account@example.test']);
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    // The customer unsubscribes from their account, so the unsubscribe records their own user ID.
+    $customer = $customers->getOrCreateCustomer($user->email, $user->id);
+    $originalIdentity = $app->getUser()->getIdentity();
+    $app->getUser()->setIdentity($user);
+
+    try {
+        expect($customers->changeStatus($customer, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_ACCOUNT))->toBeTrue();
+    } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+    }
+
+    $unsubscribedAt = $customers->getCustomerById($customer->id)->statusChangedAt;
+
+    expect($customers->changeStatus($customers->getCustomerById($customer->id), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF))->toBeTrue()
+        ->and($customers->getCustomerById($customer->id)->previousStatus['changedById'] ?? null)->toBe($user->id);
+
+    // Permanently deleting the account clears the record's links to it, but not the copy kept in `previousStatus`.
+    expect($app->getElements()->deleteElement($user, true))->toBeTrue()
+        ->and($customers->getCustomerById($customer->id)->userId)->toBeNull();
+
+    expect($customers->removeDoNotEmail($customers->getCustomerById($customer->id)))->toBeTrue();
+    $restored = $customers->getCustomerById($customer->id);
+
+    expect($restored->status)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($restored->statusSource)->toBe(Customer::SOURCE_ACCOUNT)
+        ->and($restored->statusChangedById)->toBeNull()
+        ->and($restored->statusChangedAt)->toEqual($unsubscribedAt)
+        ->and($restored->previousStatus)->toBeEmpty();
+});
+
 it('makes a customer emailable again when they come off Do Not Email', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     $customer = $customers->getOrCreateCustomer('mistake@example.test');
