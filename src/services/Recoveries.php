@@ -1092,12 +1092,14 @@ class Recoveries extends Component
 
         $since = (clone $now)->sub(new DateInterval('PT' . $minutes . 'M'));
 
-        // Only an email that actually went out counts as contact.
+        // Only an email that actually went out counts as contact. A recovery whose cart was deleted has no order ID, and
+        // `NOT (orderId = :id)` is never true for null, so it's matched separately to keep counting the email it sent,
+        // as the customer's Next Sequence date does.
         return (new Query())
             ->from(['a' => Table::ATTEMPTS])
             ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
             ->where(['r.customerId' => $customer->id, 'a.status' => Attempt::STATUS_SENT])
-            ->andWhere(['not', ['r.orderId' => $order->id]])
+            ->andWhere(['or', ['r.orderId' => null], ['not', ['r.orderId' => $order->id]]])
             ->andWhere(['>=', 'a.sentAt', Db::prepareDateForDb($since)])
             ->exists();
     }

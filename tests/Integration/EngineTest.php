@@ -413,6 +413,34 @@ it('applies the contact limit to a new cart after the last recovery has ended', 
     expect($reasons)->toBe([SkippedCart::REASON_CONTACT_LIMIT]);
 });
 
+it('applies the contact limit to a new cart after the emailed cart was permanently deleted', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $first = $this->createCart('tidied@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('tidied@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // Deleting the cart for good leaves its recovery, and the email it sent, without a cart.
+    Craft::$app->getElements()->deleteElement($first, true);
+    engine()->run();
+
+    expect(engine()->getRecoveryById($recovery->id))
+        ->orderId->toBeNull()
+        ->endReason->toBe(Recovery::END_ORDER_REMOVED);
+
+    $second = $this->createCart('tidied@example.test', idleMinutes: 90);
+    $before = $this->sentMailCount();
+    engine()->run();
+
+    $reasons = (new craft\db\Query())->select(['reason'])->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $second->id])->column();
+    $nextSequenceAt = (new ReflectionMethod(verbb\abandonedcart\controllers\CustomersController::class, '_nextSequenceAt'))->invoke(null, $customer);
+
+    // The customer's page counts the same email, so it agrees the customer can't start a sequence yet.
+    expect($reasons)->toBe([SkippedCart::REASON_CONTACT_LIMIT])
+        ->and($this->sentMailCount())->toBe($before)
+        ->and($nextSequenceAt)->toBeInstanceOf(DateTime::class);
+});
+
 it('ends recoveries once their recovery period is over', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-30 days');
     $sequence->recoveryWindowMinutes = 120;
