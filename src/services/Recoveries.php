@@ -237,13 +237,19 @@ class Recoveries extends Component
         $latest = (clone $now)->sub(new DateInterval('PT' . $minAbandon . 'M'));
         $earliest = (clone $now)->sub(new DateInterval('PT' . $maxReach . 'M'));
 
-        // Nothing switched on before this point can take a cart, so older carts aren't worth reading.
-        $starts = array_filter(array_map(static fn(Sequence $sequence): ?DateTime => $sequence->enrollmentStartedAt, $sequences));
+        // A sequence only takes carts that became abandoned after it was switched on, the same check `enroll()` makes.
+        // Each sequence's own Abandoned After sets how far back that reaches, so carts older than every sequence's
+        // reach aren't worth reading.
+        $starts = [];
+
+        foreach ($sequences as $sequence) {
+            if ($sequence->enrollmentStartedAt) {
+                $starts[] = (clone $sequence->enrollmentStartedAt)->sub(new DateInterval('PT' . $sequence->getAbandonedAfterMinutes() . 'M'));
+            }
+        }
 
         if ($starts && count($starts) === count($sequences)) {
-            $earliestStart = min($starts);
-            $earliestStart = (clone $earliestStart)->sub(new DateInterval('PT' . $minAbandon . 'M'));
-            $earliest = max($earliest, $earliestStart);
+            $earliest = max($earliest, min($starts));
         }
 
         $handled = static fn(string $table): Query => (new Query())

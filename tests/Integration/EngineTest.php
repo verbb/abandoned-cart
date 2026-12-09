@@ -182,6 +182,29 @@ it('only takes carts abandoned after a sequence was turned on', function() {
     expect(engine()->run())->toMatchArray(['enrolled' => 0, 'skipped' => 0]);
 });
 
+it('finds carts for a slower sequence switched on together with a quicker one', function() {
+    $presets = AbandonedCart::$plugin->getPresets();
+    $highValue = $presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_HIGH_VALUE_CARTS), ['audienceSettings' => ['operator' => 'atLeast', 'amount' => 200], 'abandonedAfterMinutes' => 1440]);
+    $highValue = $this->turnOn($highValue, '-22 hours');
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-22 hours');
+
+    // Changed 3 hours before both went on, so it hadn't reached High-Value's day yet, and it has now.
+    $waiting = $this->createCart('considered@example.test', $this->createVariant(250), idleMinutes: 25 * 60);
+    // Changed a day and an hour before both went on, so it had already reached both sequences' points.
+    $backlog = $this->createCart('backlog@example.test', $this->createVariant(250), idleMinutes: 47 * 60);
+
+    $found = array_map(fn($order) => $order->id, engine()->discover(new DateTime()));
+
+    expect($found)->toContain($waiting->id)
+        ->and($found)->not->toContain($backlog->id);
+
+    engine()->run();
+    $recoveries = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('considered@example.test')->id);
+
+    expect($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->sequenceId)->toBe($highValue->id);
+});
+
 it('credits a recovered order to the email that was sent', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('returning@example.test', $this->createVariant(80));
