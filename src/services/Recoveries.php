@@ -60,6 +60,9 @@ class Recoveries extends Component
 
     private const RUN_LOCK = 'abandoned-cart:run';
 
+    // Enrolling stops this long after a run began, so sending always gets the rest of the run's time.
+    private const ENROLL_TIME_LIMIT_SECONDS = Attempts::SEND_TIME_LIMIT_SECONDS / 2;
+
 
     // Public Methods
     // =========================================================================
@@ -143,19 +146,32 @@ class Recoveries extends Component
                 'skipped' => 0,
             ];
 
-            $state = AbandonedCart::$plugin->getState();
             $after = $state->get(State::ENROLLMENT_CURSOR);
-            $orders = $this->discover($now, is_array($after) ? $after : null);
+            $after = is_array($after) ? $after : null;
+            $orders = $this->discover($now, $after);
 
             // Carts still waiting for their sequence stay unhandled, so a full run may have looked only at those. The
             // next run carries on after the last cart here, and starts from the oldest again once it gets to the end.
             // The cursor holds the column `discover()` orders by, which can be a moment off the order's own
             // `dateUpdated`. It's read before enrolling, so an event handler that saves the cart can't move it.
-            $last = count($orders) >= AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun ? end($orders) : null;
-            $lastUpdated = $last ? (new Query())->select(['dateUpdated'])->from([CraftTable::ELEMENTS])->where(['id' => $last->id])->scalar() : null;
-            $cursor = is_string($lastUpdated) && $lastUpdated !== '' ? ['dateUpdated' => $lastUpdated, 'id' => $last->id] : null;
+            $lastUpdated = $orders ? (new Query())->select(['id', 'dateUpdated'])->from([CraftTable::ELEMENTS])->where(['id' => array_map(static fn(Order $order) => $order->id, $orders)])->pairs() : [];
+            $cursorAt = static function(Order $order) use ($lastUpdated): ?array {
+                $updated = $lastUpdated[$order->id] ?? null;
 
-            foreach ($orders as $order) {
+                return is_string($updated) && $updated !== '' ? ['dateUpdated' => $updated, 'id' => $order->id] : null;
+            };
+            $cursor = count($orders) >= AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun ? $cursorAt(end($orders)) : null;
+
+            foreach ($orders as $i => $order) {
+                // Carts the run doesn't get to stay unhandled, so the next run picks them up, carrying on after the
+                // last cart this run got to, or from where this run started if it got to none.
+                if (microtime(true) - $started >= self::ENROLL_TIME_LIMIT_SECONDS) {
+                    Craft::warning('Abandoned Cart stopped enrolling carts after ' . self::ENROLL_TIME_LIMIT_SECONDS . ' seconds, so the run has time to send. Carts left for the next run: ' . (count($orders) - $i) . '.', __METHOD__);
+                    $cursor = $i > 0 ? $cursorAt($orders[$i - 1]) : $after;
+
+                    break;
+                }
+
                 $result = $this->enroll($order, $now);
 
                 if ($result instanceof Recovery) {
@@ -167,7 +183,9 @@ class Recoveries extends Component
 
             $state->set(State::ENROLLMENT_CURSOR, $cursor);
 
-            $summary += AbandonedCart::$plugin->getAttempts()->sendDue($now);
+            // Sending has until the run's time limit, so the whole run fits inside it. Enrolling above stops halfway, so
+            // sending normally gets at least half of that time.
+            $summary += AbandonedCart::$plugin->getAttempts()->sendDue($now, startedAt: $started);
 
             $state->set(State::LAST_RUN_AT, $now->format(DATE_ATOM));
             $state->set(State::LAST_RUN_SUMMARY, $summary);

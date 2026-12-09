@@ -37,6 +37,13 @@ class Attempts extends Component
     public const LEASE_SECONDS = 300;
     public const RETRY_MINUTES = 15;
 
+    // A run stops starting new sends this long after it began, and stops enrolling carts halfway through, so sending
+    // always gets some of it. A send the mail server doesn't answer usually takes a minute (PHP's default socket
+    // timeout), so the last one normally finishes inside the lease above and Craft's default 300-second queue job
+    // limit, both counted from the start of the run. A single very slow send can still run past them. This must stay
+    // well below `LEASE_SECONDS`. Whatever is left goes out on the next run.
+    public const SEND_TIME_LIMIT_SECONDS = 180;
+
 
     // Public Methods
     // =========================================================================
@@ -88,8 +95,11 @@ class Attempts extends Component
     /**
      * Sends what's due, oldest first. Emails for sequences that are switched off, and everything while sending is
      * paused, wait in place and go out once they're back on.
+     *
+     * New sends stop `SEND_TIME_LIMIT_SECONDS` after `$startedAt` (a `microtime(true)` timestamp for when the run
+     * began, or when this call began if it's not given), and the rest stay scheduled for the next run.
      */
-    public function sendDue(DateTime $now, int $limit = 100): array
+    public function sendDue(DateTime $now, int $limit = 100, ?float $startedAt = null): array
     {
         $summary = ['sent' => 0, 'failed' => 0, 'cancelled' => 0];
 
@@ -111,7 +121,16 @@ class Attempts extends Component
             ->limit($limit)
             ->column();
 
-        foreach ($ids as $id) {
+        $deadline = ($startedAt ?? microtime(true)) + self::SEND_TIME_LIMIT_SECONDS;
+
+        foreach ($ids as $i => $id) {
+            // Measured on the clock rather than `$now`, which is fixed at the start of the run.
+            if (microtime(true) >= $deadline) {
+                Craft::warning('Abandoned Cart stopped sending after ' . self::SEND_TIME_LIMIT_SECONDS . ' seconds, so the run could finish in time. A slow mail server is the usual cause. Due emails left for the next run: ' . (count($ids) - $i) . '.', __METHOD__);
+
+                break;
+            }
+
             $attempt = $this->claim((int)$id, $now);
 
             if (!$attempt) {

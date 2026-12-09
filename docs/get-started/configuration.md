@@ -151,7 +151,7 @@ These settings don't appear in the control panel.
 
 **Type:** `int` · **Default:** `100`
 
-The most carts that one background run starts sequences for, or records as skipped. Any carts beyond the limit are picked up by the following runs. Lower it if runs take too long on a busy store with a slow mail server, or raise it, up to `1000`, if carts are abandoned faster than runs can keep up. It doesn't limit emails. Each run sends at most 100 due emails, which can't be changed.
+The most carts that one background run starts sequences for, or records as skipped. Any carts beyond the limit are picked up by the following runs. Raise it, up to `1000`, if carts are abandoned faster than runs can keep up. A run stops picking up carts after a minute and a half, so it has time left to send emails, which on a slow server can mean fewer carts than this limit. It doesn't limit emails. Each run sends at most 100 due emails, which can't be changed.
 :::
 
 ::: reference

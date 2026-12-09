@@ -891,3 +891,60 @@ it('keeps a stopped cart’s history while its sequence could still pick the car
         ->and($recoveries[0]->endReason)->toBe(Recovery::END_STOPPED)
         ->and((int)(new craft\db\Query())->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $old->id])->count())->toBe(0);
 });
+
+it('stops starting new emails once a run has used its sending time, and leaves the rest for the next run', function() {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+
+    // Enrol four carts while paused, so four first emails are due at once.
+    $settings->deliveryPaused = true;
+
+    $names = ['slow.one', 'slow.two', 'slow.three', 'slow.four'];
+
+    foreach ($names as $name) {
+        $this->createCart($name . '@example.test', idleMinutes: 90);
+    }
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 4, 'sent' => 0]);
+
+    $settings->deliveryPaused = false;
+    $attempts = AbandonedCart::$plugin->getAttempts();
+    $recoveryIds = [];
+
+    foreach ($names as $name) {
+        $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($name . '@example.test');
+        $recoveryIds[] = engine()->getRecoveriesByCustomerId($customer->id)[0]->id;
+    }
+
+    // A slow mail server: each send takes three seconds.
+    $slow = function() {
+        sleep(3);
+    };
+
+    $attempts->on(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $slow);
+
+    try {
+        // The run began long enough ago that two seconds of its sending time are left.
+        $startedAt = microtime(true) - verbb\abandonedcart\services\Attempts::SEND_TIME_LIMIT_SECONDS + 2;
+        $summary = $attempts->sendDue(new DateTime(), 100, $startedAt);
+    } finally {
+        $attempts->off(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $slow);
+    }
+
+    $firsts = (new craft\db\Query())
+        ->select(['status', 'tries', 'leaseToken'])
+        ->from(verbb\abandonedcart\db\Table::ATTEMPTS)
+        ->where(['recoveryId' => $recoveryIds, 'position' => 1])
+        ->all();
+    $waiting = array_values(array_filter($firsts, fn(array $row) => $row['status'] === Attempt::STATUS_SCHEDULED));
+
+    // The first send starts in time but uses up what's left. The other three weren't claimed, so they're still
+    // scheduled with no tries used.
+    expect($summary)->toBe(['sent' => 1, 'failed' => 0, 'cancelled' => 0])
+        ->and(array_count_values(array_column($firsts, 'status')))->toBe([Attempt::STATUS_SENT => 1, Attempt::STATUS_SCHEDULED => 3])
+        ->and(array_map('intval', array_column($waiting, 'tries')))->toBe([0, 0, 0])
+        ->and(array_column($waiting, 'leaseToken'))->toBe([null, null, null]);
+
+    // The next run sends them.
+    expect(engine()->run())->toMatchArray(['sent' => 3]);
+});
