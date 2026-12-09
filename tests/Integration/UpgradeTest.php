@@ -219,6 +219,94 @@ it('upgrades a 4.x install on Craft 5', function() {
     }
 });
 
+it('converts the configuration file on each environment that upgrades while it still has the 4.x settings', function() {
+    $projectConfig = Craft::$app->getProjectConfig();
+    $configFile = Craft::$app->getPath()->getConfigPath() . '/abandoned-cart.php';
+    $orders = [];
+
+    // Stands in for the incoming project config YAML, which Craft reads into its external config.
+    $setIncomingConfig = static function(?array $config) use ($projectConfig): void {
+        (function() use ($config): void {
+            $this->_externalConfig = $config === null ? null : Craft::createObject(craft\models\ReadOnlyProjectConfigData::class, [
+                'data' => $config,
+                'projectConfig' => $this,
+            ]);
+        })->call($projectConfig);
+    };
+
+    $writeConfigFile = static function(array $config) use ($configFile): void {
+        file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($configFile, true);
+        }
+    };
+
+    // The store only configured Abandoned Cart in its configuration file, so no 4.x settings are in project config.
+    $fourX = [
+        'restoreExpiryHours' => 72,
+        'firstReminderDelay' => 2,
+        'secondReminderDelay' => 24,
+        'firstReminderSubject' => 'Did you forget something?',
+        'secondReminderSubject' => 'Last chance for your cart',
+        'discountCode' => 'COMEBACK10',
+        'blacklist' => 'sam@example.net, example.org',
+    ];
+    $fiveX = [
+        'recoveryWindowMinutes' => 4320,
+        'blockedDomains' => ['example.org'],
+    ];
+
+    try {
+        $orders['partWay'] = $this->createCart('part.way@example.test', idleMinutes: 300);
+        $abandonedAt = new DateTime('-5 hours');
+        $sentAt = new DateTime('-3 hours');
+
+        // Each environment upgrades the same 4.x data, with a cart that was sent the first reminder.
+        $upgrade = static function() use ($orders, $abandonedAt, $sentAt): array {
+            rebuildLegacyInstall([], true);
+            insertLegacyCart($orders['partWay'], ['firstReminder' => true, 'isSent' => true, 'dateCreated' => $abandonedAt, 'dateLastSent' => Db::prepareDateForDb($sentAt)]);
+            upgradeToFive();
+
+            $plugin = AbandonedCart::$plugin;
+
+            return [
+                'emails' => array_map(fn($email) => [$email->delayMinutes, $email->subject, $email->discountCode], $plugin->getSequences()->getFallbackSequence()->getEmails()),
+                'sam' => $plugin->getCustomers()->getCustomerByEmail('sam@example.net')?->status,
+                'expiresAt' => recoveryForOrder($orders['partWay'])?->expiresAt?->getTimestamp(),
+            ];
+        };
+
+        // Development upgrades first, and its project config, now at 5.0, is deployed with the upgrade.
+        $writeConfigFile($fourX);
+        $development = $upgrade();
+        $incoming = $projectConfig->get();
+        $incoming['plugins']['abandoned-cart']['schemaVersion'] = AbandonedCart::$plugin->schemaVersion;
+
+        // Production upgrades with that config incoming. Its file has the 5.0 settings, and keeps the 4.x ones until
+        // every environment has upgraded, as the upgrade guide says.
+        $writeConfigFile([...$fourX, ...$fiveX]);
+        $setIncomingConfig($incoming);
+        $production = $upgrade();
+
+        // Abandoned Cart 5 reads its own settings from that file and ignores the 4.x ones.
+        $settings = new verbb\abandonedcart\models\Settings();
+        $settings->setAttributes(Craft::$app->getConfig()->getConfigFromFile('abandoned-cart'), false);
+
+        expect($development['emails'])->toBe([[120, 'Did you forget something?', 'COMEBACK10'], [1320, 'Last chance for your cart', 'COMEBACK10']])
+            ->and($development['sam'])->toBe(Customer::STATUS_DO_NOT_EMAIL)
+            ->and($development['expiresAt'])->toBe((clone $abandonedAt)->modify('+72 hours')->getTimestamp())
+            ->and($production)->toBe($development)
+            ->and($settings->validate())->toBeTrue()
+            ->and($settings->recoveryWindowMinutes)->toBe(4320)
+            ->and($settings->blockedDomains)->toBe(['example.org']);
+    } finally {
+        $setIncomingConfig(null);
+        @unlink($configFile);
+        restoreFreshInstall($orders);
+    }
+});
+
 it('upgrades a 3.x install from Craft 4, running the 4.x migrations on the way', function() {
     $orders = [];
 

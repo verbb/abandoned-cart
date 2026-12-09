@@ -11,7 +11,7 @@ Review each of these that applies to your site:
 - Every site needs Craft 5.6 or later. See [Craft Version](#craft-version).
 - Every site's two reminders become the default sequence, **All Other Carts**, and their timing is converted. Check the [reminder timing](#reminder-timing) and the email wording after upgrading.
 - Sites where 4.x was sending keep sending straight after the upgrade, with the default sequence's standard wording, in each environment. See [Sending After the Upgrade](#sending-after-the-upgrade).
-- Sites with an `abandoned-cart.php` configuration file need to update it, because the 4.x settings are converted but not read afterwards. Use the [settings mapping](#settings).
+- Sites with an `abandoned-cart.php` configuration file need to update it once every environment has upgraded, because the 4.x settings are converted but not read afterwards. Use the [settings mapping](#settings).
 - Sites with custom reminder templates get new template variables, and the 4.x bundled templates are removed. See [Email Templates](#email-templates).
 - Sites whose 4.x template paths contain Twig, such as a site handle, can't send any email that uses them until the path is fixed. See [Template Paths Containing Twig](#template-paths-containing-twig).
 - Sites where staff who aren't admins use the plugin need to grant them new permissions. See [Permissions](#permissions).
@@ -45,7 +45,13 @@ Carts keep entering the sequence while sending is paused, and their emails go ou
 
 ### Settings
 
-The 4.x settings are replaced. The migration converts the values saved in the control panel and the values in `config/abandoned-cart.php`. Where both set a value, the file's wins, as it did in 4.x. The migration can't edit the file itself, so once the upgrade has run, update it using this mapping:
+The 4.x settings are replaced. The migration converts the values saved in the control panel and the values in `config/abandoned-cart.php`. Where both set a value, the file's wins, as it did in 4.x. The migration can't edit the file itself, so you need to update it.
+
+Leave the 4.x settings in the file until every environment, including production, has run the upgrade. Each environment builds its own default sequence and Do Not Email customers from the 4.x settings it can read when it upgrades, because they're stored in its database rather than in project config. An environment that upgrades after the 4.x settings are gone from its file converts whatever is left, usually the 4.x defaults. Its emails get the default subjects, delays and templates with no discount code, its imported carts get the default recovery period, and the blocklist's email addresses aren't added to Do Not Email. The file is usually deployed with the code and project config, so update it in a later deployment, once production has upgraded.
+
+If you've already updated the file and an environment hasn't upgraded yet, add the 4.x settings back for that deployment. Abandoned Cart 5 ignores them, so they can sit beside the new settings until every environment has upgraded. If an environment has already upgraded without them, correct its emails on the All Other Carts page and add the blocklist's email addresses to Do Not Email on its Customers screen.
+
+Once every environment has upgraded, update the file using this mapping:
 
 | v4 | v5 |
 | --- | --- |
@@ -100,8 +106,8 @@ return [
     'blockedDomains' => ['example.com'],
     'returningCustomersOnly' => true,
     // The email delay and discount code are set on each email in
-    // Abandoned Carts → Sequences → All Other Carts. Add sam@example.net
-    // to Do Not Email from the Customers screen.
+    // Abandoned Carts → Sequences → All Other Carts. The upgrade adds
+    // sam@example.net to Do Not Email.
 ];
 ```
 :::
@@ -302,7 +308,7 @@ Recovery links in emails sent by 4.x keep working whether compatibility mode is 
 
 ## What the Upgrade Converts
 
-The migration runs when you update the plugin. On environments that receive the change through project config, the email templates and settings arrive with it.
+The migration runs when you update the plugin. On environments that receive the change through project config, the email templates and settings arrive with it. The default sequence and Do Not Email customers are kept in each environment's database, so each environment converts them from its own 4.x settings, as [Settings](#settings) explains.
 
 ### Reminders
 
@@ -358,10 +364,10 @@ The 4.x dashboard is replaced by the Overview and Carts screens, at `abandoned-c
 
 After upgrading, work through these checks:
 
-1. Update your cron job to `abandoned-cart/recoveries/run`, and update your configuration file if you have one.
+1. Update your cron job to `abandoned-cart/recoveries/run`. Once every environment has upgraded, update your configuration file if you have one.
 2. Open **Abandoned Carts → Sequences → All Other Carts** on each environment. Read each email, check its delay and discount code, and send yourself a test.
 3. If you had custom templates, preview an email that uses one with a real cart, add the unsubscribe link, and replace `checkoutLink`, `discount` and `currentSite` with the new variables.
 4. Open **Abandoned Carts → Settings → System Status** and check that the background run has happened and every email template can be found.
-5. Check **Abandoned Carts → Customers → Do not email** for the addresses from your 4.x blocklist.
+5. Check **Abandoned Carts → Customers → Do not email** on each environment for the addresses from your 4.x blocklist.
 6. Give staff who aren't admins the permissions their roles need.
 7. Once Craft's deprecation warnings no longer list Abandoned Cart and your templates no longer use the 4.x variables, switch off compatibility mode.

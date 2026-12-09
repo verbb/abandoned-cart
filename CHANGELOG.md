@@ -19,6 +19,7 @@
 - Fixed the upgrade from Abandoned Cart 4 failing with a foreign key error, and leaving the site unavailable, when a 4.x cart belonged to an order from a site that has since been deleted.
 - Fixed 4.x carts showing twice on the Carts screen and counting twice in the Overview when the upgrade from Abandoned Cart 4 was run again on MySQL after stopping part-way. The converted email templates now also reach project config in that case.
 - Fixed the site failing to load when `deliveryPaused` is set in the config file with `App::env()` and the environment variable isn't set.
+- Fixed the upgrade guide saying to update `config/abandoned-cart.php` once the upgrade had run, which left environments that upgraded after the updated file was deployed with the 4.x default email subjects and delays, no discount code, and none of the 4.x blocklist's email addresses on Do Not Email. The guide now says to keep the 4.x settings until every environment has upgraded.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.
