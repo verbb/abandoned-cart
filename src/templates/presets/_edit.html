@@ -5,12 +5,16 @@
 {% requireAdmin false %}
 
 {% set selectedTab = 'presets' %}
-{% set fullPageForm = true %}
 {% set readOnly = not craft.app.config.general.allowAdminChanges %}
+{# Presets are saved to project config, so they're read-only where admin changes aren't allowed, as in Craft's own settings. #}
+{% set fullPageForm = not readOnly %}
 {% set pageTitle = isNew ? 'New Preset' | t('abandoned-cart') : preset.name %}
 {% set crumbs = [
     { label: 'Sequence Presets' | t('abandoned-cart'), url: url('abandoned-cart/settings/presets') },
 ] %}
+{% if readOnly %}
+    {% set contentNotice = readOnlyNotice() %}
+{% endif %}
 {% set settings = preset.audienceSettings %}
 
 {# Splits a delay in minutes into the largest whole unit, as the email editor does. #}
@@ -70,9 +74,11 @@
 {% endmacro %}
 
 {% block blockContent %}
-    {{ actionInput('abandoned-cart/presets/save') }}
-    {{ redirectInput('abandoned-cart/settings/presets') }}
-    {% if preset.uid %}{{ hiddenInput('uid', preset.uid) }}{% endif %}
+    {% if not readOnly %}
+        {{ actionInput('abandoned-cart/presets/save') }}
+        {{ redirectInput('abandoned-cart/settings/presets') }}
+        {% if preset.uid %}{{ hiddenInput('uid', preset.uid) }}{% endif %}
+    {% endif %}
 
     {{ forms.textField({
         first: true,

@@ -5,18 +5,24 @@
 {% requireAdmin false %}
 
 {% set selectedTab = 'email-templates' %}
-{% set fullPageForm = true %}
 {% set readOnly = not craft.app.config.general.allowAdminChanges %}
+{# Email templates are saved to project config, so they're read-only where admin changes aren't allowed, as in Craft's own settings. #}
+{% set fullPageForm = not readOnly %}
 {% set pageTitle = isNew ? 'New Email Template' | t('abandoned-cart') : template.name %}
 {% set crumbs = [
     { label: 'Email Templates' | t('abandoned-cart'), url: url('abandoned-cart/settings/email-templates') },
 ] %}
+{% if readOnly %}
+    {% set contentNotice = readOnlyNotice() %}
+{% endif %}
 
 {% block blockContent %}
     <h2>{{ pageTitle }}</h2>
-    {{ actionInput('abandoned-cart/email-templates/save') }}
-    {{ redirectInput('abandoned-cart/settings/email-templates') }}
-    {% if template.id %}{{ hiddenInput('templateId', template.id) }}{% endif %}
+    {% if not readOnly %}
+        {{ actionInput('abandoned-cart/email-templates/save') }}
+        {{ redirectInput('abandoned-cart/settings/email-templates') }}
+        {% if template.id %}{{ hiddenInput('templateId', template.id) }}{% endif %}
+    {% endif %}
 
     {{ forms.textField({
         first: true,
