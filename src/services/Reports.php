@@ -141,6 +141,27 @@ class Reports extends Component
         return $stats;
     }
 
+    /**
+     * IDs of the given emails that have been sent at least once, at any time.
+     *
+     * @param Email[] $emails
+     * @return int[]
+     */
+    public function getSentEmailIds(array $emails): array
+    {
+        $ids = [];
+
+        // One existence check per email (a sequence has at most five), so each stops at its first sent attempt
+        // rather than counting all of them.
+        foreach ($emails as $email) {
+            if ($email->id && (new Query())->from([Table::ATTEMPTS])->where(['emailId' => $email->id, 'status' => Attempt::STATUS_SENT])->exists()) {
+                $ids[] = $email->id;
+            }
+        }
+
+        return $ids;
+    }
+
     // Lists
     // =========================================================================
 

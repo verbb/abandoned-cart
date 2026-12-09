@@ -65,6 +65,11 @@ class SequencesController extends BaseCpController
 
         $emails = $sequence->getEmails();
         $stats = $plugin->getReports()->getEmailStats($emails, new DateTime('-30 days'));
+
+        // The cards' stats only cover 30 days, so an email with nothing in that window may still have been sent before it.
+        $quietEmails = array_filter($emails, static fn(Email $email): bool => !($stats[$email->id]['sent'] ?? 0));
+        $sentEmailIds = $plugin->getReports()->getSentEmailIds($quietEmails);
+
         $sequenceStats = $plugin->getReports()->getSequenceStats(new DateTime('-30 days'))[$sequence->id] ?? null;
         $settings = $plugin->getSettings();
 
@@ -74,6 +79,7 @@ class SequencesController extends BaseCpController
             'sequence' => $sequence,
             'emails' => $emails,
             'emailStats' => $stats,
+            'sentEmailIds' => $sentEmailIds,
             'sequenceStats' => $sequenceStats,
             'schedule' => $this->_schedule($sequence),
             'audiences' => $plugin->getAudiences()->getAllAudiences(),

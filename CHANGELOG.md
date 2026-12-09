@@ -42,6 +42,7 @@
 - Fixed the Carts table on a customer’s record and on a user account’s Abandoned Carts tab showing each cart’s abandoned time in UTC rather than the site’s time zone.
 - Fixed carts skipped as “Excluded by a plugin” showing no customer in the Carts list, so they couldn’t be opened or found by searching their email address, and showing no email address on their page.
 - Fixed a cart’s page showing an attribution window cutoff an hour off from the one used to credit orders when the window spans a daylight saving change.
+- Fixed a sequence’s emails showing “Not sent yet” when they had been sent, but not in the last 30 days.
 
 ## 5.0.2 - 2026-11-29
 

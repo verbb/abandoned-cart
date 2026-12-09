@@ -150,6 +150,8 @@
                             <span class="ac-email-card__stats">
                                 {% if stats and stats.sent %}
                                     <strong>{{ formatter.asPercent(stats.clickRate ?? 0, 0) }}</strong>{{ 'clicked' | t('abandoned-cart') }}
+                                {% elseif email.id in sentEmailIds %}
+                                    <span class="light">{{ 'None sent in the last 30 days' | t('abandoned-cart') }}</span>
                                 {% else %}
                                     <span class="light">{{ 'Not sent yet' | t('abandoned-cart') }}</span>
                                 {% endif %}

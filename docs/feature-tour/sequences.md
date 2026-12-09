@@ -36,6 +36,8 @@ Use the switch beside a sequence in the list, or **Sequence Is On** on its page.
 
 ![The High-Value Carts sequence page, with Cart Value chosen under Who Gets This Sequence and a cart total of at least 200 USD, a timeline of three emails sent straight away, 1 day later and 2 days later with the share of each that was clicked, and a sidebar holding Sequence Is On, In Recovery Now, Last 30 Days, Last Changed, Override Recovery Defaults and Try It With a Real Cart](../../screenshots/sequence.png)
 
+Each email on the sequence page's timeline shows the share of the last 30 days' sends that were clicked. An email that has been sent before, but not in that time, says **None sent in the last 30 days**, and one that has never been sent says **Not sent yet**.
+
 The sequence page's sidebar also shows how many carts are **In Recovery Now**, the sequence's recovered revenue and recovery rate for the **Last 30 Days**, and when it was **Last Changed**.
 
 A sequence that's on takes carts that become abandoned from then on. A cart becomes abandoned once it has gone the **Abandoned After** time without changes. A cart that had already reached that point when you switched the sequence on isn't taken by it, and carries on down the list as if the sequence weren't there yet. Turning a sequence on therefore never sends reminders about a backlog of old carts. A cart that was still active, such as one changed ten minutes earlier with the default hour, is picked up once its hour passes. This also applies each time you switch a sequence back on after turning it off.

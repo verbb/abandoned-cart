@@ -114,6 +114,52 @@ function renderSequenceEditPage(Sequence $sequence): string
     }
 }
 
+/**
+ * Renders a sequence's page as an admin and returns what each email card's stats say, keyed by email ID.
+ */
+function sequencePageEmailStats(Sequence $sequence): array
+{
+    $app = Craft::$app;
+    $user = new User(['username' => 'sequence-page-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+    $view = $app->getView();
+    $originalMode = $view->getTemplateMode();
+
+    $app->set('request', new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+    $app->set('response', new Response());
+    $app->getUser()->setIdentity($user);
+
+    try {
+        $response = (new SequencesController('sequences', AbandonedCart::$plugin))->actionEdit($sequence->id);
+        $template = $response->getBehavior(TemplateResponseBehavior::NAME);
+        $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+
+        // A bare parent layout stands in for the control panel's, which needs a full web request. Twig's globals were set
+        // before this user signed in, so `currentUser` is passed too.
+        $layout = $view->getTwig()->createTemplate('{% block content %}{% endblock %}');
+        $html = $view->renderTemplate($template->template, $template->variables + ['parentLayout' => $layout, 'currentUser' => $user]);
+    } finally {
+        $view->setTemplateMode($originalMode);
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+
+    preg_match_all('/data-ac-email-row="(\d+)".*?<span class="ac-email-card__stats">(.*?)<\/span>\s*<span class="ac-email-card__meta">/s', $html, $matches, PREG_SET_ORDER);
+    $stats = [];
+
+    foreach ($matches as [, $emailId, $card]) {
+        $stats[(int)$emailId] = trim(preg_replace('/\s+/', ' ', strip_tags($card)));
+    }
+
+    return $stats;
+}
+
 function versionCount(Sequence $sequence): int
 {
     return (int)(new Query())->from(Table::SEQUENCE_VERSIONS)->where(['sequenceId' => $sequence->id])->count();
@@ -332,4 +378,24 @@ it('lets sequence managers keep, replace or clear a return page an admin set to 
         ->and($afterReplace)->toBe('shop/thanks')
         ->and($cleared->getStatusCode())->toBe(200)
         ->and($sequences->getSequenceById($sequence->id)->returnUrl)->toBeNull();
+});
+
+it('doesn’t call an email sent more than 30 days ago “Not sent yet” on the sequence page', function() {
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('quiet.sequence@example.test', idleMinutes: 90);
+
+    expect(AbandonedCart::$plugin->getRecoveries()->run())->toMatchArray(['enrolled' => 1, 'sent' => 1]);
+
+    [$first, $second] = $sequence->getEmails();
+    $before = sequencePageEmailStats($sequence);
+
+    // The sequence has since gone quiet: its only send is now older than the page's 30-day window.
+    Db::update(Table::ATTEMPTS, ['sentAt' => Db::prepareDateForDb(new DateTime('-31 days'))], ['emailId' => $first->id, 'status' => 'sent'], [], false);
+
+    $after = sequencePageEmailStats($sequence);
+
+    expect($before[$first->id])->toEndWith('clicked')
+        ->and($before[$second->id])->toBe('Not sent yet')
+        ->and($after[$first->id])->toBe('None sent in the last 30 days')
+        ->and($after[$second->id])->toBe('Not sent yet');
 });

@@ -409,6 +409,7 @@ return [
   'No match' => 'No match',
   'No matching codes. Press Enter to use what you typed.' => 'No matching codes. Press Enter to use what you typed.',
   'No matching records' => 'No matching records',
+  'None sent in the last 30 days' => 'None sent in the last 30 days',
   'No presets' => 'No presets',
   'No records yet' => 'No records yet',
   'No recoveries yet' => 'No recoveries yet',
