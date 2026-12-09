@@ -43,7 +43,7 @@ class AbandonedCart extends Plugin
 
     public bool $hasCpSection = true;
     public bool $hasCpSettings = true;
-    public string $schemaVersion = '5.0.7';
+    public string $schemaVersion = '5.0.8';
     public string $minVersionRequired = '3.0.0';
 
 

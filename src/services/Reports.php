@@ -146,12 +146,18 @@ class Reports extends Component
     /**
      * One page of the Carts list: carts in recovery, recovered, not recovered, and skipped, newest first by default.
      *
+     * Recoveries and skipped carts live in separate tables. Each table is counted, sorted and limited to the rows up to
+     * the end of the page on its own, so an index can serve it, and only those rows are merged and sorted again for the
+     * page. Merging both tables in full first would read and sort the whole history on every request.
+     *
      * @return array{rows: array, total: int}
      */
     public function getCartList(array $filters, int $page = 1, int $pageSize = 50, string $sort = 'abandonedAt', string $direction = 'desc'): array
     {
         $status = $filters['status'] ?? 'all';
         $search = trim((string)($filters['search'] ?? ''));
+        $sortDirection = $direction === 'asc' ? SORT_ASC : SORT_DESC;
+        $offset = max(0, $page - 1) * $pageSize;
         $parts = [];
 
         if ($status !== 'skipped') {
@@ -174,7 +180,7 @@ class Reports extends Component
             }
 
             $this->_applyListFilters($recoveries, 'r', $filters);
-            $parts[] = $recoveries;
+            $parts['r'] = $recoveries;
         }
 
         if (in_array($status, ['all', 'skipped'], true)) {
@@ -198,7 +204,34 @@ class Reports extends Component
             }
 
             $this->_applyListFilters($skipped, 's', $filters);
-            $parts[] = $skipped;
+            $parts['s'] = $skipped;
+        }
+
+        $total = 0;
+
+        foreach ($parts as $alias => $part) {
+            // Customers are only joined per table when the search or the sort needs their email.
+            if ($search !== '' || $sort === 'customer') {
+                $part->leftJoin(['c' => Table::CUSTOMERS], "[[c.id]] = [[{$alias}.customerId]]");
+
+                if ($search !== '') {
+                    $part->andWhere([$this->_caseInsensitiveLike(), 'c.email', $search]);
+                }
+            }
+
+            $total += (int)(clone $part)->count();
+
+            // The page can only hold rows within the first `offset + pageSize` of each table in the same order.
+            $part
+                ->orderBy([
+                    match ($sort) {
+                        'cartTotal' => "{$alias}.cartTotal",
+                        'customer' => 'c.email',
+                        default => "{$alias}.abandonedAt",
+                    } => $sortDirection,
+                    "{$alias}.id" => SORT_DESC,
+                ])
+                ->limit($offset + $pageSize);
         }
 
         $union = array_shift($parts);
@@ -207,22 +240,17 @@ class Reports extends Component
             $union->union($part, true);
         }
 
-        $query = (new Query())->from(['u' => $union])->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[u.customerId]]');
-
-        if ($search !== '') {
-            $query->andWhere([$this->_caseInsensitiveLike(), 'c.email', $search]);
-        }
-
-        $total = (int)(clone $query)->count();
         $sortColumn = match ($sort) {
             'cartTotal' => 'u.cartTotal',
             'customer' => 'c.email',
             default => 'u.abandonedAt',
         };
-        $rows = $query
+        $rows = (new Query())
             ->select(['u.*', 'email' => 'c.email', 'customerUserId' => 'c.userId'])
-            ->orderBy([$sortColumn => $direction === 'asc' ? SORT_ASC : SORT_DESC, 'u.id' => SORT_DESC])
-            ->offset(max(0, $page - 1) * $pageSize)
+            ->from(['u' => $union])
+            ->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[u.customerId]]')
+            ->orderBy([$sortColumn => $sortDirection, 'u.id' => SORT_DESC])
+            ->offset($offset)
             ->limit($pageSize)
             ->all();
 
@@ -327,7 +355,6 @@ class Reports extends Component
             $query->andWhere(['or', [$like, 'c.email', $search], [$like, 'u.fullName', $search]]);
         }
 
-        $total = (int)(clone $query)->count();
         $cartsExpression = 'COALESCE([[rs.carts]], 0) + COALESCE([[ss.skipped]], 0)';
         $sortColumn = match ($sort) {
             'revenue' => new Expression('COALESCE([[rs.revenue]], 0)'),
@@ -337,7 +364,8 @@ class Reports extends Component
             default => new Expression($cartsExpression),
         };
 
-        $rows = $query
+        $offset = max(0, $page - 1) * $pageSize;
+        $rows = (clone $query)
             ->select([
                 'c.id', 'c.email', 'c.status', 'c.statusSource', 'c.statusNote', 'c.statusChangedAt', 'c.userId',
                 'name' => 'u.fullName',
@@ -346,13 +374,23 @@ class Reports extends Component
                 'revenue' => new Expression('COALESCE([[rs.revenue]], 0)'),
                 'active' => new Expression('COALESCE([[rs.active]], 0)'),
                 'lastAbandoned' => new Expression('GREATEST(COALESCE([[rs.lastAbandoned]], [[ss.lastSkipped]]), COALESCE([[ss.lastSkipped]], [[rs.lastAbandoned]]))'),
+                // Counting in the page query aggregates the history once per request, not again for a separate count.
+                'listTotal' => new Expression('COUNT(*) OVER()'),
             ])
             ->orderBy($sortColumn instanceof Expression
                 ? [new Expression($sortColumn->expression . ($direction === 'asc' ? ' ASC' : ' DESC')), 'c.id' => SORT_DESC]
                 : [$sortColumn => $direction === 'asc' ? SORT_ASC : SORT_DESC, 'c.id' => SORT_DESC])
-            ->offset(max(0, $page - 1) * $pageSize)
+            ->offset($offset)
             ->limit($pageSize)
             ->all();
+
+        // A page past the end has no row to carry the total, so only then is it counted separately.
+        $total = $rows ? (int)$rows[0]['listTotal'] : ($offset ? (int)$query->count() : 0);
+        $rows = array_map(static function(array $row): array {
+            unset($row['listTotal']);
+
+            return $row;
+        }, $rows);
 
         return ['rows' => $rows, 'total' => $total];
     }

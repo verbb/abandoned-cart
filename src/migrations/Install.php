@@ -254,6 +254,8 @@ class Install extends Migration
         $this->createIndex(null, Table::SKIPPED_CARTS, ['orderId']);
         $this->createIndex(null, Table::SKIPPED_CARTS, ['customerId']);
         $this->createIndex(null, Table::SKIPPED_CARTS, ['reason', 'abandonedAt']);
+        $this->createIndex(null, Table::SKIPPED_CARTS, ['abandonedAt']);
+        $this->createIndex(null, Table::SKIPPED_CARTS, ['customerId', 'abandonedAt']);
         $this->createIndex(null, Table::STATE, ['name'], true);
         $this->createIndex(null, Table::RUNS, ['startedAt']);
     }
