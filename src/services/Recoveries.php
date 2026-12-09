@@ -436,7 +436,7 @@ class Recoveries extends Component
             $record = new RecoveryRecord();
             $record->orderId = $order->id;
             $record->customerId = $customer->id;
-            $record->siteId = $order->orderSiteId;
+            $record->siteId = $this->_getOrderSiteId($order);
             $record->sequenceId = $sequence->id;
             $record->sequenceVersionId = $versionId;
             $record->status = Recovery::STATUS_ACTIVE;
@@ -471,7 +471,7 @@ class Recoveries extends Component
         $record = new SkippedCartRecord();
         $record->orderId = $order->id;
         $record->customerId = $customer?->id;
-        $record->siteId = $order->orderSiteId;
+        $record->siteId = $this->_getOrderSiteId($order);
         $record->reason = $reason;
         $record->detail = $detail ? mb_substr($detail, 0, 255) : null;
         $record->cartTotal = (float)$order->getTotal();
@@ -975,7 +975,7 @@ class Recoveries extends Component
 
             Db::update(Table::RECOVERIES, [
                 'orderId' => $order->id,
-                'siteId' => $order->orderSiteId,
+                'siteId' => $this->_getOrderSiteId($order),
                 'cartTotal' => (float)$order->getTotal(),
                 'currency' => $order->currency,
                 'abandonedAt' => Db::prepareDateForDb($abandonedAt),
@@ -1173,6 +1173,19 @@ class Recoveries extends Component
             ->andWhere(['or', ['r.orderId' => null], ['not', ['r.orderId' => $order->id]]])
             ->andWhere(['>=', 'a.sentAt', Db::prepareDateForDb($since)])
             ->exists();
+    }
+
+    /**
+     * The cart's site, or null once that site has been deleted. Commerce keeps an order's site id after the site is
+     * gone, and recoveries and skipped carts can only point at a site that still exists.
+     */
+    private function _getOrderSiteId(Order $order): ?int
+    {
+        if (!$order->orderSiteId || !Craft::$app->getSites()->getSiteById($order->orderSiteId, true)) {
+            return null;
+        }
+
+        return $order->orderSiteId;
     }
 
     private function _getActiveRecoveriesForCustomer(int $customerId): array

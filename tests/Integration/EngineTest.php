@@ -1219,6 +1219,50 @@ it('points the older cart at the recovery that carried on after a takeover', fun
         ->and($activities[0]['data']['recoveryId'])->toBe($original->id);
 });
 
+it('enrols or skips a cart whose site has been deleted, and carries on with the rest', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customers->changeStatus($customers->getOrCreateCustomer('left.site@example.test'), Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_STAFF);
+    $enrolled = $this->createCart('old.site@example.test', idleMinutes: 150);
+    $skipped = $this->createCart('left.site@example.test', idleMinutes: 140);
+    $this->createCart('primary.site@example.test', idleMinutes: 90);
+    $before = $this->sentMailCount();
+
+    // Commerce keeps an order's site id after Craft's garbage collection removes the site.
+    $goneSiteId = (int)(new craft\db\Query())->from('{{%sites}}')->max('id') + 100;
+    craft\helpers\Db::update('{{%commerce_orders}}', ['orderSiteId' => $goneSiteId], ['id' => [$enrolled->id, $skipped->id]], [], false);
+
+    $summary = engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId($customers->getCustomerByEmail('old.site@example.test')->id)[0];
+    $skip = (new craft\db\Query())->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->where(['orderId' => $skipped->id])->one();
+
+    expect($summary)->toMatchArray(['enrolled' => 2, 'skipped' => 1, 'sent' => 2])
+        ->and($recovery->orderId)->toBe($enrolled->id)
+        ->and($recovery->siteId)->toBeNull()
+        ->and($skip['reason'])->toBe(SkippedCart::REASON_UNSUBSCRIBED)
+        ->and($skip['siteId'])->toBeNull()
+        ->and($this->sentMailCount())->toBe($before + 2);
+});
+
+it('moves a recovery under way to a newer cart whose site has been deleted', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('switched.site@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('switched.site@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    $newer = $this->createCart('switched.site@example.test', idleMinutes: 90);
+    $goneSiteId = (int)(new craft\db\Query())->from('{{%sites}}')->max('id') + 100;
+    craft\helpers\Db::update('{{%commerce_orders}}', ['orderSiteId' => $goneSiteId], ['id' => $newer->id], [], false);
+
+    engine()->run();
+    $active = engine()->getRecoveryById($original->id);
+
+    expect($active->orderId)->toBe($newer->id)
+        ->and($active->getIsActive())->toBeTrue()
+        ->and($active->siteId)->toBeNull();
+});
+
 it('moves the links of a cart’s later emails to the site the cart moved to', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('switched.language@example.test', idleMinutes: 90);

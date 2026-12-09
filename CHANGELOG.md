@@ -66,6 +66,7 @@
 - Fixed the recovery and unsubscribe links in a cart's later emails opening on the site the cart was on when it entered recovery, after the customer switched to another site of the same store (such as another language).
 - Fixed Copy Templates adding a `.twig` copy of the bundled design beside an email template already written with another extension, such as a 4.x `.html` template, so emails used the bundled design instead. Copies now also use the site’s `defaultTemplateExtensions`, so they’re found when it leaves out `twig`, and a path entered with its extension, such as `first.html`, no longer gets a stray `first.html.twig`.
 - Fixed double-clicking **Add Email** in the email panel adding the email to the sequence twice. The button now shows a spinner until the save finishes.
+- Fixed a cart left on a site that has since been deleted stopping every scheduler run with a foreign key error, so no recovery emails went out until that cart aged out.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.
