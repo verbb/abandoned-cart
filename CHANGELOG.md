@@ -69,6 +69,7 @@
 - Fixed recovery emails showing “US” as the store’s address in the footer when the store’s location in Commerce hadn’t been filled in.
 - Fixed background runs getting slower as a store's order history grew, because finding abandoned carts read every order the store had taken.
 - Fixed Try It With a Real Cart giving the audience as the reason a cart doesn’t match when the cart is from a site the sequence isn’t limited to. It now says which site the cart is from and which sites the sequence is for.
+- Fixed Try It With a Real Cart warning that a sequence lower in the list, such as the default sequence, would take the cart first when the sequence being tried was switched off.
 
 ## 5.0.2 - 2026-11-29
 

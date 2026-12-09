@@ -20,6 +20,8 @@ use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
 use craft\web\View;
 
+use craft\commerce\elements\Order;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 function saveSequence(array $attributes = []): Sequence
@@ -197,6 +199,30 @@ function postNewSequenceDialog(array $body): array
         return [$controller->actionCreate(), $controller->failFlash];
     } finally {
         $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+}
+
+/**
+ * Runs Try It With a Real Cart for a sequence and returns the JSON the sequence page shows.
+ */
+function tryRealCart(Sequence $sequence, Order $cart): array
+{
+    $app = Craft::$app;
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setQueryParams(['sequenceId' => $sequence->id, 'orderId' => $cart->id]);
+    $request->getHeaders()->set('Accept', 'application/json');
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+
+    $app->set('request', $request);
+    $app->set('response', new Response());
+
+    try {
+        return (new SequencesController('sequences', AbandonedCart::$plugin))->actionTestCart()->data;
+    } finally {
         $app->set('request', $originalRequest);
         $app->set('response', $originalResponse);
     }
@@ -387,6 +413,33 @@ it('matches the Products audience on the products chosen, and nothing else', fun
     // There's no category setting. One left in a sequence's settings is ignored.
     $sequence->audienceSettings = ['match' => 'any', 'productIds' => [], 'categoryIds' => [123]];
     expect($audiences->matches($sequence, $cart))->toBeFalse();
+});
+
+it('tries a real cart against a switched-off sequence as if it were on in its place in the list', function() {
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $fallback = $this->turnOn($sequences->getFallbackSequence());
+    $cart = $this->createCart('high-value@example.test', $this->createVariant(250));
+
+    // New sequences start off, above the default sequence. Nothing higher would take the cart.
+    $sequence = saveSequence();
+    $result = tryRealCart($sequence, $cart);
+
+    expect($sequence->enabled)->toBeFalse()
+        ->and($result['matches'])->toBeTrue()
+        ->and($result['message'])->toBe('Matches: cart total is 200.00 or more.');
+
+    // A sequence that's on but lower in the list doesn't take the cart first, and nor does one that's off above it.
+    $above = saveSequence(['name' => 'Everyone', 'audienceType' => Sequence::AUDIENCE_ALL, 'audienceSettings' => []]);
+    $below = $this->turnOn(saveSequence(['name' => 'Big Spenders']));
+    $sequences->reorderSequences([$above->id, $sequence->id, $below->id]);
+
+    expect(tryRealCart($sequence, $cart)['message'])->toBe('Matches: cart total is 200.00 or more.');
+
+    // A sequence that's on and higher in the list still takes it first.
+    $this->turnOn($sequences->getSequenceById($above->id));
+
+    expect(tryRealCart($sequence, $cart)['message'])->toBe('Matches, but “Everyone” is higher in the list and would take it first.')
+        ->and(tryRealCart($sequences->getSequenceById($fallback->id), $cart)['message'])->toBe('Matches, but “Everyone” is higher in the list and would take it first.');
 });
 
 it('refuses a zero recovery period override, but lets a blank one use the Recovery Default', function() {

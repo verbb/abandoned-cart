@@ -251,14 +251,16 @@ class SequencesController extends BaseCpController
         $matches = $plugin->getAudiences()->matches($sequence, $order);
         $earlier = null;
 
-        // A cart is checked against sequences from the top, so an earlier one can take it first.
+        // A cart is checked against sequences from the top, so an earlier one can take it first. Walk the whole list,
+        // not just the sequences that are on, so a switched-off sequence is checked from its own place as if it were on.
+        // Otherwise every sequence that's on, including ones below it, would count as earlier.
         if ($matches) {
-            foreach ($plugin->getSequences()->getEnabledSequences() as $candidate) {
+            foreach ($plugin->getSequences()->getAllSequences() as $candidate) {
                 if ($candidate->id === $sequence->id) {
                     break;
                 }
 
-                if ($plugin->getAudiences()->matches($candidate, $order)) {
+                if ($candidate->enabled && $plugin->getAudiences()->matches($candidate, $order)) {
                     $earlier = $candidate;
 
                     break;

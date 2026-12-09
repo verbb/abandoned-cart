@@ -67,7 +67,7 @@ If you delete a site, sequences limited to it keep it ticked under **Sites**, ma
 
 ### Checking an Audience with a Real Cart
 
-To check an audience before relying on it, use **Try It With a Real Cart** on the sequence page and choose one of the store's incomplete carts. Abandoned Cart tells you whether the cart matches and why, and warns you if a sequence higher in the list would take the cart first.
+To check an audience before relying on it, use **Try It With a Real Cart** on the sequence page and choose one of the store's incomplete carts. Abandoned Cart tells you whether the cart matches and why, and warns you if a sequence higher in the list would take the cart first. A sequence that's off is checked as if it were on in its current place in the list, so you can try a new sequence before switching it on.
 
 ## Timing
 
