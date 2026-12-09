@@ -62,6 +62,17 @@ class Customers extends Component
         return $row ? new Customer($row) : null;
     }
 
+    /**
+     * Every customer record linked to a user account. Records are kept per email address, so an account whose email
+     * address has changed can have one for each address it has used.
+     */
+    public function getCustomersByUserId(int $userId): array
+    {
+        $rows = $this->_createCustomerQuery()->where(['userId' => $userId])->orderBy(['id' => SORT_ASC])->all();
+
+        return array_map(fn(array $row): Customer => new Customer($row), $rows);
+    }
+
     public function getOrCreateCustomer(string $email, ?int $userId = null): Customer
     {
         $customer = $this->getCustomerByEmail($email);

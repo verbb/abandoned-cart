@@ -6,7 +6,7 @@ The form needs a page that only signed-in customers can reach, such as the accou
 
 ## Read the Customer's Current Preference
 
-`craft.abandonedCart.getCurrentCustomer()` returns Abandoned Cart's record for the signed-in customer, matched by their account or their email address. It returns `null` when nobody is signed in, or when the customer has never abandoned a cart and so has no record yet. A customer without a record can be emailed, so treat `null` as reminders being on.
+`craft.abandonedCart.getCurrentCustomer()` returns Abandoned Cart's record for the signed-in customer, matched by the email address on their account. That's the address Commerce gives their carts. It returns `null` when nobody is signed in, or when there's no record for that address yet, such as for a customer who has never abandoned a cart. A customer without a record can be emailed, so treat `null` as reminders being on.
 
 The record's `status` is one of:
 
@@ -65,6 +65,8 @@ The `requireLogin` tag sends signed-out visitors to your login page first. The a
 Sign in to your site as a customer, open the page, clear the checkbox and save. The page shows "We won't email you about carts you leave behind." In the control panel, the customer's status under **Abandoned Carts → Customers** changes to **Unsubscribed**, and any cart of theirs that was in recovery stops receiving emails.
 
 Tick the checkbox and save again. The page shows "We'll remind you about carts you leave behind.", and the customer's status returns to **Can be emailed**. Carts they abandon from now on can enter a sequence again.
+
+Abandoned Cart keeps one customer record per email address, so a customer who changes the email address on their account can have a record for each address. The form always changes the record for the address the account uses now, which is where their carts go from then on. Turning reminders off also stops emails for any cart they left under an earlier address that's still in recovery. The earlier addresses' own statuses aren't changed.
 
 If staff have added the customer to Do Not Email, the form isn't shown. Should the action receive a request for such a customer anyway, it refuses with "Your cart reminder preference can't be changed here. Please contact us." If custom code on your site refuses the change, such as a module listening to the [`beforeChangeStatus` event](../developers/events.md#the-beforechangestatus-event), the page shows "Your cart reminder preference couldn't be saved." instead.
 

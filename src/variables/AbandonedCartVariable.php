@@ -23,13 +23,15 @@ class AbandonedCartVariable
     }
 
     /**
-     * The signed-in customer's Abandoned Cart record, for account pages that let them manage reminder emails.
+     * The signed-in customer's Abandoned Cart record, for account pages that let them manage reminder emails. It's the
+     * record for the account's current email address, which their carts are filed under, not one left linked to the
+     * account from an address it used before.
      */
     public function getCurrentCustomer(): ?Customer
     {
         $user = Craft::$app->getUser()->getIdentity();
 
-        return $user ? AbandonedCart::$plugin->getCustomers()->getCustomerByUser($user) : null;
+        return $user?->email ? AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($user->email) : null;
     }
 
     public function getSettings(): Settings

@@ -1,14 +1,51 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\PreferencesController;
 use verbb\abandonedcart\events\CustomerEvent;
 use verbb\abandonedcart\events\CustomerStatusEvent;
 use verbb\abandonedcart\models\Customer;
+use verbb\abandonedcart\models\Recovery;
 use verbb\abandonedcart\services\Customers;
+use verbb\abandonedcart\variables\AbandonedCartVariable;
 
 use craft\elements\User;
+use craft\web\Request;
+use craft\web\Response;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
+
+/**
+ * Runs `$callback` as `$user` during a front-end JSON POST with `$body`, as the account preference form sends it.
+ */
+function signedInAs(User $user, callable $callback, array $body = []): mixed
+{
+    $app = Craft::$app;
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setBodyParams($body);
+    $request->getHeaders()->set('Accept', 'application/json')->set('X-Http-Method-Override', 'POST');
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+
+    $app->set('request', $request);
+    $app->set('response', new Response());
+    $app->getUser()->setIdentity($user);
+
+    try {
+        return $callback();
+    } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+}
+
+function saveReminderPreference(User $user, bool $emails): Response
+{
+    return signedInAs($user, fn() => (new PreferencesController('preferences', AbandonedCart::$plugin))->actionSave(), ['emails' => $emails ? '1' : '0']);
+}
 
 it('finds one customer per email, whatever its case', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
@@ -174,6 +211,42 @@ it('lets customers turn reminders back on from their account, but not staff', fu
     expect($customers->changeStatus($customer, Customer::STATUS_ACTIVE, Customer::SOURCE_STAFF))->toBeFalse()
         ->and($customers->changeStatus($customer, Customer::STATUS_ACTIVE, Customer::SOURCE_ACCOUNT))->toBeTrue()
         ->and($customers->getCustomerById($customer->id)->status)->toBe(Customer::STATUS_ACTIVE);
+});
+
+it('applies the account reminder preference to the account’s current email after it changes', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $user = new User(['email' => 'moving.house@example.test', 'username' => 'moving.house@example.test']);
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    // A cart left before the change files the account under its old address.
+    $this->createCart('moving.house@example.test');
+    $recoveries->run();
+    $old = $customers->getCustomerByEmail('moving.house@example.test');
+    $oldRecovery = $recoveries->getRecoveriesByCustomerId($old->id)[0];
+
+    $user->email = 'new.address@example.test';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    expect(saveReminderPreference($user, false)->getIsSuccessful())->toBeTrue();
+    $current = signedInAs($user, fn() => (new AbandonedCartVariable())->getCurrentCustomer());
+
+    expect($current?->email)->toBe('new.address@example.test')
+        ->and($current?->status)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($recoveries->getRecoveryById($oldRecovery->id)->endReason)->toBe(Recovery::END_UNSUBSCRIBED)
+        // The earlier address may now be someone else's, so its own status isn't changed.
+        ->and($customers->getCustomerById($old->id)->status)->toBe(Customer::STATUS_ACTIVE);
+
+    // The next cart is under the new address, and isn't emailed.
+    $this->createCart('new.address@example.test');
+    $before = $this->sentMailCount();
+
+    expect($recoveries->run())->toMatchArray(['enrolled' => 0, 'skipped' => 1])
+        ->and($this->sentMailCount())->toBe($before);
+
+    expect(saveReminderPreference($user, true)->getIsSuccessful())->toBeTrue()
+        ->and($customers->getCustomerByEmail('new.address@example.test')->status)->toBe(Customer::STATUS_ACTIVE);
 });
 
 it('keeps an unsubscribed customer unsubscribed when they come off Do Not Email', function() {
