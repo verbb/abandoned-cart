@@ -54,6 +54,12 @@ class Settings extends Model
             $values['blockedDomains'] = StringHelper::split($values['blockedDomains'], "\n");
         }
 
+        // `App::env()` returns null for an unset variable, and Craft's typecasting skips this union-typed property, so a
+        // null from the config file would fail to assign. An unset variable means sending isn't paused.
+        if (is_array($values) && array_key_exists('deliveryPaused', $values) && $values['deliveryPaused'] === null) {
+            $values['deliveryPaused'] = false;
+        }
+
         parent::setAttributes($values, $safeOnly);
     }
 
