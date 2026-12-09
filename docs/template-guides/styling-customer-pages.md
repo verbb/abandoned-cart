@@ -39,7 +39,7 @@ If your layout's main block has a different name, such as `main`, add a `content
 {% endblock %}
 ```
 
-Your layout is rendered without the variables a normal page has, such as `entry`. If the layout or its partials use one, give it a fallback, such as `{{ entry.title ?? siteName }}`, so the customer pages don't cause an error. Craft's global variables, such as `siteName`, `siteUrl` and `currentUser`, are available as usual.
+Your layout is rendered without the variables a normal page has, such as `entry`. If the layout or its partials use one, give it a fallback, such as `{{ entry.title ?? siteName }}`, so the customer pages don't cause an error. Craft's global variables, such as `siteName`, `siteUrl` and `currentUser`, are available as usual. CSS, JavaScript and head tags your layout registers, such as with `{% css %}`, `{% js %}` or an asset bundle, are output as they are on your other pages.
 
 ## Choose the Template
 

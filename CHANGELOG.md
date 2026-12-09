@@ -47,6 +47,7 @@
 - Fixed a sequence’s emails showing “Not sent yet” when they had been sent, but not in the last 30 days.
 - Fixed the Overview funnel’s See why link listing every skipped cart ever recorded, rather than the skipped carts from the selected period that its count refers to.
 - Fixed a cart restored from a link in an email sent by Abandoned Cart 4 not counting as a click on that email, for links followed from now on, so its recovery showed **Bought without clicking** and its history read “Cart restored from email ’s link”.
+- Fixed customer pages shown inside a Page Template missing the CSS, JavaScript and head tags the layout registers, such as with `{% css %}`, `{% js %}` or an asset bundle.
 
 ## 5.0.2 - 2026-11-29
 

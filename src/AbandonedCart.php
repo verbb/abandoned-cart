@@ -16,6 +16,7 @@ use craft\events\DefineEditUserScreensEvent;
 use craft\base\Plugin;
 use craft\console\Application as ConsoleApplication;
 use craft\events\PluginEvent;
+use craft\events\RegisterTemplateRootsEvent;
 use craft\events\RegisterUrlRulesEvent;
 use craft\events\RegisterUserPermissionsEvent;
 use craft\helpers\UrlHelper;
@@ -24,6 +25,7 @@ use craft\services\ProjectConfig;
 use craft\services\UserPermissions;
 use craft\web\twig\variables\CraftVariable;
 use craft\web\UrlManager;
+use craft\web\View;
 
 use yii\base\Event;
 
@@ -71,6 +73,8 @@ class AbandonedCart extends Plugin
         if (Craft::$app->getRequest()->getIsCpRequest()) {
             $this->_registerCpRoutes();
             $this->_registerUserScreen();
+        } else {
+            $this->_registerSiteTemplateRoots();
         }
 
         if (Craft::$app instanceof ConsoleApplication) {
@@ -211,6 +215,15 @@ class AbandonedCart extends Plugin
 
             // Links in emails sent by 4.x.
             $event->rules['abandoned-cart-restore'] = 'abandoned-cart/recovery/restore-legacy';
+        });
+    }
+
+    private function _registerSiteTemplateRoots(): void
+    {
+        // Only the customer pages' wrapper, which is private, so it can be rendered as a site page. Control panel requests
+        // don't register it, so it isn't offered in template suggestions such as the Page Template setting's.
+        Event::on(View::class, View::EVENT_REGISTER_SITE_TEMPLATE_ROOTS, function(RegisterTemplateRootsEvent $event) {
+            $event->roots['abandoned-cart'] = $this->getBasePath() . '/templates/_special/site';
         });
     }
 

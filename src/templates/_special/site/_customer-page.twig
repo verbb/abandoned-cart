@@ -1,0 +1,8 @@
+{#
+    Customer pages inside the Page Template set in Settings. The plugin registers this folder as a site template root,
+    so the page can be rendered like the site's own pages, which outputs the CSS, JS and head tags the layout registers.
+    The underscore keeps it from being requested as a page.
+#}
+{% extends layout %}
+
+{% block content %}{{ body | raw }}{% endblock %}
