@@ -126,6 +126,66 @@ it('renders site templates with the Twig globals of the cart’s own site, which
     }
 });
 
+it('generates image transforms in a site template, so the email links to the transformed file', function() {
+    $generalConfig = Craft::$app->getConfig()->getGeneral();
+    $root = Craft::getAlias('@webroot') . '/email-images-' . bin2hex(random_bytes(4));
+    $templatePath = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/thumbnail.twig';
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $fsService = Craft::$app->getFs();
+    $volumes = Craft::$app->getVolumes();
+
+    // Craft's default, where a transform that hasn't been generated yet gets a temporary action URL.
+    expect($generalConfig->generateTransformsBeforePageLoad)->toBeFalse();
+
+    $fs = $fsService->createFilesystem([
+        'type' => craft\fs\Local::class,
+        'name' => 'Email Images',
+        'handle' => 'emailImages',
+        'hasUrls' => true,
+        'url' => 'https://shop.test/uploads',
+        'settings' => ['path' => $root],
+    ]);
+    expect($fsService->saveFilesystem($fs))->toBeTrue();
+
+    $volume = new craft\models\Volume(['name' => 'Email Images', 'handle' => 'emailImages', 'fsHandle' => 'emailImages', 'transformFsHandle' => 'emailImages']);
+    expect($volumes->saveVolume($volume))->toBeTrue();
+
+    try {
+        $image = imagecreatetruecolor(600, 400);
+        imagefill($image, 0, 0, imagecolorallocate($image, 140, 90, 50));
+        $tempFile = Craft::$app->getPath()->getTempPath() . '/abandoned-cart-wallet.png';
+        imagepng($image, $tempFile);
+
+        $asset = new craft\elements\Asset();
+        $asset->tempFilePath = $tempFile;
+        $asset->filename = 'wallet.png';
+        $asset->newFolderId = Craft::$app->getAssets()->getRootFolderByVolumeId($volume->id)->id;
+        $asset->volumeId = $volume->id;
+        $asset->setScenario(craft\elements\Asset::SCENARIO_CREATE);
+        expect(Craft::$app->getElements()->saveElement($asset))->toBeTrue();
+
+        @mkdir(dirname($templatePath), 0775, true);
+        file_put_contents($templatePath, '<img src="{{ craft.assets.id(' . $asset->id . ').one().getUrl({ width: 120, height: 120 }) }}">');
+        $template = new EmailTemplate(['name' => 'Thumbnail', 'handle' => 'thumbnail', 'htmlTemplate' => '_emails/thumbnail']);
+        $templates->saveTemplate($template);
+
+        $rendered = renderEmail(['emailTemplateId' => $template->id]);
+
+        expect($rendered->html)->toBe('<img src="https://shop.test/uploads/_120x120_crop_center-center_none/wallet.png">')
+            ->and(is_file($root . '/_120x120_crop_center-center_none/wallet.png'))->toBeTrue()
+            ->and($generalConfig->generateTransformsBeforePageLoad)->toBeFalse();
+    } finally {
+        if ($thumbnail = $templates->getTemplateByHandle('thumbnail')) {
+            $templates->deleteTemplate($thumbnail);
+        }
+
+        $volumes->deleteVolume($volumes->getVolumeByHandle('emailImages'));
+        $fsService->removeFilesystem($fsService->getFilesystemByHandle('emailImages'));
+        @unlink($templatePath);
+        craft\helpers\FileHelper::removeDirectory($root);
+    }
+});
+
 it('renders Twig carried over in 4.x subjects inside the sandbox', function() {
     $rendered = renderEmail(['subject' => 'Still deciding, {{ "friend" | upper }}?']);
 

@@ -55,8 +55,14 @@ class EmailRenderer extends Component
         $originalSite = $sites->getCurrentSite();
         $cartSite = $cart->siteId ? $sites->getSiteById($cart->siteId) : null;
         $originalSiteTwig = null;
+        $generalConfig = Craft::$app->getConfig()->getGeneral();
+        $originalGenerateTransforms = $generalConfig->generateTransformsBeforePageLoad;
 
         try {
+            // Generate image transforms now, as Craft and Commerce do for their emails. Otherwise a transform that doesn't
+            // exist yet gets a temporary action URL, which breaks in the sent email once Craft's transform index is cleared.
+            $generalConfig->generateTransformsBeforePageLoad = true;
+
             // Templates see the cart's own site, so `siteUrl`, `currentSite` and site-specific content are right.
             if ($cartSite) {
                 $sites->setCurrentSite($cartSite);
@@ -102,6 +108,7 @@ class EmailRenderer extends Component
             $sites->setCurrentSite($originalSite);
             Craft::$app->language = $originalLanguage;
             $this->_restoreLocaleComponents($originalLocale);
+            $generalConfig->generateTransformsBeforePageLoad = $originalGenerateTransforms;
         }
 
         return new RenderedEmail([
