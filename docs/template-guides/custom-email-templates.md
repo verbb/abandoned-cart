@@ -87,6 +87,7 @@ Your template receives these variables, whether it's rendering a real email, a p
 | `previewText` | The email's preview text, with tokens replaced. |
 | `heading` | The email's heading, with tokens replaced. |
 | `message` | The email's message as HTML, with tokens replaced. Blank lines in the editor become paragraphs. |
+| `messageText` | The email's message as plain text, with tokens replaced, for a plain text template. Paragraphs are separated by blank lines. |
 | `buttonLabel` | The button label, or "Return to your cart" when the email doesn't set one. |
 | `discountCode` | The email's discount code, or `null`. |
 | `recoverUrl` | The link that restores the customer's cart. |
@@ -145,13 +146,13 @@ Previews and tests with the sample cart have no `order`, so the `else` branch sh
 
 ## The Plain Text Template
 
-A plain text template receives the same variables. If you copied the bundled design, it's in `templates/_emails/abandoned-cart/text.twig`. To write your own, replace that file's contents with something like this. It turns off Twig's HTML escaping, because plain text has no markup to protect, and converts `message` from HTML to text by turning each paragraph end into a blank line before removing the tags:
+A plain text template receives the same variables. If you copied the bundled design, it's in `templates/_emails/abandoned-cart/text.twig`. To write your own, replace that file's contents with something like this. It turns off Twig's HTML escaping, because plain text has no markup to protect, and outputs `messageText` rather than `message`. `message` is HTML, so characters such as apostrophes and ampersands are encoded in it, while `messageText` holds them as the editor typed them:
 
 ```twig
 {% autoescape false %}
 {{ heading }}
 
-{{ message | replace({'</p>': "\n\n"}) | striptags | trim }}
+{{ messageText }}
 
 {% for item in cart.items %}
 - {{ item.title }} × {{ item.qty }}: {{ cart.formatMoney(item.subtotal) }}

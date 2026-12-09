@@ -218,9 +218,15 @@ class EmailRenderer extends Component
         $templates = AbandonedCart::$plugin->getTemplates();
         $message = $templates->renderTokens((string)$email->message, $tokens);
 
-        // A message without markup is plain text from the editor or the 4.x upgrade, so keep its paragraphs.
+        // A message without markup is plain text from the editor or the 4.x upgrade, so keep its paragraphs. Plain text
+        // templates get `messageText` as well, because Twig can strip the HTML version's tags but can't decode the
+        // entities that encoding leaves, such as `&#039;` for an apostrophe.
         if ($message !== '' && $message === strip_tags($message)) {
-            $message = implode('', array_map(static fn(string $paragraph): string => '<p>' . nl2br(Html::encode(trim($paragraph))) . '</p>', preg_split('/\n\s*\n/', trim($message)) ?: []));
+            $paragraphs = array_map('trim', preg_split('/\n\s*\n/', trim(str_replace(["\r\n", "\r"], "\n", $message))) ?: []);
+            $messageText = implode("\n\n", $paragraphs);
+            $message = implode('', array_map(static fn(string $paragraph): string => '<p>' . nl2br(Html::encode($paragraph)) . '</p>', $paragraphs));
+        } else {
+            $messageText = $this->htmlToText($message);
         }
 
         $recoverUrl = $urls['recoverUrl'] ?? '#';
@@ -232,6 +238,7 @@ class EmailRenderer extends Component
             'previewText' => $previewText,
             'heading' => $templates->renderTokens((string)$email->heading, $tokens),
             'message' => Template::raw($message),
+            'messageText' => $messageText,
             'buttonLabel' => $templates->renderTokens((string)($email->buttonLabel ?: Craft::t('abandoned-cart', 'Return to your cart')), $tokens),
             'discountCode' => $email->discountCode,
             'cart' => $cart,
@@ -257,6 +264,11 @@ class EmailRenderer extends Component
             $event = new DefineEmailVariablesEvent(['email' => $email, 'cart' => $cart, 'order' => $order, 'variables' => $variables]);
             $this->trigger(self::EVENT_DEFINE_VARIABLES, $event);
             $variables = $event->variables;
+
+            // A listener that changes only `message` still sees its change in the plain text version.
+            if ((string)($variables['message'] ?? '') !== $message && ($variables['messageText'] ?? null) === $messageText) {
+                $variables['messageText'] = $this->htmlToText((string)($variables['message'] ?? ''));
+            }
         }
 
         return $variables;

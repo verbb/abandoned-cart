@@ -1,7 +1,7 @@
 {% autoescape false %}
 {{ heading }}
 
-{{ message | replace({'</p>': "\n\n", '<br>': "\n", '<br />': "\n"}) | striptags | trim }}
+{{ messageText }}
 
 {% for item in cart.items %}
 - {{ item.title }}{{ item.description ? ' (' ~ item.description ~ ')' }} × {{ item.qty }}: {{ cart.formatMoney(item.subtotal) }}

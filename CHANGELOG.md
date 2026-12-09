@@ -25,6 +25,7 @@
 - Fixed Commerce’s cart purge, the history purge and Delete Customer getting slower as cart history grew on PostgreSQL.
 - Fixed the Carts and Customers screens getting slower as cart history built up. The Carts list now reads only the carts up to the page it shows, and the Customers list reads the history once per page instead of twice.
 - Fixed customers disappearing from the Customers screen, its counts and search once Keep History For removed their last cart, which left their status and Delete Customer out of reach.
+- Fixed the plain text version of recovery emails showing HTML entities such as `&#039;` and `&amp;` for apostrophes, ampersands and quotes in the email’s message, and doubling single line breaks. Plain text templates can now output the new `messageText` variable, so if you’ve copied the bundled templates, replace the `message | replace(…) | striptags` line in `text.twig` with `{{ messageText }}`.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

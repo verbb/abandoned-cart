@@ -168,3 +168,71 @@ it('formats money in each email’s own language and restores the app formatter 
         ->and(Craft::$app->getFormatter())->toBe($formatter)
         ->and(Craft::$app->language)->toBe($language);
 });
+
+it('gives the plain text version the message as typed, without HTML entities', function() {
+    $cart = CartSummary::sample();
+    $cart->firstName = "O'Brien";
+    $rendered = renderEmail(['message' => "Don't forget your cart, {firstName} & we've saved it for you. \"Smith & Co\"\n\nThanks,\nThe team"], $cart);
+
+    expect($rendered->html)->toContain('<p>Don&#039;t forget your cart, O&#039;Brien &amp; we&#039;ve saved it for you. &quot;Smith &amp; Co&quot;</p>')
+        ->and($rendered->text)->toContain("Don't forget your cart, O'Brien & we've saved it for you. \"Smith & Co\"\n\nThanks,\nThe team\n")
+        ->and($rendered->text)->not->toContain('&#039;')
+        ->and($rendered->text)->not->toContain('&amp;');
+
+    // A message that already holds markup is converted the same way as a template without a plain text template.
+    $rendered = renderEmail(['message' => '<p>Tom &amp; Jerry&#039;s <a href="https://shop.test/sale">sale</a></p><p>See you soon</p>']);
+
+    expect($rendered->text)->toContain("Tom & Jerry's sale (https://shop.test/sale)\n\nSee you soon\n");
+});
+
+it('renders the plain text template from the custom email templates guide without HTML entities', function() {
+    $directory = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/guide';
+    @mkdir($directory, 0775, true);
+    file_put_contents($directory . '/html.twig', '<h1>{{ heading }}</h1>{{ message }}');
+    file_put_contents($directory . '/text.twig', <<<'TWIG'
+{% autoescape false %}
+{{ heading }}
+
+{{ messageText }}
+
+{% for item in cart.items %}
+- {{ item.title }} × {{ item.qty }}: {{ cart.formatMoney(item.subtotal) }}
+{% endfor %}
+
+{{ buttonLabel }}: {{ recoverUrl }}
+
+{{ 'Unsubscribe from cart reminders' | t }}: {{ unsubscribeUrl }}
+{% endautoescape %}
+TWIG);
+
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'Guide', 'handle' => 'guide', 'htmlTemplate' => '_emails/guide/html', 'textTemplate' => '_emails/guide/text']);
+    $templates->saveTemplate($template);
+
+    try {
+        $rendered = renderEmail(['emailTemplateId' => $template->id, 'message' => "Don't forget your cart, {firstName} & we've saved it.\n\nThanks,\nThe team"]);
+
+        expect($rendered->text)->toContain("Don't forget your cart, Amelia & we've saved it.\n\nThanks,\nThe team\n");
+    } finally {
+        $templates->deleteTemplate($templates->getTemplateByHandle('guide'));
+        @unlink($directory . '/html.twig');
+        @unlink($directory . '/text.twig');
+        @rmdir($directory);
+    }
+});
+
+it('keeps a message changed by a defineVariables listener in the plain text version', function() {
+    $handler = function(verbb\abandonedcart\events\DefineEmailVariablesEvent $event) {
+        $event->variables['message'] = craft\helpers\Template::raw($event->variables['message'] . '<p>Free returns &amp; exchanges.</p>');
+    };
+
+    yii\base\Event::on(verbb\abandonedcart\services\EmailRenderer::class, verbb\abandonedcart\services\EmailRenderer::EVENT_DEFINE_VARIABLES, $handler);
+
+    try {
+        $rendered = renderEmail([]);
+
+        expect($rendered->text)->toContain("Hi Amelia,\n\nYour cart is still waiting.\n\nFree returns & exchanges.\n");
+    } finally {
+        yii\base\Event::off(verbb\abandonedcart\services\EmailRenderer::class, verbb\abandonedcart\services\EmailRenderer::EVENT_DEFINE_VARIABLES, $handler);
+    }
+});
