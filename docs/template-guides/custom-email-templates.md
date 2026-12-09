@@ -14,7 +14,7 @@ Start from a copy of the bundled design, so you begin with something that alread
 4. Switch on **Copy Templates**.
 5. Save the template.
 
-Abandoned Cart copies the bundled design to `templates/_emails/abandoned-cart/html.twig` and `templates/_emails/abandoned-cart/text.twig` in your Craft project. It never overwrites a file that already exists, so if you've created these files yourself, they're left alone.
+Abandoned Cart copies the bundled design to `templates/_emails/abandoned-cart/html.twig` and `templates/_emails/abandoned-cart/text.twig` in your Craft project. It never overwrites a file that already exists, so if you've created these files yourself, they're left alone. That includes a template saved with another extension, such as `html.html` instead of `html.twig`, so Craft keeps using your file. If your site's [`defaultTemplateExtensions`](https://craftcms.com/docs/5.x/reference/config/general.html#defaulttemplateextensions) setting leaves out `twig`, the copies use the first extension it lists instead.
 
 To use the template, open an email on the sequence page and choose **Branded** for **Email Template**, or make **Branded** the default on the Email Templates screen so every email that doesn't choose a template uses it. The preview beside the email shows your template straight away. It doesn't watch the file, so after you edit `html.twig`, choose a different cart from **Previewing with** or reopen the email to see your change.
 

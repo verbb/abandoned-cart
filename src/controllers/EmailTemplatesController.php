@@ -9,7 +9,6 @@ use verbb\abandonedcart\services\EmailRenderer;
 use Craft;
 use craft\db\Query;
 use craft\helpers\FileHelper;
-use craft\helpers\StringHelper;
 
 use yii\web\NotFoundHttpException;
 use yii\web\Response;
@@ -121,19 +120,40 @@ class EmailTemplatesController extends BaseAdminController
     {
         $source = Craft::getAlias('@verbb/abandonedcart/templates/_special/email');
         $siteTemplates = Craft::$app->getPath()->getSiteTemplatesPath();
+        $general = Craft::$app->getConfig()->getGeneral();
+
+        // Craft finds a template by its exact name first, then by trying each of these extensions in turn.
+        $extensions = $general->defaultTemplateExtensions;
         $targets = [
             'html.twig' => $template->htmlTemplate,
             'text.twig' => $template->textTemplate,
         ];
 
         foreach ($targets as $file => $path) {
-            if (!$path) {
+            $path = trim((string)$path, '/');
+
+            if ($path === '') {
                 continue;
             }
 
-            $destination = $siteTemplates . '/' . ltrim(StringHelper::removeRight($path, '.twig'), '/') . '.twig';
+            // Leave a template someone has already written alone, whatever its extension. A `.twig` copy beside their
+            // `.html` file would be found first and quietly replace it. Only the root folder matters: a site's own
+            // folder is checked before the root, so a copy can't hide a file there.
+            if ($this->_hasTemplateFile($siteTemplates . '/' . $path, $extensions, $general->indexTemplateFilenames)) {
+                continue;
+            }
 
-            // Never overwrite a template someone has already written.
+            // Keep a template extension given in the path, otherwise add the site's first one so the path as entered
+            // finds the copy. With no extensions set, Craft only tries the exact name, so the path is used as it is.
+            $extension = pathinfo($path, PATHINFO_EXTENSION);
+
+            if ($extensions && $extension !== 'twig' && !in_array($extension, $extensions, true)) {
+                $path .= '.' . $extensions[0];
+            }
+
+            $destination = $siteTemplates . '/' . $path;
+
+            // Never overwrite a file, even one Craft wouldn't use for this path.
             if (is_file($destination)) {
                 continue;
             }
@@ -141,5 +161,32 @@ class EmailTemplatesController extends BaseAdminController
             FileHelper::createDirectory(dirname($destination));
             copy($source . '/' . $file, $destination);
         }
+    }
+
+    /**
+     * Returns whether the root templates folder, where copies are written, already has a file Craft would use for this
+     * path. It tries the same files as Craft, in its order: the exact name, each extension, then each index file.
+     */
+    private function _hasTemplateFile(string $base, array $extensions, array $indexFilenames): bool
+    {
+        $candidates = [$base];
+
+        foreach ($extensions as $extension) {
+            $candidates[] = $base . '.' . $extension;
+        }
+
+        foreach ($indexFilenames as $filename) {
+            foreach ($extensions as $extension) {
+                $candidates[] = $base . '/' . $filename . '.' . $extension;
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -1,8 +1,13 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\EmailTemplatesController;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\EmailTemplate;
+
+use craft\helpers\FileHelper;
+use craft\helpers\StringHelper;
+use craft\web\View;
 
 // Project config keeps its own copy of what it has applied, so these tests clean up through the service instead of a
 // rolled-back transaction, which would leave the two out of step.
@@ -182,5 +187,120 @@ it('saves an email that still names a deleted template with the default template
         }
 
         restoreDefaultTemplate();
+    }
+});
+
+/**
+ * Makes a folder of the site's templates that only this test uses. Returns it relative to the templates folder and as a
+ * full path.
+ */
+function copyTestFolder(): array
+{
+    $folder = '_emails/copy-' . StringHelper::randomString(8);
+    $dir = Craft::$app->getPath()->getSiteTemplatesPath() . '/' . $folder;
+    FileHelper::createDirectory($dir);
+
+    return [$folder, $dir];
+}
+
+/**
+ * Runs Copy Templates for a new template's paths. It's called directly because the console test app has no session for
+ * the flash message actionSave() sets.
+ */
+function copyBundledTemplates(array $paths): void
+{
+    $template = new EmailTemplate(array_merge(['name' => 'Copied', 'handle' => 'copied'], $paths));
+    $copy = new ReflectionMethod(EmailTemplatesController::class, '_copyBundledTemplates');
+    $copy->invoke(new EmailTemplatesController('email-templates', AbandonedCart::$plugin), $template);
+}
+
+it('doesn’t hide an existing .html template behind a copied .twig file', function() {
+    [$folder, $dir] = copyTestFolder();
+
+    try {
+        // A 4.x site's own email template, written as .html like 4.x's bundled ones were.
+        file_put_contents($dir . '/first.html', '<h1>MY OWN TEMPLATE</h1>');
+
+        copyBundledTemplates(['htmlTemplate' => $folder . '/first', 'textTemplate' => $folder . '/text']);
+
+        expect(is_file($dir . '/first.twig'))->toBeFalse()
+            ->and(file_get_contents($dir . '/first.html'))->toBe('<h1>MY OWN TEMPLATE</h1>')
+            ->and(Craft::$app->getView()->resolveTemplate($folder . '/first', View::TEMPLATE_MODE_SITE))->toBe($dir . '/first.html')
+            // A path with no file of its own still gets the bundled design.
+            ->and(is_file($dir . '/text.twig'))->toBeTrue();
+    } finally {
+        FileHelper::removeDirectory($dir);
+    }
+});
+
+it('reads a template path the way Craft does when copying', function() {
+    [$folder, $dir] = copyTestFolder();
+
+    try {
+        file_put_contents($dir . '/first.html', '<h1>MY OWN TEMPLATE</h1>');
+        FileHelper::createDirectory($dir . '/landing');
+        file_put_contents($dir . '/landing/index.html', '<h1>MY OWN INDEX</h1>');
+
+        // A path with its extension, as the template autosuggest offers it, and a folder with an index template.
+        copyBundledTemplates(['htmlTemplate' => $folder . '/first.html', 'textTemplate' => $folder . '/landing']);
+        // A trailing slash, which Craft ignores.
+        copyBundledTemplates(['htmlTemplate' => $folder . '/branded/']);
+
+        expect(is_file($dir . '/first.html.twig'))->toBeFalse()
+            ->and(file_get_contents($dir . '/first.html'))->toBe('<h1>MY OWN TEMPLATE</h1>')
+            ->and(is_file($dir . '/landing.twig'))->toBeFalse()
+            ->and(is_file($dir . '/branded.twig'))->toBeTrue()
+            ->and(is_file($dir . '/branded/.twig'))->toBeFalse();
+    } finally {
+        FileHelper::removeDirectory($dir);
+    }
+});
+
+it('copies to the root templates folder when only a site’s own folder has the template', function() {
+    // Craft looks in the current site's folder before the root, so the root copy can't hide this file, and other sites
+    // still need the copy.
+    $siteDir = Craft::$app->getPath()->getSiteTemplatesPath() . '/' . Craft::$app->getSites()->getPrimarySite()->handle;
+    $hadSiteDir = is_dir($siteDir);
+    [$folder, $dir] = copyTestFolder();
+
+    try {
+        FileHelper::createDirectory($siteDir . '/' . $folder);
+        file_put_contents($siteDir . '/' . $folder . '/html.twig', '<h1>MY SITE TEMPLATE</h1>');
+
+        copyBundledTemplates(['htmlTemplate' => $folder . '/html']);
+
+        expect(is_file($dir . '/html.twig'))->toBeTrue()
+            ->and(file_get_contents($siteDir . '/' . $folder . '/html.twig'))->toBe('<h1>MY SITE TEMPLATE</h1>')
+            ->and(Craft::$app->getView()->resolveTemplate($folder . '/html', View::TEMPLATE_MODE_SITE))->toBe($siteDir . '/' . $folder . '/html.twig');
+    } finally {
+        FileHelper::removeDirectory($dir);
+        FileHelper::removeDirectory($hadSiteDir ? $siteDir . '/' . $folder : $siteDir);
+    }
+});
+
+it('copies templates where a site that leaves out .twig can find them', function() {
+    $general = Craft::$app->getConfig()->getGeneral();
+    $extensions = $general->defaultTemplateExtensions;
+    [$folder, $dir] = copyTestFolder();
+
+    try {
+        $general->defaultTemplateExtensions = ['html'];
+        copyBundledTemplates(['htmlTemplate' => $folder . '/html', 'textTemplate' => $folder . '/text.twig']);
+
+        $view = Craft::$app->getView();
+
+        expect($view->resolveTemplate($folder . '/html', View::TEMPLATE_MODE_SITE))->toBe($dir . '/html.html')
+            // An extension in the path is kept, since Craft finds a template by its exact name first.
+            ->and($view->resolveTemplate($folder . '/text.twig', View::TEMPLATE_MODE_SITE))->toBe($dir . '/text.twig')
+            ->and(is_file($dir . '/html.twig'))->toBeFalse();
+
+        // With no extensions, Craft only tries the exact name, so the copy goes there.
+        $general->defaultTemplateExtensions = [];
+        copyBundledTemplates(['htmlTemplate' => $folder . '/plain']);
+
+        expect($view->resolveTemplate($folder . '/plain', View::TEMPLATE_MODE_SITE))->toBe($dir . '/plain');
+    } finally {
+        $general->defaultTemplateExtensions = $extensions;
+        FileHelper::removeDirectory($dir);
     }
 });
