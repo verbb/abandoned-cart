@@ -104,7 +104,7 @@ class SequencesController extends BaseCpController
         ]);
     }
 
-    public function actionCreate(): Response
+    public function actionCreate(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);
@@ -218,7 +218,7 @@ class SequencesController extends BaseCpController
         return $this->asSuccess(Craft::t('abandoned-cart', 'Order saved. It applies to new carts straight away.'));
     }
 
-    public function actionDelete(): Response
+    public function actionDelete(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);

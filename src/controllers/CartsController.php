@@ -212,7 +212,7 @@ class CartsController extends BaseCpController
         ]);
     }
 
-    public function actionSendNow(): Response
+    public function actionSendNow(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);
@@ -227,7 +227,7 @@ class CartsController extends BaseCpController
         };
     }
 
-    public function actionRetry(): Response
+    public function actionRetry(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);

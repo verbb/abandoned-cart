@@ -117,7 +117,7 @@ class OverviewController extends BaseCpController
         ]);
     }
 
-    public function actionSendTests(): Response
+    public function actionSendTests(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);

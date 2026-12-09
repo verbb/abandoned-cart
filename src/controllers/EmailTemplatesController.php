@@ -99,7 +99,7 @@ class EmailTemplatesController extends BaseAdminController
         return $this->asSuccess(Craft::t('abandoned-cart', '“{name}” is now the default template.', ['name' => $template->name]));
     }
 
-    public function actionDelete(): Response
+    public function actionDelete(): ?Response
     {
         $this->requirePostRequest();
 

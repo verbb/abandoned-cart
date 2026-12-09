@@ -206,7 +206,7 @@ class CustomersController extends BaseCpController
         return $this->asSuccess(Craft::t('abandoned-cart', '{email} can be emailed again.', ['email' => $customer->email]));
     }
 
-    public function actionDelete(): Response
+    public function actionDelete(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_DELETE_CUSTOMERS);

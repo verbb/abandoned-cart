@@ -78,7 +78,7 @@ class SystemStatusController extends BaseCpController
         ]);
     }
 
-    public function actionRun(): Response
+    public function actionRun(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);
