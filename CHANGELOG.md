@@ -10,6 +10,7 @@
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.
+- Fixed prices in recovery emails, previews and test sends not always being formatted for the email’s language. On multi-language stores they could follow whichever cart was sent first in a run, or the signed-in user’s formatting locale.
 
 ## 5.0.2 - 2026-11-29
 

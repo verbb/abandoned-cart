@@ -1,9 +1,13 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\events\ResolveLanguageEvent;
 use verbb\abandonedcart\models\CartSummary;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\EmailTemplate;
+use verbb\abandonedcart\services\EmailRenderer;
+
+use yii\base\Event;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -59,4 +63,42 @@ it('renders Twig carried over in 4.x subjects inside the sandbox', function() {
     $rendered = renderEmail(['subject' => 'Still deciding, {{ "friend" | upper }}?']);
 
     expect($rendered->subject)->toBe('Still deciding, FRIEND?');
+});
+
+it('formats money in each email’s own language and restores the app formatter afterwards', function() {
+    // A cron run or Run Now has usually created the app formatter before the first email renders.
+    $formatter = Craft::$app->getFormatter();
+    $language = Craft::$app->language;
+    $cart = new CartSummary([
+        'email' => 'kunde@example.test',
+        'currency' => 'EUR',
+        'total' => 1234.5,
+        'subtotal' => 1234.5,
+        'itemCount' => 1,
+        'items' => [['title' => 'Leather Jacket', 'description' => null, 'qty' => 1, 'price' => 1234.5, 'subtotal' => 1234.5, 'url' => null, 'purchasableId' => null]],
+    ]);
+    $emailLanguage = null;
+    $handler = static function(ResolveLanguageEvent $event) use (&$emailLanguage): void {
+        $event->language = $emailLanguage;
+    };
+    Event::on(EmailRenderer::class, EmailRenderer::EVENT_RESOLVE_LANGUAGE, $handler);
+
+    try {
+        $emailLanguage = 'de-DE';
+        $german = renderEmail(['subject' => 'Total {cartTotal}'], $cart);
+        $emailLanguage = 'en-US';
+        $english = renderEmail(['subject' => 'Total {cartTotal}'], $cart);
+    } finally {
+        Event::off(EmailRenderer::class, EmailRenderer::EVENT_RESOLVE_LANGUAGE, $handler);
+    }
+
+    expect($german->subject)->toContain('1.234,50')
+        ->and($german->html)->toContain('1.234,50')
+        ->and($german->text)->toContain('1.234,50')
+        ->and($german->html)->not->toContain('€1,234.50')
+        ->and($english->subject)->toContain('€1,234.50')
+        ->and($english->html)->toContain('€1,234.50')
+        ->and($english->text)->toContain('€1,234.50')
+        ->and(Craft::$app->getFormatter())->toBe($formatter)
+        ->and(Craft::$app->language)->toBe($language);
 });

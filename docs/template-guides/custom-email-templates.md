@@ -113,7 +113,7 @@ The `cart` variable holds plain values, so your template works the same for real
 | `cart.number` | The Commerce order number. |
 | `cart.isSample` | Whether this is the sample cart used for previews and tests. |
 
-Use `cart.formatMoney()` to format any amount in the cart's currency, such as `{{ cart.formatMoney(cart.total) }}`.
+Use `cart.formatMoney()` to format any amount in the cart's currency, such as `{{ cart.formatMoney(cart.total) }}`. Amounts follow the conventions of the email's language, so a German email shows `1.234,50 €` where an English one shows `€1,234.50`. Craft's `currency` and `date` filters do the same.
 
 Emails render in the language of the customer's order, or the language of the cart's site when the order doesn't have one. Static text passed through Craft's `t` filter, such as `{{ 'Subtotal' | t }}`, appears in that language when you provide site translations. Developers can choose a different language, such as one stored on the customer's account, with the [`resolveLanguage` event](../developers/events.md#the-resolvelanguage-event).
 

@@ -33,6 +33,10 @@ class EmailRenderer extends Component
     public const BUNDLED_HTML_TEMPLATE = 'abandoned-cart/_special/email/html';
     public const BUNDLED_TEXT_TEMPLATE = 'abandoned-cart/_special/email/text';
 
+    // App components that format numbers, money and dates. Craft creates them once per request from the language at
+    // the time, so changing the language alone leaves them formatting in the run's original locale.
+    private const LOCALE_COMPONENTS = ['locale', 'formattingLocale', 'formatter'];
+
 
     // Public Methods
     // =========================================================================
@@ -45,6 +49,7 @@ class EmailRenderer extends Component
         $view = Craft::$app->getView();
         $originalMode = $view->getTemplateMode();
         $originalLanguage = Craft::$app->language;
+        $originalLocale = $this->_getLocaleComponents();
         $language = $this->_resolveLanguage($cart, $order);
         $sites = Craft::$app->getSites();
         $originalSite = $sites->getCurrentSite();
@@ -52,6 +57,7 @@ class EmailRenderer extends Component
 
         try {
             Craft::$app->language = $language;
+            $this->_switchLocale($language);
 
             // Templates see the cart's own site, so `siteUrl`, `currentSite` and site-specific content are right.
             if ($cartSite) {
@@ -77,6 +83,7 @@ class EmailRenderer extends Component
             $view->setTemplateMode($originalMode);
             $sites->setCurrentSite($originalSite);
             Craft::$app->language = $originalLanguage;
+            $this->_restoreLocaleComponents($originalLocale);
         }
 
         return new RenderedEmail([
@@ -249,6 +256,42 @@ class EmailRenderer extends Component
         }
 
         return trim(StringHelper::collapseWhitespace($text));
+    }
+
+    /**
+     * Switches the locale components to the email's language, so money, numbers and dates format the way the customer
+     * reads them, as in Commerce's own order emails.
+     */
+    private function _switchLocale(string $language): void
+    {
+        $locale = Craft::$app->getI18n()->getLocaleById($language);
+
+        Craft::$app->set('locale', $locale);
+        Craft::$app->set('formattingLocale', $locale);
+        Craft::$app->set('formatter', $locale->getFormatter());
+    }
+
+    /**
+     * The locale components as they are now: the instance when one has been created, or else its definition, so
+     * restoring them leaves anything not yet created to be created later as usual.
+     */
+    private function _getLocaleComponents(): array
+    {
+        $definitions = Craft::$app->getComponents();
+        $components = [];
+
+        foreach (self::LOCALE_COMPONENTS as $id) {
+            $components[$id] = Craft::$app->has($id, true) ? Craft::$app->get($id) : ($definitions[$id] ?? null);
+        }
+
+        return $components;
+    }
+
+    private function _restoreLocaleComponents(array $components): void
+    {
+        foreach ($components as $id => $component) {
+            Craft::$app->set($id, $component);
+        }
     }
 
     private function _resolveLanguage(CartSummary $cart, ?Order $order): string

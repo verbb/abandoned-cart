@@ -455,7 +455,7 @@ Tokens such as `{firstName}` in the email's wording aren't affected, because thi
 
 ### The `resolveLanguage` Event
 
-The event that is triggered when Abandoned Cart chooses the language to render an email in, for real emails, previews and tests. `$event->language` holds the order's language, or the language of the cart's site when the order doesn't have one. Change it to render the email in another language. The language applies to the bundled design's text, to anything your template passes through the `t` filter, and to Twig in the email's subject and preview text.
+The event that is triggered when Abandoned Cart chooses the language to render an email in, for real emails, previews and tests. `$event->language` holds the order's language, or the language of the cart's site when the order doesn't have one. Change it to render the email in another language. The language applies to the bundled design's text, to anything your template passes through the `t` filter, to Twig in the email's subject and preview text, and to how prices, numbers and dates are formatted.
 
 `$event->cart` is the cart summary the email is rendered with, and `$event->order` is the Commerce order, or `null` for the sample cart. This example uses a language chosen by the customer, stored in a Dropdown field with the handle `preferredLanguage` on their user account:
 
