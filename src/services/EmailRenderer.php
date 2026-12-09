@@ -185,10 +185,17 @@ class EmailRenderer extends Component
             $address->addressLine1,
             $address->addressLine2,
             trim(implode(' ', array_filter([$address->locality, $address->administrativeArea, $address->postalCode]))),
-            $address->countryCode,
         ]);
 
-        return implode(', ', $lines) ?: null;
+        // Commerce saves a placeholder location with only a country ("US") for every store until its address is
+        // filled in, so a country on its own means there's no address to show.
+        if (!$lines) {
+            return null;
+        }
+
+        $lines[] = $address->countryCode;
+
+        return implode(', ', array_filter($lines));
     }
 
     public function applyHeaders(Message $message, RenderedEmail $rendered): void

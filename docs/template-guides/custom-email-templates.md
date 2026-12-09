@@ -96,7 +96,7 @@ Your template receives these variables, whether it's rendering a real email, a p
 | `order` | The Commerce order, or `null` when previewing or testing with the sample cart. |
 | `site` | The Craft site the cart belongs to. |
 | `storeName` | The name of the Commerce store the cart belongs to. |
-| `storeAddress` | The store's location address from Commerce's store settings on one line, or `null`. |
+| `storeAddress` | The store's location address from Commerce's store settings on one line, or `null` when the store's location hasn't been filled in. |
 | `email` | The email from the sequence, for settings the other variables don't cover, such as `email.position` (its place in the sequence, starting at 1). |
 | `isTest` | Whether this is a preview or a test send, rather than a real email. |
 
