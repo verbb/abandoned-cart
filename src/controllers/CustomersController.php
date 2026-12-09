@@ -109,7 +109,7 @@ class CustomersController extends BaseCpController
         $recoveredRows = array_filter($history, static fn(array $row): bool => $row['status'] === Recovery::STATUS_RECOVERED);
         $contactSkips = count(array_filter($recent, static fn(array $row): bool => $row['kind'] === 'skipped' && $row['reason'] === SkippedCart::REASON_CONTACT_LIMIT));
         $user = $customer->getUser();
-        $lifetime = Order::find()->email($customer->email)->isCompleted(true)->status(null);
+        $lifetime = Order::find()->email(Customer::normalizeEmail((string)$customer->email))->isCompleted(true)->status(null);
 
         return [
             'customer' => $customer,
@@ -166,7 +166,7 @@ class CustomersController extends BaseCpController
 
         $email = trim((string)$this->request->getRequiredBodyParam('email'));
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!Customer::isValidEmail($email)) {
             return $this->asFailure(Craft::t('abandoned-cart', 'Enter a valid email address.'));
         }
 

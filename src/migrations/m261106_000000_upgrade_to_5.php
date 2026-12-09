@@ -267,7 +267,7 @@ class m261106_000000_upgrade_to_5 extends Migration
     private function _blocklist(): array
     {
         $items = App::parseEnv((string)($this->_legacy['blacklist'] ?? ''));
-        $items = array_filter(array_map(static fn(string $item): string => strtolower(trim($item)), explode(',', $items)));
+        $items = array_filter(array_map(static fn(string $item): string => mb_strtolower(trim($item)), explode(',', $items)));
         $addresses = [];
         $domains = [];
 
@@ -289,7 +289,7 @@ class m261106_000000_upgrade_to_5 extends Migration
         $customers = AbandonedCart::$plugin->getCustomers();
 
         foreach ($this->_blocklist()['addresses'] as $address) {
-            if (!filter_var($address, FILTER_VALIDATE_EMAIL)) {
+            if (!Customer::isValidEmail($address)) {
                 continue;
             }
 
@@ -406,7 +406,7 @@ class m261106_000000_upgrade_to_5 extends Migration
         foreach ($rows->all($this->db) as $row) {
             $email = trim((string)($row['email'] ?: $row['orderEmail']));
 
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            if (!Customer::isValidEmail($email)) {
                 continue;
             }
 

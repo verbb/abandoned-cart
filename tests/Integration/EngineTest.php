@@ -438,6 +438,45 @@ it('skips a cart whose new customer a module refuses, and carries on with the re
         ->and($skipped[0]['customerId'])->toBeNull();
 });
 
+it('enrols carts with the internationalised addresses Craft accepts, and blocks their domains in either form', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    AbandonedCart::$plugin->getSettings()->blockedDomains = ['XN--BCHER-KVA.EXAMPLE'];
+    $this->createCart('kunde@münchen.de', idleMinutes: 90);
+    $this->createCart('jörg@example.de', idleMinutes: 90);
+    $this->createCart('leser@bücher.example', idleMinutes: 90);
+
+    $summary = engine()->run();
+    $skipped = (new craft\db\Query())->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->select(['reason', 'detail'])->all();
+
+    expect($skipped)->toBe([['reason' => SkippedCart::REASON_BLOCKED_DOMAIN, 'detail' => 'bücher.example']])
+        ->and($summary)->toMatchArray(['enrolled' => 2, 'skipped' => 1])
+        ->and(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('Kunde@xn--mnchen-3ya.de')?->email)->toBe('kunde@münchen.de');
+});
+
+it('still applies Do Not Email and blocked domains to customers stored in punycode form', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    AbandonedCart::$plugin->getSettings()->blockedDomains = ['bücher.example'];
+    $table = verbb\abandonedcart\db\Table::CUSTOMERS;
+    $before = (int)(new craft\db\Query())->from($table)->count();
+    // Before internationalised addresses were accepted, these could only be stored in punycode form.
+    craft\helpers\Db::insert($table, ['email' => 'kunde@xn--mnchen-3ya.de', 'status' => Customer::STATUS_DO_NOT_EMAIL, 'statusSource' => Customer::SOURCE_STAFF]);
+    $blockedId = (int)Craft::$app->getDb()->getLastInsertID($table);
+    craft\helpers\Db::insert($table, ['email' => 'leser@xn--bcher-kva.example', 'status' => Customer::STATUS_ACTIVE]);
+    $readerId = (int)Craft::$app->getDb()->getLastInsertID($table);
+    $this->createCart('kunde@münchen.de', idleMinutes: 90);
+    $this->createCart('leser@bücher.example', idleMinutes: 90);
+
+    $summary = engine()->run();
+    $skipped = array_map('intval', array_column((new craft\db\Query())->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->select(['reason', 'customerId'])->all(), 'customerId', 'reason'));
+    $customers = AbandonedCart::$plugin->getCustomers();
+
+    expect($summary)->toMatchArray(['enrolled' => 0, 'skipped' => 2])
+        ->and($skipped)->toEqual([SkippedCart::REASON_DO_NOT_EMAIL => $blockedId, SkippedCart::REASON_BLOCKED_DOMAIN => $readerId])
+        ->and((int)(new craft\db\Query())->from($table)->count())->toBe($before + 2)
+        ->and($customers->removeDoNotEmail($customers->getCustomerById($blockedId)))->toBeTrue()
+        ->and($customers->getCustomerById($blockedId)->status)->toBe(Customer::STATUS_ACTIVE);
+});
+
 it('only undoes an unsubscribe when the customer opts in on the order itself', function() {
     $handle = 'cartConsent' . craft\helpers\StringHelper::randomString(6);
     $field = new craft\fields\Lightswitch(['name' => 'Cart Consent', 'handle' => $handle]);

@@ -5,6 +5,7 @@
 ### Fixed
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.
+- Fixed carts with an internationalised email address, such as `jörg@example.de` or one at an IDN domain, being skipped as “Excluded by a plugin” instead of emailed, and the reminder preferences form failing for those customers. Do Not Email and Blocked Domains match these addresses in Unicode or punycode (`xn--`) form, including Do Not Email addresses already saved in punycode form.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 

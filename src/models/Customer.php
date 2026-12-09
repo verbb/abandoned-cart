@@ -4,6 +4,8 @@ namespace verbb\abandonedcart\models;
 use Craft;
 use craft\base\Model;
 use craft\elements\User;
+use craft\helpers\App;
+use craft\helpers\StringHelper;
 use craft\helpers\UrlHelper;
 
 use DateTime;
@@ -45,9 +47,21 @@ class Customer extends Model
     // Public Methods
     // =========================================================================
 
+    /**
+     * Craft stores an internationalised address with its domain in Unicode, so one entered in punycode (`xn--`) form
+     * is converted the same way to find the same customer.
+     */
     public static function normalizeEmail(string $email): string
     {
-        return mb_strtolower(trim($email));
+        return mb_strtolower(StringHelper::idnToUtf8Email(trim($email)));
+    }
+
+    /**
+     * Whether an address is one Craft accepts for a user, and so for a Commerce order.
+     */
+    public static function isValidEmail(string $email): bool
+    {
+        return (new self(['email' => self::normalizeEmail($email)]))->validate(['email']);
     }
 
     public function datetimeAttributes(): array
@@ -70,7 +84,7 @@ class Customer extends Model
 
     public function getDomain(): string
     {
-        return (string)substr((string)strrchr((string)$this->email, '@'), 1);
+        return (string)substr((string)strrchr(self::normalizeEmail((string)$this->email), '@'), 1);
     }
 
     public function getIsEmailable(): bool
@@ -87,7 +101,8 @@ class Customer extends Model
         $rules = parent::defineRules();
 
         $rules[] = [['email', 'status'], 'required'];
-        $rules[] = [['email'], 'email'];
+        // Match Craft's own user rule, so internationalised addresses Commerce accepts for an order are accepted here.
+        $rules[] = [['email'], 'email', 'enableIDN' => App::supportsIdn(), 'enableLocalIDN' => App::supportsIdn()];
         $rules[] = [['email', 'statusSource'], 'string', 'max' => 255];
         $rules[] = [['status'], 'in', 'range' => [self::STATUS_ACTIVE, self::STATUS_UNSUBSCRIBED, self::STATUS_DO_NOT_EMAIL]];
 

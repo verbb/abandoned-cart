@@ -137,6 +137,7 @@ it('upgrades a 4.x install on Craft 5', function() {
         $orders['finished'] = $this->createCart('both.sent@example.test', idleMinutes: 300);
         $orders['unsent'] = $this->createCart('never.sent@example.test', idleMinutes: 300);
         $orders['stalled'] = $this->createCart('stalled@example.test', idleMinutes: 300);
+        $orders['international'] = $this->createCart('kunde@münchen.de', idleMinutes: 300);
         $this->completeOrder($orders['recovered']);
 
         rebuildLegacyInstall([
@@ -156,7 +157,7 @@ it('upgrades a 4.x install on Craft 5', function() {
             'recoveryUrl' => 'shop/checkout',
             'disableSecondReminder' => false,
             'previousOrderRequired' => true,
-            'blacklist' => 'Blocked@Example.test, spam.example, @junk.example',
+            'blacklist' => 'Blocked@Example.test, Jörg@Example.de, spam.example, @junk.example',
             'includeBlacklisted' => true,
         ], true);
 
@@ -166,6 +167,7 @@ it('upgrades a 4.x install on Craft 5', function() {
         insertLegacyCart($orders['finished'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => true, 'dateCreated' => $hoursAgo(240), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(214))]);
         insertLegacyCart($orders['unsent'], ['isScheduled' => true, 'dateCreated' => $hoursAgo(1)]);
         insertLegacyCart($orders['stalled'], ['firstReminder' => true, 'isSent' => true, 'dateCreated' => $hoursAgo(240), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(238))]);
+        insertLegacyCart($orders['international'], ['firstReminder' => true, 'secondReminder' => true, 'isSent' => true, 'dateCreated' => $hoursAgo(240), 'dateLastSent' => Db::prepareDateForDb($hoursAgo(214))]);
 
         upgradeToFive();
 
@@ -197,6 +199,8 @@ it('upgrades a 4.x install on Craft 5', function() {
             ->and($emails[1]->emailTemplateId)->toBeNull()
             ->and($blocked?->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
             ->and($blocked?->statusSource)->toBe(Customer::SOURCE_UPGRADE)
+            ->and($plugin->getCustomers()->getCustomerByEmail('jörg@example.de')?->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+            ->and(recoveryForOrder($orders['international'])?->endReason)->toBe(Recovery::END_FINISHED)
             ->and(recoveryForOrder($orders['recovered'])?->status)->toBe(Recovery::STATUS_RECOVERED)
             ->and(recoveryForOrder($orders['recovered'])?->clickedBeforeOrder)->toBeTrue()
             ->and(recoveryForOrder($orders['finished'])?->endReason)->toBe(Recovery::END_FINISHED)

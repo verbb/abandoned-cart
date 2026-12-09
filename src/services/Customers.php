@@ -12,6 +12,7 @@ use verbb\abandonedcart\records\Customer as CustomerRecord;
 use Craft;
 use craft\base\Component;
 use craft\db\Query;
+use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\Json;
@@ -45,7 +46,7 @@ class Customers extends Component
 
     public function getCustomerByEmail(string $email): ?Customer
     {
-        $row = $this->_createCustomerQuery()->where(['email' => Customer::normalizeEmail($email)])->one();
+        $row = $this->_getCustomerRowByEmail($email);
 
         return $row ? new Customer($row) : null;
     }
@@ -55,7 +56,7 @@ class Customers extends Component
         $row = $this->_createCustomerQuery()->where(['userId' => $user->id])->one();
 
         if (!$row && $user->email) {
-            $row = $this->_createCustomerQuery()->where(['email' => Customer::normalizeEmail($user->email)])->one();
+            $row = $this->_getCustomerRowByEmail($user->email);
         }
 
         return $row ? new Customer($row) : null;
@@ -281,7 +282,13 @@ class Customers extends Component
     private function _saveCustomer(Customer $customer, bool $runValidation, bool $cancelable): bool
     {
         $isNew = !$customer->id;
-        $customer->email = Customer::normalizeEmail((string)$customer->email);
+        $email = Customer::normalizeEmail((string)$customer->email);
+
+        // A customer saved before internationalised addresses were accepted can have the punycode (`xn--`) form of
+        // their address. Lookups match either form, so they keep it, and saving them can't collide with another row.
+        if ($isNew || !in_array($customer->email, $this->_getEmailForms($email), true)) {
+            $customer->email = $email;
+        }
 
         if ($this->hasEventHandlers(self::EVENT_BEFORE_SAVE_CUSTOMER)) {
             $event = new CustomerEvent(['customer' => $customer, 'isNew' => $isNew]);
@@ -315,6 +322,44 @@ class Customers extends Component
         }
 
         return true;
+    }
+
+    private function _getCustomerRowByEmail(string $email): ?array
+    {
+        $forms = $this->_getEmailForms(Customer::normalizeEmail($email));
+        $rows = $this->_createCustomerQuery()->where(['email' => $forms])->all();
+
+        // The database's collation can match more than one row, so the one stored in exactly this form comes first.
+        foreach ($forms as $form) {
+            foreach ($rows as $row) {
+                if ($row['email'] === $form) {
+                    return $row;
+                }
+            }
+        }
+
+        return $rows[0] ?? null;
+    }
+
+    /**
+     * Before internationalised addresses were accepted, one could only be saved in its punycode (`xn--`) form, so a
+     * normalised address is looked up in that form too.
+     */
+    private function _getEmailForms(string $email): array
+    {
+        if (!App::supportsIdn() || !preg_match('/[^\x00-\x7F]/', $email)) {
+            return [$email];
+        }
+
+        $parts = explode('@', $email, 2);
+
+        foreach ($parts as $i => $part) {
+            if (preg_match('/[^\x00-\x7F]/', $part)) {
+                $parts[$i] = idn_to_ascii($part, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+            }
+        }
+
+        return in_array(false, $parts, true) ? [$email] : [$email, implode('@', $parts)];
     }
 
     private function _createCustomerQuery(): Query

@@ -76,7 +76,13 @@ class Settings extends Model
 
     public function getBlockedDomains(): array
     {
-        $domains = array_map(static fn(string $domain): string => strtolower(trim(ltrim(trim($domain), '@'))), $this->blockedDomains);
+        // Normalised as a customer's email is, so a domain entered in Unicode or punycode (`xn--`) form, in any case,
+        // matches the customer's domain.
+        $domains = array_map(static function(string $domain): string {
+            $email = Customer::normalizeEmail('@' . trim(ltrim(trim($domain), '@')));
+
+            return substr($email, 1);
+        }, $this->blockedDomains);
 
         return array_values(array_unique(array_filter($domains)));
     }

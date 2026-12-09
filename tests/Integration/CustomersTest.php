@@ -21,6 +21,42 @@ it('finds one customer per email, whatever its case', function() {
         ->and($first->getDomain())->toBe('example.test');
 });
 
+it('accepts the internationalised addresses Craft accepts, in Unicode or punycode form', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customer = $customers->getOrCreateCustomer(' Jörg@München.de ');
+    $settings = AbandonedCart::$plugin->getSettings();
+    $settings->blockedDomains = ['@XN--MNCHEN-3YA.DE', 'BÜCHER.example'];
+
+    expect($customer->email)->toBe('jörg@münchen.de')
+        ->and($customer->getDomain())->toBe('münchen.de')
+        ->and($customers->getOrCreateCustomer('jörg@xn--mnchen-3ya.de')->id)->toBe($customer->id)
+        ->and($settings->getBlockedDomains())->toBe(['münchen.de', 'bücher.example'])
+        ->and(Customer::isValidEmail('kunde@bücher.example'))->toBeTrue()
+        ->and(Customer::isValidEmail('kunde@'))->toBeFalse();
+});
+
+it('keeps finding a customer stored in punycode form, and saves them without a clash', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    // Before internationalised addresses were accepted, staff could only add the punycode form to Do Not Email.
+    craft\helpers\Db::insert(verbb\abandonedcart\db\Table::CUSTOMERS, ['email' => 'kunde@xn--mnchen-3ya.de', 'status' => Customer::STATUS_DO_NOT_EMAIL, 'statusSource' => Customer::SOURCE_STAFF]);
+    $legacyId = (int)Craft::$app->getDb()->getLastInsertID(verbb\abandonedcart\db\Table::CUSTOMERS);
+    craft\helpers\Db::insert(verbb\abandonedcart\db\Table::CUSTOMERS, ['email' => 'xn--jrg-sna@example.de', 'status' => Customer::STATUS_UNSUBSCRIBED]);
+    $localId = (int)Craft::$app->getDb()->getLastInsertID(verbb\abandonedcart\db\Table::CUSTOMERS);
+    // A different address that MySQL's accent-insensitive collation treats as equal.
+    $plain = $customers->getOrCreateCustomer('kunde@munchen.de');
+    $customer = $customers->getCustomerByEmail('Kunde@München.de');
+
+    expect($customer?->id)->toBe($legacyId)
+        ->and($customer->getDomain())->toBe('münchen.de')
+        ->and($customers->getOrCreateCustomer('kunde@münchen.de')->id)->toBe($legacyId)
+        ->and($customers->getOrCreateCustomer('Jörg@Example.de')->id)->toBe($localId)
+        ->and($customers->removeDoNotEmail($customer))->toBeTrue()
+        ->and($customers->changeStatus($customers->getCustomerById($legacyId), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF))->toBeTrue()
+        ->and($customers->getCustomerById($legacyId)->email)->toBe('kunde@xn--mnchen-3ya.de')
+        ->and($customers->getCustomerById($plain->id)->email)->toBe('kunde@munchen.de')
+        ->and($plain->id)->not->toBe($legacyId);
+});
+
 it('records Do Not Email with who, when and why, and lets a handler cancel it', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     $customer = $customers->getOrCreateCustomer('buyer@competitor.example');
@@ -116,6 +152,19 @@ it('finds a customer from their user account, by user or by email', function() {
     expect($customers->getCustomerByUser($user)?->id)->toBe($guest->id);
 });
 
+
+it('finds or creates a customer for an account with an internationalised address', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $user = new User(['email' => 'Jörg@Example.de', 'username' => 'jörg@example.de']);
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue()
+        ->and($customers->getCustomerByUser($user))->toBeNull();
+
+    // As the reminder preferences form does.
+    $customer = $customers->getCustomerByUser($user) ?? $customers->getOrCreateCustomer($user->email, $user->id);
+
+    expect($customer->email)->toBe('jörg@example.de')
+        ->and($customers->getCustomerByUser($user)?->id)->toBe($customer->id);
+});
 
 it('lets customers turn reminders back on from their account, but not staff', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
