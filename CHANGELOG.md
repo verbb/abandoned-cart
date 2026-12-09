@@ -5,6 +5,7 @@
 ### Fixed
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.
+- Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 
 ## 5.0.2 - 2026-11-29
 

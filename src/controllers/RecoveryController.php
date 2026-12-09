@@ -16,7 +16,6 @@ use DateTime;
 use yii\web\Response;
 
 use craft\commerce\elements\Order;
-use craft\commerce\Plugin as Commerce;
 
 /**
  * The customer-facing side: recovery links and unsubscribing.
@@ -153,14 +152,7 @@ class RecoveryController extends Controller
             return $this->redirect(UrlHelper::siteUrl(Craft::$app->getConfig()->getGeneral()->getLoginPath() ?: 'login'));
         }
 
-        if ($couponCode && $order->couponCode !== $couponCode) {
-            $recoveries->applyDiscountCode($order, $couponCode);
-        }
-
-        $carts = Commerce::getInstance()->getCarts();
-        $carts->forgetCart();
-        $carts->setSessionCartNumber($order->number);
-
+        $recoveries->reopenCart($order, $couponCode);
         $recoveries->recordVisit($recovery, $attempt, 'restored');
         Craft::$app->getSession()->setNotice(Craft::t('abandoned-cart', 'Welcome back. Your cart is just as you left it.'));
 

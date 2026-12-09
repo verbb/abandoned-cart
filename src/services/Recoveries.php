@@ -29,6 +29,7 @@ use craft\helpers\StringHelper;
 use craft\helpers\UrlHelper;
 use craft\services\Gc;
 use craft\web\Application as WebApplication;
+use craft\web\Request as WebRequest;
 
 use DateInterval;
 use DateTime;
@@ -39,6 +40,7 @@ use yii\base\Event;
 
 use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\elements\Order;
+use craft\commerce\Plugin as Commerce;
 
 class Recoveries extends Component
 {
@@ -626,16 +628,43 @@ class Recoveries extends Component
      */
     public function applyDiscountCode(Order $order, string $couponCode): void
     {
-        $lastChanged = Db::prepareDateForDb($order->dateUpdated);
-        $order->couponCode = $couponCode;
-        Craft::$app->getElements()->saveElement($order, false);
+        $this->_keepLastChanged($order, function() use ($order, $couponCode): void {
+            $order->couponCode = $couponCode;
+            Craft::$app->getElements()->saveElement($order, false);
+        });
+    }
 
-        if ($lastChanged) {
-            Db::update(CraftTable::ELEMENTS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
-            Db::update(CraftTable::ELEMENTS_SITES, ['dateUpdated' => $lastChanged], ['elementId' => $order->id], [], false);
-            Db::update(CommerceTable::ORDERS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
-            $order->dateUpdated = DateTimeHelper::toDateTime($lastChanged);
+    /**
+     * Puts the cart a recovery link restores into the visitor's session, applying the email's discount code if it has
+     * one. Commerce saves a cart when it's loaded with a different IP address, language, site or payment currency than
+     * last time, such as a reminder opened on a phone, and that save would make the cart look changed and move the
+     * remaining emails later. Those values are brought up to date here instead, in a save that keeps the time the
+     * customer last changed the cart, so the Return Page loads it with nothing to update.
+     */
+    public function reopenCart(Order $order, ?string $couponCode = null): void
+    {
+        $changed = false;
+
+        if ($couponCode && $order->couponCode !== $couponCode) {
+            $order->couponCode = $couponCode;
+            $changed = true;
         }
+
+        // Commerce compares these loosely when it loads a cart, so they're compared the same way.
+        foreach ($this->_getCartRequestValues($order) as $attribute => $value) {
+            if ($order->$attribute != $value) {
+                $order->$attribute = $value;
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            $this->_keepLastChanged($order, fn() => Craft::$app->getElements()->saveElement($order, false));
+        }
+
+        $carts = Commerce::getInstance()->getCarts();
+        $carts->forgetCart();
+        $carts->setSessionCartNumber($order->number);
     }
 
     public function recordVisit(Recovery $recovery, ?Attempt $attempt, string $result): void
@@ -664,6 +693,48 @@ class Recoveries extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Runs `$save` on the order without the cart looking changed. The scheduler treats a newer `dateUpdated` as the
+     * customer changing the cart, so it's put back to the time the customer last changed it.
+     */
+    private function _keepLastChanged(Order $order, callable $save): void
+    {
+        $lastChanged = Db::prepareDateForDb($order->dateUpdated);
+        $save();
+
+        if ($lastChanged) {
+            Db::update(CraftTable::ELEMENTS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
+            Db::update(CraftTable::ELEMENTS_SITES, ['dateUpdated' => $lastChanged], ['elementId' => $order->id], [], false);
+            Db::update(CommerceTable::ORDERS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
+            $order->dateUpdated = DateTimeHelper::toDateTime($lastChanged);
+        }
+    }
+
+    /**
+     * The values Commerce's `Carts::getCart()` sets on a cart for the current request, and saves the cart when they
+     * differ. The customer stays as it is, so Commerce still handles a visitor signed in to another account.
+     */
+    private function _getCartRequestValues(Order $order): array
+    {
+        $request = Craft::$app->getRequest();
+        $sites = Craft::$app->getSites();
+        $values = [
+            'orderLanguage' => Craft::$app->language,
+            'orderSiteId' => $sites->getHasCurrentSite() ? $sites->getCurrentSite()->id : $sites->getPrimarySite()->id,
+        ];
+
+        if ($request instanceof WebRequest) {
+            $values['lastIp'] = $request->getUserIP();
+        }
+
+        // Commerce only changes the payment currency when it's locked to this constant.
+        if (defined('COMMERCE_PAYMENT_CURRENCY') && Commerce::getInstance()->getPaymentCurrencies()->getAllPaymentCurrencies($order->storeId)->contains('iso', '==', COMMERCE_PAYMENT_CURRENCY)) {
+            $values['paymentCurrency'] = COMMERCE_PAYMENT_CURRENCY;
+        }
+
+        return $values;
+    }
 
     private function _readConsent(mixed $element, string $handle): ?bool
     {

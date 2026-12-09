@@ -588,6 +588,79 @@ it('doesn’t move later emails back when a recovery link applies a discount cod
         ->and(craft\commerce\elements\Order::find()->id($order->id)->status(null)->one()->couponCode)->toBe('COMEBACK10');
 });
 
+it('doesn’t move later emails back when a recovery link is followed from another device', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('other.device@example.test', idleMinutes: 90);
+    $other = $this->createCart('earlier.visit@example.test', idleMinutes: 300);
+
+    // The customer last used the cart on another network, in another language.
+    craft\helpers\Db::update('{{%commerce_orders}}', ['lastIp' => '198.51.100.7', 'orderLanguage' => 'de'], ['id' => $order->id], [], false);
+    engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('other.device@example.test')->id)[0];
+    $dueDates = fn() => array_map(fn(Attempt $attempt) => $attempt->dueAt, engine()->getRecoveryById($recovery->id)->getAttempts());
+    $due = $dueDates();
+    $load = fn() => craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    $saves = 0;
+    $countSaves = function(craft\events\ElementEvent $event) use (&$saves, $order): void {
+        $saves += (int)($event->element->id === $order->id);
+    };
+
+    // The link is followed in a web request from another IP address, in a browser that already has another cart.
+    $carts = craft\commerce\Plugin::getInstance()->getCarts();
+    $originals = [$_SERVER, $_COOKIE, Craft::$app->getRequest(), Craft::$app->getResponse(), Craft::getAlias('@web', false)];
+    $_SERVER = array_merge($_SERVER, ['REMOTE_ADDR' => '203.0.113.5', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/', 'SCRIPT_NAME' => '/index.php', 'SCRIPT_FILENAME' => CRAFT_WEB_ROOT . '/index.php']);
+    $config = array_merge(craft\helpers\App::webRequestConfig(), ['isConsoleRequest' => false]);
+    $_COOKIE[$carts->cartCookie['name']] = Craft::$app->getSecurity()->hashData(serialize([$carts->cartCookie['name'], $other->number]), $config['cookieValidationKey']);
+    $request = Craft::createObject($config);
+    craft\base\Event::on(craft\services\Elements::class, craft\services\Elements::EVENT_AFTER_SAVE_ELEMENT, $countSaves);
+
+    try {
+        Craft::$app->set('request', $request);
+        Craft::$app->set('response', Craft::createObject(craft\helpers\App::webResponseConfig()));
+        engine()->reopenCart($load(), 'COMEBACK10');
+        $sessionCart = Craft::$app->getResponse()->getCookies()->getValue($carts->cartCookie['name']);
+
+        // These are what Commerce's Carts::getCart() sets from the request when the Return Page loads the cart, and
+        // it saves the cart if any of them changes. The payment currency only changes under a constant, unset here.
+        $loaded = $load();
+        $cartWithNothingToSave = [
+            'lastIp' => $request->getUserIP(),
+            'orderLanguage' => Craft::$app->language,
+            'orderSiteId' => Craft::$app->getSites()->getCurrentSite()->id,
+        ];
+
+        // Following the link again from the same place has nothing to save.
+        engine()->reopenCart($load(), 'COMEBACK10');
+    } finally {
+        craft\base\Event::off(craft\services\Elements::class, craft\services\Elements::EVENT_AFTER_SAVE_ELEMENT, $countSaves);
+        [$_SERVER, $_COOKIE] = $originals;
+        Craft::$app->set('request', $originals[2]);
+        Craft::$app->set('response', $originals[3]);
+        Craft::setAlias('@web', $originals[4] ?: null);
+    }
+
+    engine()->rescheduleChangedCarts();
+    $activityTypes = fn() => array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), 'type');
+
+    expect($sessionCart)->toBe($order->number)
+        ->and(['lastIp' => $loaded->lastIp, 'orderLanguage' => $loaded->orderLanguage, 'orderSiteId' => $loaded->orderSiteId])->toBe($cartWithNothingToSave)
+        ->and($loaded->lastIp)->toBe('203.0.113.5')
+        ->and($loaded->couponCode)->toBe('COMEBACK10')
+        ->and($saves)->toBe(1)
+        ->and($dueDates())->toEqual($due)
+        ->and(engine()->getRecoveryById($recovery->id)->abandonedAt)->toEqual($recovery->abandonedAt)
+        ->and($activityTypes())->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+
+    // A change the customer makes afterwards still moves the remaining emails later.
+    $changed = $load();
+    $changed->getLineItems()[0]->qty = 2;
+    Craft::$app->getElements()->saveElement($changed, false);
+    engine()->rescheduleChangedCarts();
+
+    expect($dueDates()[1] > $due[1])->toBeTrue()
+        ->and($activityTypes())->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
 it('points the older cart at the recovery that carried on after a takeover', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $older = $this->createCart('moved.on@example.test', idleMinutes: 300);
