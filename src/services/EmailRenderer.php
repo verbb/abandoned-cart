@@ -57,13 +57,15 @@ class EmailRenderer extends Component
         $originalSiteTwig = null;
 
         try {
-            Craft::$app->language = $language;
-            $this->_switchLocale($language);
-
             // Templates see the cart's own site, so `siteUrl`, `currentSite` and site-specific content are right.
             if ($cartSite) {
                 $sites->setCurrentSite($cartSite);
             }
+
+            // Set after the site switch, which resets the language to the site's own in a site request, such as a
+            // queue run started by a visitor's page view.
+            Craft::$app->language = $language;
+            $this->_switchLocale($language);
 
             $tokens = $this->getTokens($email, $cart);
             $subject = $this->_renderText((string)$email->subject, $tokens, $order);

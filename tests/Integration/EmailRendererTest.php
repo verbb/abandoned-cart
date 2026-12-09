@@ -11,6 +11,7 @@ use yii\base\Event;
 
 use craft\helpers\UrlHelper;
 use craft\models\Site;
+use craft\console\Request;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
@@ -235,4 +236,32 @@ it('keeps a message changed by a defineVariables listener in the plain text vers
     } finally {
         yii\base\Event::off(verbb\abandonedcart\services\EmailRenderer::class, verbb\abandonedcart\services\EmailRenderer::EVENT_DEFINE_VARIABLES, $handler);
     }
+});
+
+it('keeps the resolved language when a site request renders the email', function() {
+    // A queue run started by a visitor's page view renders in a site request, where switching the current site also
+    // switches the app language to that site's.
+    $request = Craft::$app->getRequest();
+    Craft::$app->set('request', new class() extends Request {
+        public function getIsSiteRequest(): bool
+        {
+            return true;
+        }
+    });
+    $handler = static function($event): void {
+        $event->language = 'de';
+    };
+    Event::on(EmailRenderer::class, EmailRenderer::EVENT_RESOLVE_LANGUAGE, $handler);
+    $language = Craft::$app->language;
+
+    try {
+        $rendered = renderEmail([], CartSummary::sample(Craft::$app->getSites()->getPrimarySite()->id));
+    } finally {
+        Event::off(EmailRenderer::class, EmailRenderer::EVENT_RESOLVE_LANGUAGE, $handler);
+        Craft::$app->set('request', $request);
+    }
+
+    expect(Craft::$app->getSites()->getPrimarySite()->language)->not->toBe('de')
+        ->and($rendered->html)->toContain('<html lang="de">')
+        ->and(Craft::$app->language)->toBe($language);
 });
