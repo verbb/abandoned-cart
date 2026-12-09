@@ -18,6 +18,8 @@ use craft\web\Response;
 use craft\helpers\Db;
 use craft\web\View;
 
+use Twig\Extension\CoreExtension;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 /**
@@ -381,4 +383,51 @@ it('keeps listing customers once Keep History For removes their carts', function
         ->and($emails(['status' => 'doNotEmail']))->toBe(['blocked.early@example.test'])
         ->and($emails(['search' => 'purged.guest']))->toBe(['purged.guest@example.test'])
         ->and($reports->getCustomerCounts())->toBe(['all' => 2, 'active' => 1, 'unsubscribed' => 1, 'doNotEmail' => 1]);
+});
+
+it('shows each cart’s abandoned time in the site’s time zone on the customer record', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $this->createCart('local.time@example.test', idleMinutes: 300);
+    $recoveries->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('local.time@example.test');
+    $recovery = $recoveries->getRecoveriesByCustomerId($customer->id)[0];
+    $skipped = $recoveries->skip($this->createCart('local.time@example.test'), $customer, new DateTime(), SkippedCart::REASON_CONTACT_LIMIT);
+
+    // Stored dates are UTC. These fall on the previous evening in Los Angeles.
+    Db::update(Table::RECOVERIES, ['abandonedAt' => '2026-12-02 04:30:00'], ['id' => $recovery->id], [], false);
+    Db::update(Table::SKIPPED_CARTS, ['abandonedAt' => '2026-12-02 07:45:00'], ['id' => $skipped->id], [], false);
+
+    // Switch the app, its formatter and the CP Twig environment to a non-UTC zone, as a site set to one would have.
+    $view = Craft::$app->getView();
+    $formatter = Craft::$app->getFormatter();
+    $templateMode = $view->getTemplateMode();
+    $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+    $core = $view->getTwig()->getExtension(CoreExtension::class);
+    $view->setTemplateMode($templateMode);
+    $timeZone = Craft::$app->getTimeZone();
+    $twigTimeZone = $core->getTimezone();
+    $formatterTimeZone = $formatter->timeZone;
+    Craft::$app->setTimeZone('America/Los_Angeles');
+    $formatter->timeZone = 'America/Los_Angeles';
+    $core->setTimezone('America/Los_Angeles');
+
+    try {
+        $html = $view->renderTemplate('abandoned-cart/customers/_profile', CustomersController::profileVariables($customer), View::TEMPLATE_MODE_CP);
+        $local = fn(string $utc): string => $formatter->asDatetime(new DateTime($utc, new DateTimeZone('UTC')), 'short');
+        $utcAsLocal = fn(string $utc): string => $formatter->asDatetime(new DateTime($utc, new DateTimeZone('America/Los_Angeles')), 'short');
+        // Newest first: the skipped cart, then the recovery.
+        $expected = [$local('2026-12-02 07:45:00'), $local('2026-12-02 04:30:00')];
+        $wrong = [$utcAsLocal('2026-12-02 07:45:00'), $utcAsLocal('2026-12-02 04:30:00')];
+    } finally {
+        Craft::$app->setTimeZone($timeZone);
+        $formatter->timeZone = $formatterTimeZone;
+        $core->setTimezone($twigTimeZone);
+    }
+
+    preg_match_all('#carts/(?:skipped/)?\\d+">([^<]*)</a>#', $html, $matches);
+
+    expect($matches[1])->toBe($expected)
+        ->and($matches[1])->not->toContain($wrong[0])
+        ->and($matches[1])->not->toContain($wrong[1]);
 });

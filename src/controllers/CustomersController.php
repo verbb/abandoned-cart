@@ -91,7 +91,13 @@ class CustomersController extends BaseCpController
     public static function profileVariables(Customer $customer): array
     {
         $plugin = AbandonedCart::$plugin;
-        $history = $plugin->getReports()->getCustomerHistory($customer->id);
+        // The history rows hold `abandonedAt` as a zone-less UTC string, which Twig's date filters would read as
+        // local time. Convert it here so the Carts table matches the cart pages.
+        $history = array_map(static function(array $row): array {
+            $row['abandonedAt'] = DateTimeHelper::toDateTime($row['abandonedAt']);
+
+            return $row;
+        }, $plugin->getReports()->getCustomerHistory($customer->id));
         $recoveryIds = array_map(static fn(array $row): int => (int)$row['id'], array_filter($history, static fn(array $row): bool => $row['kind'] === 'recovery'));
         $progress = $plugin->getReports()->getEmailProgress($recoveryIds);
         $since = new DateTime('-30 days');

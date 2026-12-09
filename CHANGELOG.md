@@ -30,6 +30,7 @@
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.
+- Fixed the Carts table on a customer’s record and on a user account’s Abandoned Carts tab showing each cart’s abandoned time in UTC rather than the site’s time zone.
 
 ## 5.0.2 - 2026-11-29
 
