@@ -739,6 +739,7 @@ return [
   '{email} can be emailed again.' => '{email} can be emailed again.',
   '{email} removed from Do Not Email. They’re still unsubscribed.' => '{email} removed from Do Not Email. They’re still unsubscribed.',
   '{email} won’t be emailed.' => '{email} won’t be emailed.',
+  '{handle} (not found)' => '{handle} (not found)',
   '{label}: enter a valid value.' => '{label}: enter a valid value.',
   '{label}: Operator' => '{label}: Operator',
   '{label}: the end must be on or after the start.' => '{label}: the end must be on or after the start.',

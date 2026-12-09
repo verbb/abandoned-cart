@@ -19,13 +19,22 @@ class SettingsController extends BaseAdminController
         $settings = Craft::$app->getUrlManager()->getRouteParams()['settings'] ?? AbandonedCart::$plugin->getSettings();
 
         $consentFields = array_values(array_filter(Craft::$app->getFields()->getAllFields(), static fn($field): bool => $field instanceof Lightswitch));
+        $consentFieldOptions = [
+            ['label' => Craft::t('app', 'None'), 'value' => ''],
+            ...array_map(static fn(Lightswitch $field): array => ['label' => $field->name, 'value' => $field->handle], $consentFields),
+        ];
+
+        // A consent field that was deleted or renamed still needs an option. Without one the browser selects None,
+        // and saving the page for any other reason would turn consent off and email customers who never opted in.
+        $consentFieldHandle = $settings->consentFieldHandle;
+
+        if ($consentFieldHandle && !in_array($consentFieldHandle, array_column($consentFieldOptions, 'value'), true)) {
+            $consentFieldOptions[] = ['label' => Craft::t('abandoned-cart', '{handle} (not found)', ['handle' => $consentFieldHandle]), 'value' => $consentFieldHandle];
+        }
 
         return $this->renderTemplate('abandoned-cart/settings/index', [
             'settings' => $settings,
-            'consentFieldOptions' => [
-                ['label' => Craft::t('app', 'None'), 'value' => ''],
-                ...array_map(static fn(Lightswitch $field): array => ['label' => $field->name, 'value' => $field->handle], $consentFields),
-            ],
+            'consentFieldOptions' => $consentFieldOptions,
         ]);
     }
 
