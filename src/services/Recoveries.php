@@ -174,7 +174,9 @@ class Recoveries extends Component
 
                 $result = $this->enroll($order, $now);
 
-                if ($result instanceof Recovery) {
+                // A cart left at or before the latest change to the one in recovery comes back ended. Nothing entered
+                // recovery, so it isn't counted.
+                if ($result instanceof Recovery && $result->getIsActive()) {
                     $summary['enrolled']++;
                 } elseif ($result instanceof SkippedCart) {
                     $summary['skipped']++;
@@ -313,7 +315,9 @@ class Recoveries extends Component
 
     /**
      * Enrols a cart in the first sequence it matches, or records why it was skipped. Returns null when the cart
-     * matches a sequence that isn't ready for it yet, so it's looked at again next run.
+     * matches a sequence that isn't ready for it yet, so it's looked at again next run. A cart the customer left at or
+     * before their latest change to the one already in recovery doesn't enter recovery, and its ended record is
+     * returned instead.
      */
     public function enroll(Order $order, DateTime $now): Recovery|SkippedCart|null
     {
@@ -350,7 +354,9 @@ class Recoveries extends Component
 
         // A customer follows one cart at a time. A newer cart takes over the recovery already under way, keeping its
         // sequence and schedule, so the customer isn't emailed more often and later emails show what's in the cart now.
-        foreach ($this->_getActiveRecoveriesForCustomer($customer->id) as $current) {
+        $activeRecoveries = $this->_getActiveRecoveriesForCustomer($customer->id);
+
+        foreach ($activeRecoveries as $current) {
             if ($current->orderId !== $order->id && $current->getSequence()) {
                 return $this->_takeOver($current, $order, $customer, $abandonedAt, $now);
             }
@@ -384,6 +390,15 @@ class Recoveries extends Component
 
         if (!$sequence) {
             return $this->skip($order, $customer, $abandonedAt, SkippedCart::REASON_NO_SEQUENCE);
+        }
+
+        // A recovery reaches here only when its sequence was deleted. It has nothing left to send, but its cart is
+        // still the one the customer last changed, so an older cart doesn't replace it, as with a takeover. Nothing has
+        // been written since the takeover loop, so its list still holds.
+        foreach ($activeRecoveries as $current) {
+            if ($current->orderId !== $order->id && !$this->_isNewerCart($current, $abandonedAt)) {
+                return $this->_endOlderCart($current, $order, $customer, $abandonedAt, $now);
+            }
         }
 
         if ($this->_wasContactedRecently($customer, $sequence, $now, $order)) {
@@ -841,7 +856,8 @@ class Recoveries extends Component
     /**
      * Moves a recovery under way to the customer's newer cart. The recovery keeps its id, emails and links, so a link
      * in an email already sent restores the newer cart. The older cart gets an ended record of its own, which shows
-     * why it stopped and keeps it from being picked up again unless the customer changes it.
+     * why it stopped and keeps it from being picked up again unless the customer changes it. A cart left at or before
+     * the customer last changed the one in recovery isn't newer, so it ends that way itself and the recovery stays put.
      */
     private function _takeOver(Recovery $current, Order $order, Customer $customer, DateTime $abandonedAt, DateTime $now): Recovery|SkippedCart|null
     {
@@ -850,6 +866,12 @@ class Recoveries extends Component
 
         if ($idleMinutes < $sequence->getAbandonedAfterMinutes()) {
             return null;
+        }
+
+        // A cart the customer stopped using, such as one a recovery link replaced in their browser, while they carried
+        // on changing this one.
+        if (!$this->_isNewerCart($current, $abandonedAt)) {
+            return $this->_endOlderCart($current, $order, $customer, $abandonedAt, $now);
         }
 
         if ($this->hasEventHandlers(self::EVENT_BEFORE_ENROLL)) {
@@ -906,6 +928,73 @@ class Recoveries extends Component
         }
 
         return $this->getRecoveryById($current->id);
+    }
+
+    /**
+     * Ends a cart the customer left at or before their latest change to the one in recovery. It gets the same ended
+     * record as the older cart of a takeover, so its page links to the recovery the emails carry on in, and it isn't
+     * picked up again unless the customer changes it. Should they do so, it's then their newer cart.
+     */
+    private function _endOlderCart(Recovery $current, Order $order, Customer $customer, DateTime $abandonedAt, DateTime $now): Recovery
+    {
+        $transaction = Craft::$app->getDb()->beginTransaction();
+
+        try {
+            $record = new RecoveryRecord();
+            $record->orderId = $order->id;
+            $record->customerId = $customer->id;
+            $record->siteId = $order->orderSiteId;
+            $record->sequenceId = $current->sequenceId;
+            $record->sequenceVersionId = $current->sequenceVersionId;
+            $record->status = Recovery::STATUS_ENDED;
+            $record->endReason = Recovery::END_NEWER_CART;
+            $record->cartTotal = (float)$order->getTotal();
+            $record->currency = $order->currency;
+            $record->attributionWindowMinutes = $current->attributionWindowMinutes;
+            $record->abandonedAt = Db::prepareDateForDb($abandonedAt);
+            $record->expiresAt = Db::prepareDateForDb($current->expiresAt);
+            $record->endedAt = Db::prepareDateForDb($now);
+            $record->save(false);
+
+            AbandonedCart::$plugin->getActivities()->log($record->id, Activities::TYPE_ENDED, null, [
+                'reason' => Recovery::endReasonLabels()[Recovery::END_NEWER_CART],
+                'recoveryId' => $current->id,
+            ]);
+
+            $transaction->commit();
+        } catch (Throwable $e) {
+            $transaction->rollBack();
+
+            throw $e;
+        }
+
+        $ended = $this->getRecoveryById($record->id);
+
+        if ($this->hasEventHandlers(self::EVENT_AFTER_END)) {
+            $this->trigger(self::EVENT_AFTER_END, new RecoveryEvent(['recovery' => $ended]));
+        }
+
+        return $ended;
+    }
+
+    /**
+     * Whether a cart last changed at `$abandonedAt` is newer than the one in `$current`, whose time follows its cart's
+     * latest change. A cart left at or before then isn't newer. Following a recovery link isn't a change, so a restore
+     * alone doesn't make the cart in recovery newer: a link scanner opening the email can't be told apart from the
+     * customer. A cart in recovery that's since been emptied or deleted isn't one the customer is shopping in, so any
+     * other cart is newer.
+     */
+    private function _isNewerCart(Recovery $current, DateTime $abandonedAt): bool
+    {
+        if ($abandonedAt > $current->abandonedAt) {
+            return true;
+        }
+
+        // Staff deleting a cart only trashes it, so its line items and the recovery's orderId stay. The default query
+        // leaves trashed carts out, as `Recovery::getOrder()` does when the next email ends the recovery.
+        $hasItems = $current->orderId && Order::find()->id($current->orderId)->hasLineItems(true)->isCompleted(false)->status(null)->exists();
+
+        return !$hasItems;
     }
 
     /**

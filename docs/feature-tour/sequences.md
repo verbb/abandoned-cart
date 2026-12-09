@@ -18,6 +18,10 @@ The match happens once, when the cart is abandoned. If the customer later adds m
 
 A customer has at most one cart in recovery at a time. When they leave a newer cart while an older one is still in recovery, the newer cart takes over the older cart's recovery instead of choosing a sequence of its own. It keeps the same sequence and the same times for the emails still to come, and those emails show what's in the newer cart. The older cart ends with the reason **Started a newer cart**.
 
+Which cart is newer depends on when each one was last changed. A cart the customer left at or before the latest change to the cart in recovery isn't newer and doesn't take over. Suppose a customer follows a recovery link on their phone, which replaces the phone's own cart with the cart in recovery, and then changes the restored cart, for example by adding an item. The phone's cart doesn't take over once it's abandoned. It ends with the reason **Started a newer cart**, without any emails, and the emails carry on with the cart the customer came back to. Following a link alone doesn't make the cart in recovery newer, because it isn't a change to the cart. If the customer only looks at the restored cart, a phone's cart changed after the cart in recovery still takes over. If the phone's cart changes again later, it becomes the newer cart and takes over.
+
+A cart in recovery that's been emptied isn't one the customer is shopping in, so any other cart they leave takes its place as usual. A deleted cart's recovery ends as **Cart deleted** on the next run instead, so another cart the customer leaves after that is a new abandonment, which the **Contact Limit** applies to as usual.
+
 The newer cart isn't checked against the sequence's audience or **Sites**, or against whether the sequence is still on. A customer whose first cart entered **High-Value Carts** carries on in that sequence even if their newer cart is worth less, because the customer, not the cart, is being followed. The checks on the customer still apply, so a newer cart from someone who has since unsubscribed is skipped as usual.
 
 ## The Default Sequence

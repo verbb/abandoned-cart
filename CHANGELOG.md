@@ -32,6 +32,7 @@
 - Fixed a slow or unresponsive mail server keeping a background run going past Craft’s queue job time limit, which left the email being sent marked as interrupted with no retry, recorded no run in System Status, and held up later runs. A run now stops starting new emails after three minutes and stops picking up new carts after a minute and a half, and the rest are handled on the next run.
 - Fixed a cart restored from Commerce’s trash after its recovery ended as Cart deleted being sent its recovery emails again, several at once. A restored cart now enters recovery again only once the customer changes it.
 - Fixed deleting a cart in recovery from Commerce’s Orders screen moving its remaining emails later and logging it as a cart change, instead of ending its recovery as Cart deleted on the next run.
+- Fixed a cart the customer had left before changing the cart in recovery, such as one a recovery link replaced in their browser, taking over or replacing that recovery, so the remaining emails showed and restored the cart they’d stopped using.
 - Fixed a customer’s Carts table showing another cart’s email progress on a skipped cart.
 - Fixed email previews and test sends with the sample cart showing the site’s name in place of the Commerce store’s name for `{storeName}` and in the bundled design.
 - Fixed the **+ Add email here** buttons staying available on a sequence that already had five emails, and the email panel saying only “Couldn’t save email.” without the reason.

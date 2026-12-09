@@ -360,7 +360,7 @@ Event::on(Recoveries::class, Recoveries::EVENT_AFTER_RECOVER, function(RecoveryE
 
 ### The `afterEnd` Event
 
-The event that is triggered after a cart's recovery ends without being recovered, such as when its emails finish, the customer unsubscribes or staff stop it. `$event->recovery->endReason` holds the reason, such as `finished`, `expired` or `newerCart`.
+The event that is triggered after a cart's recovery ends without being recovered, such as when its emails finish, the customer unsubscribes or staff stop it. `$event->recovery->endReason` holds the reason, such as `finished`, `expired` or `newerCart`. A cart the customer left at or before their latest change to the cart in recovery, while that cart still has items and hasn't been deleted, also triggers it with `newerCart`, although that cart never entered recovery and was never emailed.
 
 ```php
 use verbb\abandonedcart\events\RecoveryEvent;

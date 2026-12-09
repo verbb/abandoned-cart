@@ -1175,3 +1175,156 @@ it('enrols a cart restored from the trash again once the customer changes it', f
         ->and($active[0]->orderId)->toBe($order->id)
         ->and($active[0]->abandonedAt)->toEqual($changedAt);
 });
+
+it('keeps the recovery on the customer’s newer cart when a cart they left earlier is abandoned', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $current = $this->createCart('back.again@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('back.again@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // The customer left a cart on another device, then came back to the cart in recovery and changed it after that.
+    $left = $this->createCart('back.again@example.test', idleMinutes: 100);
+    $this->backdateCart($current, 70);
+    engine()->rescheduleChangedCarts();
+    $before = engine()->getRecoveryById($original->id);
+    $summary = engine()->run();
+
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+    $active = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->getIsActive()));
+    $ended = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->orderId === $left->id));
+    $activities = $ended ? AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($ended[0]->id) : [];
+
+    expect($summary['enrolled'])->toBe(0)
+        ->and($summary['skipped'])->toBe(0)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($current->id)
+        ->and($active[0]->cartTotal)->toEqual($before->cartTotal)
+        ->and($active[0]->abandonedAt)->toEqual($before->abandonedAt)
+        ->and(attemptStatuses($active[0]))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED, Attempt::STATUS_SCHEDULED])
+        ->and(array_map(fn(Attempt $attempt) => $attempt->dueAt, $active[0]->getAttempts()))->toEqual(array_map(fn(Attempt $attempt) => $attempt->dueAt, $before->getAttempts()))
+        ->and($ended)->toHaveCount(1)
+        ->and($ended[0]->status)->toBe(Recovery::STATUS_ENDED)
+        ->and($ended[0]->endReason)->toBe(Recovery::END_NEWER_CART)
+        ->and($ended[0]->getAttempts())->toBeEmpty()
+        ->and($activities[0]['data']['recoveryId'] ?? null)->toBe($original->id)
+        ->and(array_map(fn($order) => $order->id, engine()->discover(new DateTime())))->not->toContain($left->id);
+
+    // Once the customer changes the cart they left, it's their newer cart and takes over.
+    $this->backdateCart($left, 65);
+    $summary = engine()->run();
+
+    $active = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->getIsActive()));
+
+    expect($summary['enrolled'])->toBe(1)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($left->id);
+});
+
+it('lets a newer cart take over although a recovery link to the cart in recovery was opened after the other cart changed', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $restored = $this->createCart('scanned.link@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('scanned.link@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // The customer's other cart was last changed after the cart in recovery. Email 1's link was then opened, as a mail
+    // filter's link scanner does, without the cart in recovery changing. That alone doesn't make it newer.
+    $newer = $this->createCart('scanned.link@example.test', idleMinutes: 100);
+    engine()->recordVisit($original, $original->getAttempts()[0], 'restored');
+    $summary = engine()->run();
+
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+    $active = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->getIsActive()));
+    $ended = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->orderId === $restored->id && !$recovery->getIsActive()));
+
+    expect($summary['enrolled'])->toBe(1)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($newer->id)
+        ->and($ended)->toHaveCount(1)
+        ->and($ended[0]->endReason)->toBe(Recovery::END_NEWER_CART);
+});
+
+it('lets another cart take over from a cart in recovery that the customer emptied', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $emptied = $this->createCart('fresh.start@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('fresh.start@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // The customer built a cart on their phone, then emptied the cart in recovery to carry on with it.
+    $phone = $this->createCart('fresh.start@example.test', idleMinutes: 100);
+    $emptied->setLineItems([]);
+    Craft::$app->getElements()->saveElement($emptied, false);
+    $this->backdateCart($emptied, 70);
+    $summary = engine()->run();
+
+    $active = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->getIsActive()));
+
+    expect(craft\commerce\Plugin::getInstance()->getLineItems()->getAllLineItemsByOrderId($emptied->id))->toBeEmpty()
+        ->and($summary['enrolled'])->toBe(1)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($phone->id);
+});
+
+it('doesn’t let an older cart replace a cart in recovery whose sequence was deleted', function() {
+    $presets = AbandonedCart::$plugin->getPresets();
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $highValue = $this->turnOn($presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_HIGH_VALUE_CARTS), ['audienceSettings' => ['operator' => 'atLeast', 'amount' => 100]]));
+    $fallback = $sequences->getFallbackSequence();
+    $fallback->contactLimitMinutes = 0;
+    $this->turnOn($fallback);
+    $current = $this->createCart('kept.shopping@example.test', $this->createVariant(150), idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('kept.shopping@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $sequences->deleteSequence($highValue);
+
+    $left = $this->createCart('kept.shopping@example.test', idleMinutes: 100);
+    $this->backdateCart($current, 70);
+    $summary = engine()->run();
+
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+    $active = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->getIsActive()));
+    $ended = array_values(array_filter($recoveries, fn(Recovery $recovery) => $recovery->orderId === $left->id));
+
+    expect($original->sequenceId)->toBe($highValue->id)
+        ->and($summary['enrolled'])->toBe(0)
+        ->and($active)->toHaveCount(1)
+        ->and($active[0]->id)->toBe($original->id)
+        ->and($active[0]->orderId)->toBe($current->id)
+        ->and($ended)->toHaveCount(1)
+        ->and($ended[0]->endReason)->toBe(Recovery::END_NEWER_CART)
+        ->and($ended[0]->getAttempts())->toBeEmpty();
+});
+
+it('ends the recovery of a cart in recovery that staff deleted, rather than moving it to the customer’s other cart', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $deleted = $this->createCart('trashed.cart@example.test', idleMinutes: 300);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('trashed.cart@example.test');
+    $original = engine()->getRecoveriesByCustomerId($customer->id)[0];
+
+    // The cart in recovery changed after the customer's other cart, then staff deleted it, which only trashes it.
+    $other = $this->createCart('trashed.cart@example.test', idleMinutes: 100);
+    $this->backdateCart($deleted, 70);
+    engine()->rescheduleChangedCarts();
+    Craft::$app->getElements()->deleteElement($deleted);
+    $summary = engine()->run();
+
+    // A deleted cart ends its recovery, as a permanently deleted one does, so the other cart is a new abandonment
+    // that the Contact Limit holds back.
+    $active = array_values(array_filter(engine()->getRecoveriesByCustomerId($customer->id), fn(Recovery $recovery) => $recovery->getIsActive()));
+    $ended = engine()->getRecoveryById($original->id);
+    $skipped = (new craft\db\Query())->select(['reason'])->from(['{{%abandonedcart_skippedcarts}}'])->where(['orderId' => $other->id])->column();
+
+    expect(craft\commerce\elements\Order::find()->id($deleted->id)->status(null)->trashed()->exists())->toBeTrue()
+        ->and($summary)->toMatchArray(['ended' => 1, 'enrolled' => 0, 'skipped' => 1])
+        ->and($ended->endReason)->toBe(Recovery::END_ORDER_REMOVED)
+        ->and($active)->toBeEmpty()
+        ->and($skipped)->toBe([verbb\abandonedcart\models\SkippedCart::REASON_CONTACT_LIMIT]);
+});

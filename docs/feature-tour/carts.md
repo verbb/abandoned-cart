@@ -104,6 +104,8 @@ When the customer completed a different cart, such as one on another device, the
 
 When a customer leaves a newer cart while this one is in recovery, the newer cart takes over the recovery, as [Sequences](sequences.md#when-a-customer-leaves-a-newer-cart) explains. The emails, including any already sent, move with it. This cart's page then shows **Not recovered: started a newer cart**, explains that its emails carry on with the newer cart, and has a **View Newer Cart** button. Its Journey shows "Emails moved to a newer cart".
 
+While the cart in recovery still has items and hasn't been deleted, a cart the customer left at or before their latest change to it isn't newer, such as a phone's cart that a recovery link replaced before they added to the restored cart. When it's abandoned, it ends with the same reason without entering recovery or receiving any emails, and its page links to the cart in recovery in the same way.
+
 ## Sending, Stopping and Retrying Emails
 
 Staff with the **Manage sequences and send emails** permission can act on a cart that's in recovery:
@@ -122,7 +124,7 @@ When a cart leaves recovery without being recovered, its page and the **Not reco
 | --- | --- |
 | Emails finished | Every email in the sequence was sent, and the recovery period ended without an order. |
 | Recovery period ended | The recovery period ended before every email could be sent. |
-| Started a newer cart | The customer abandoned another cart, which took over this cart's recovery and its remaining emails. |
+| Started a newer cart | The customer abandoned another cart, which took over this cart's recovery and its remaining emails. A cart the customer left at or before their latest change to the cart in recovery, while that cart still has items and hasn't been deleted, also ends with this reason, without any emails. |
 | Unsubscribed | The customer unsubscribed from cart reminders. |
 | Added to Do Not Email | Staff added the customer to Do Not Email. |
 | Ordered before any email | The customer completed an order, from this cart or another, before the first email was sent. |
