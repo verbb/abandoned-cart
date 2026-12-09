@@ -106,7 +106,9 @@ class Reports extends Component
             ->select(['a.emailId', 'count' => 'COUNT(DISTINCT [[v.attemptId]])'])
             ->from(['v' => Table::VISITS])
             ->innerJoin(['a' => Table::ATTEMPTS], '[[a.id]] = [[v.attemptId]]')
-            ->where(['a.emailId' => $ids, 'v.result' => 'restored'])
+            // Only sent attempts have a sent date, so matching the status changes nothing but lets the sent-date index
+            // bound the window rather than reading every attempt these emails ever made.
+            ->where(['a.emailId' => $ids, 'a.status' => Attempt::STATUS_SENT, 'v.result' => 'restored'])
             ->andWhere(['>=', 'a.sentAt', Db::prepareDateForDb($since)])
             ->groupBy(['a.emailId'])
             ->pairs();

@@ -247,6 +247,10 @@ class Install extends Migration
         $this->createIndex(null, Table::ATTEMPTS, ['recoveryId', 'position'], true);
         $this->createIndex(null, Table::ATTEMPTS, ['status', 'dueAt']);
         $this->createIndex(null, Table::ATTEMPTS, ['emailId']);
+        // The Overview's Emails Sent count and each email's Sent figure count a window of sent dates, so these let them
+        // read only that window rather than every email sent in the kept history.
+        $this->createIndex(null, Table::ATTEMPTS, ['status', 'sentAt']);
+        $this->createIndex(null, Table::ATTEMPTS, ['emailId', 'status', 'sentAt']);
         $this->createIndex(null, Table::VISITS, ['recoveryId']);
         $this->createIndex(null, Table::VISITS, ['attemptId']);
         $this->createIndex(null, Table::ACTIVITIES, ['recoveryId']);

@@ -123,6 +123,29 @@ it('counts recoveries that ran out after a failed email as failed', function() {
         ->and($reasons['ended'][Recovery::END_FINISHED])->toBe(2);
 });
 
+it('counts a restored visit as a click on the sent email it came from', function() {
+    $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+    $this->turnOn($sequence);
+    $this->createCart('clicked.one@example.test', idleMinutes: 90);
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $recoveries->run();
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('clicked.one@example.test');
+    $recovery = $recoveries->getRecoveriesByCustomerId($customer->id)[0];
+    $attempts = $recovery->getAttempts();
+    $recoveries->recordVisit($recovery, $attempts[0], 'restored');
+
+    // A visit through an email that hasn't gone out isn't a click on it.
+    $recoveries->recordVisit($recovery, $attempts[1], 'restored');
+
+    $emails = $sequence->getEmails();
+    $stats = AbandonedCart::$plugin->getReports()->getEmailStats($emails, new DateTime('-30 days'));
+
+    expect($stats[$emails[0]->id]['sent'])->toBe(1)
+        ->and($stats[$emails[0]->id]['clicked'])->toBe(1)
+        ->and($stats[$emails[1]->id]['clicked'])->toBe(0);
+});
+
 it('searches carts and customers regardless of letter case', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('Jane.Doe@Example.com', idleMinutes: 90);
