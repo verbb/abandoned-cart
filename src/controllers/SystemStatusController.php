@@ -9,7 +9,6 @@ use verbb\abandonedcart\services\State;
 
 use Craft;
 use craft\db\Query;
-use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\UrlHelper;
@@ -177,22 +176,27 @@ class SystemStatusController extends BaseCpController
 
         // Sending. A missing sender comes first, as on the Overview's checklist: every send fails until it's fixed.
         $fromEmail = $plugin->getAttempts()->getSenderEmail();
+        $fromName = $plugin->getAttempts()->getSenderName();
         $paused = $settings->getDeliveryPaused();
-        $noSender = Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.');
+        $noSender = match (true) {
+            !$fromEmail => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.'),
+            $fromName === null => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender name, so emails can’t go out.'),
+            default => null,
+        };
         $checks[] = [
             'label' => Craft::t('abandoned-cart', 'Sending'),
             'status' => match (true) {
-                !$fromEmail => self::STATUS_PROBLEM,
+                $noSender !== null => self::STATUS_PROBLEM,
                 $paused => self::STATUS_ATTENTION,
                 default => self::STATUS_READY,
             },
             'message' => match (true) {
-                !$fromEmail => $noSender,
+                $noSender !== null => $noSender,
                 $paused => Craft::t('abandoned-cart', 'All sending is paused in General Settings. Due emails wait until it’s off.'),
-                default => Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => App::parseEnv(App::mailSettings()->fromName), 'email' => $fromEmail]),
+                default => Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => $fromName, 'email' => $fromEmail]),
             },
-            'issue' => $fromEmail ? Craft::t('abandoned-cart', 'All sending is paused.') : $noSender,
-            'action' => $paused && $fromEmail
+            'issue' => $noSender ?? Craft::t('abandoned-cart', 'All sending is paused.'),
+            'action' => $paused && $noSender === null
                 ? ($canChangeSettings ? ['label' => Craft::t('abandoned-cart', 'General Settings'), 'url' => UrlHelper::cpUrl('abandoned-cart/settings')] : null)
                 : ($canChangeSettings && Craft::$app->getConfig()->getGeneral()->allowAdminChanges ? ['label' => Craft::t('abandoned-cart', 'Craft email settings'), 'url' => UrlHelper::cpUrl('settings/email')] : null),
         ];

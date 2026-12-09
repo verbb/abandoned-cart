@@ -173,6 +173,7 @@ return [
   'Couldn’t save settings.' => 'Couldn’t save settings.',
   'Craft email settings' => 'Craft email settings',
   'Craft’s email settings have no valid sender address, so emails can’t go out.' => 'Craft’s email settings have no valid sender address, so emails can’t go out.',
+  'Craft’s email settings have no valid sender name, so emails can’t go out.' => 'Craft’s email settings have no valid sender name, so emails can’t go out.',
   'Credited to “{subject}”' => 'Credited to “{subject}”',
   'Cron Job' => 'Cron Job',
   'Customer' => 'Customer',

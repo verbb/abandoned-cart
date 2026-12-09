@@ -303,6 +303,18 @@ class Attempts extends Component
         return is_string($fromEmail) && filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ? $fromEmail : null;
     }
 
+    /**
+     * The name Craft's mailer sends from, or null when it points at an environment variable this environment doesn't
+     * define (or defines as empty or a boolean). Craft's mailer passes the parsed name straight to Symfony's `Address`,
+     * which only accepts a string, so every send fails until it's fixed. An empty name is fine.
+     */
+    public function getSenderName(): ?string
+    {
+        $fromName = App::parseEnv(App::mailSettings()->fromName);
+
+        return is_string($fromName) ? $fromName : null;
+    }
+
     public function sendTest(Email $email, string $to, ?Order $order = null): bool
     {
         $cart = $order ? CartSummary::fromOrder($order) : CartSummary::sample($email->getSequence()?->siteIds[0] ?? null);

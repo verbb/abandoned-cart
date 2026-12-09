@@ -11,7 +11,6 @@ use verbb\abandonedcart\services\State;
 
 use Craft;
 use craft\db\Query;
-use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\UrlHelper;
 
@@ -246,7 +245,7 @@ class OverviewController extends BaseCpController
     {
         $settings = AbandonedCart::$plugin->getSettings();
         $fromEmail = AbandonedCart::$plugin->getAttempts()->getSenderEmail();
-        $fromName = App::parseEnv(App::mailSettings()->fromName);
+        $fromName = AbandonedCart::$plugin->getAttempts()->getSenderName();
         $consentField = AbandonedCart::$plugin->getRecoveries()->getConsentField($settings->consentFieldHandle);
         $user = Craft::$app->getUser();
         $isAdmin = $user->getIsAdmin();
@@ -255,6 +254,10 @@ class OverviewController extends BaseCpController
 
         if (!$fromEmail) {
             return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.'), 'action' => $emailSettings];
+        }
+
+        if ($fromName === null) {
+            return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender name, so emails can’t go out.'), 'action' => $emailSettings];
         }
 
         if ($settings->getDeliveryPaused()) {
