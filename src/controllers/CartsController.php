@@ -182,7 +182,9 @@ class CartsController extends BaseCpController
             'activities' => array_map(static fn(array $activity): array => $activity + ['label' => $plugin->getActivities()->describe($activity)], $activities),
             'customer' => $customer,
             'customerName' => $customer?->getUser()?->getFullName(),
-            'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order) : null,
+            // Orders from before the cart was abandoned. Later ones, including the order that recovered or ended it,
+            // aren't earlier orders, and counting them would contradict the First order flag set when it was recovered.
+            'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order, $recovery->abandonedAt) : null,
             'sequence' => $sequence,
             'audience' => $sequence ? $plugin->getAudiences()->describe($sequence) : null,
             'clicked' => $this->_clickedAttemptIds($recovery, $activities),

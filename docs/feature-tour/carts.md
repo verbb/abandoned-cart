@@ -50,7 +50,7 @@ Select a cart to open its page. The heading shows where the cart is up to: when 
 
 ![The page for a cart in recovery, headed Email 1 sends on the next run with a Send Now button, a Journey showing when the cart was abandoned and the due dates of its three scheduled emails, the Cart Contents with each item's quantity and price, a Full History section, a Stop Emails button, and a sidebar with the Can be emailed switch and the cart's status, customer, sequence, audience, value and dates](../../screenshots/cart-in-recovery.png)
 
-The sidebar holds the cart's details: its status, the customer with a link to their [customer record](customers.md#seeing-how-a-customer-shops), whether they have an account and how many orders they've completed before, the sequence and its audience, the cart's value, when it was abandoned and last changed, and a link to the order in Commerce. It also has the customer's **Can be emailed** switch, described in [Sending, Stopping and Retrying Emails](#sending-stopping-and-retrying-emails).
+The sidebar holds the cart's details: its status, the customer with a link to their [customer record](customers.md#seeing-how-a-customer-shops), whether they have an account and how many orders they'd completed before the cart was abandoned, the sequence and its audience, the cart's value, when it was abandoned and last changed, and a link to the order in Commerce. It also has the customer's **Can be emailed** switch, described in [Sending, Stopping and Retrying Emails](#sending-stopping-and-retrying-emails).
 
 ### Each Email's Status
 

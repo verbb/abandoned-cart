@@ -10,6 +10,7 @@ use Craft;
 use craft\base\Component;
 use craft\elements\conditions\ElementConditionInterface;
 
+use DateTime;
 use Throwable;
 
 use craft\commerce\elements\conditions\orders\OrderCondition;
@@ -103,18 +104,27 @@ class Audiences extends Component
         return (bool)$matches;
     }
 
-    public function countPreviousOrders(Order $order): int
+    /**
+     * Counts the other orders completed under `$order`'s email. Pass `$before` to count only those completed before
+     * that date, so a figure looked at later, such as on a cart's page, isn't changed by orders placed since.
+     */
+    public function countPreviousOrders(Order $order, ?DateTime $before = null): int
     {
         if (!$order->getEmail()) {
             return 0;
         }
 
-        return (int)Order::find()
+        $query = Order::find()
             ->email($order->getEmail())
             ->isCompleted(true)
             ->id(['not', $order->id])
-            ->status(null)
-            ->count();
+            ->status(null);
+
+        if ($before) {
+            $query->dateOrdered('< ' . $before->format(DateTime::ATOM));
+        }
+
+        return (int)$query->count();
     }
 
     public function createOrderCondition(array $config = []): OrderCondition

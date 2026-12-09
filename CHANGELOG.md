@@ -57,6 +57,7 @@
 - Fixed a cart restored from a link in an email sent by Abandoned Cart 4 not counting as a click on that email, for links followed from now on, so its recovery showed **Bought without clicking** and its history read “Cart restored from email ’s link”.
 - Fixed customer pages shown inside a Page Template missing the CSS, JavaScript and head tags the layout registers, such as with `{% css %}`, `{% js %}` or an asset bundle.
 - Fixed the Email Templates and Sequence Presets editors showing a Save button where admin changes aren’t allowed, which made the template or preset look blanked out when used. They’re now read-only with Craft’s notice, as General Settings is.
+- Fixed a cart's page counting orders placed after the cart was abandoned, including the order that recovered it, as the customer's earlier orders.
 
 ## 5.0.2 - 2026-11-29
 
