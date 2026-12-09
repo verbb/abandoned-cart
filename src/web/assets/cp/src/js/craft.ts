@@ -5,7 +5,7 @@ export type CraftGlobal = {
     t(category: string, message: string, params?: Record<string, unknown>): string;
     getActionUrl(action: string, params?: Record<string, unknown>): string;
     getCpUrl(path: string, params?: Record<string, unknown>): string;
-    sendActionRequest<T = Record<string, unknown>>(method: string, action: string, options?: { data?: unknown; params?: Record<string, unknown> }): Promise<ActionResponse<T>>;
+    sendActionRequest<T = Record<string, unknown>>(method: string, action: string, options?: { data?: unknown; params?: Record<string, unknown>; signal?: AbortSignal }): Promise<ActionResponse<T>>;
     cp: { displaySuccess(message?: string): void; displayError(message?: string): void; displayNotice(message?: string): void };
     escapeHtml(text: string): string;
     Slideout: new (content: HTMLElement | JQuery, settings?: Record<string, unknown>) => CraftSlideout;

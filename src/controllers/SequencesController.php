@@ -12,6 +12,7 @@ use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
+use craft\helpers\Db;
 
 use DateTime;
 
@@ -295,8 +296,19 @@ class SequencesController extends BaseCpController
             ->orderBy(['elements.dateUpdated' => SORT_DESC])
             ->limit(25);
 
+        // The real-cart pickers search as the user types, so any incomplete cart can be found, not just the 25 most
+        // recently changed. A search matches part of the customer's email or the start of the order number, which is
+        // how the control panel shows a cart (its short number). `email()` above already joins the users table.
         if ($search !== '') {
-            $query->email('*' . $search . '*');
+            $condition = ['or', Db::parseParam('users.email', '*' . Db::escapeParam($search) . '*', '=', true)];
+
+            // Order numbers are lowercase hex. A shorter hex term, such as "ad" or "bea", is far more likely to be part
+            // of an email, and would otherwise fill the results with carts whose number happens to start the same way.
+            if (strlen($search) >= 4 && ctype_xdigit($search)) {
+                $condition[] = Db::parseParam('commerce_orders.number', strtolower($search) . '*');
+            }
+
+            $query->andWhere($condition);
         }
 
         $formatter = Craft::$app->getFormatter();
@@ -304,7 +316,7 @@ class SequencesController extends BaseCpController
         return $this->asJson([
             'carts' => array_map(static fn(Order $order): array => [
                 'id' => $order->id,
-                'label' => $order->getEmail() . ' · ' . $formatter->asCurrency($order->getTotal(), $order->currency) . ' · ' . $formatter->asRelativeTime(DateTimeHelper::toDateTime($order->dateUpdated)),
+                'label' => $order->getEmail() . ' · ' . $order->getShortNumber() . ' · ' . $formatter->asCurrency($order->getTotal(), $order->currency) . ' · ' . $formatter->asRelativeTime(DateTimeHelper::toDateTime($order->dateUpdated)),
             ], $query->all()),
         ]);
     }

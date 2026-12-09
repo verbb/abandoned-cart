@@ -524,7 +524,7 @@
     margin: 2px 0 0;
 }
 
-.ac-tester .select {
+.ac-tester pk-combobox {
     margin-top: 10px;
 }
 
@@ -609,6 +609,29 @@
     /* Tinted, so the white email reads as a page within it. */
     background: var(--gray-050, #f3f7fc);
     border-inline-start: 1px solid hsl(211deg 13% 65% / 25%);
+}
+
+/* Room for a cart's email, total and age beside "Previewing with". */
+.ac-cart-picker {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+/* Plugin Kit sizes an open list to its longest result but positions it as if it were only as wide as the picker, so a cart's label would push it past the window's edge. Keeping it to the picker's width and wrapping each result keeps the number, value and age in view. */
+.ac-tester pk-combobox::part(panel-body),
+.ac-cart-picker::part(panel-body) {
+    max-width: var(--pk-combobox-anchor-width);
+}
+
+.ac-tester pk-option::part(label),
+.ac-cart-picker pk-option::part(label) {
+    overflow-wrap: anywhere;
+}
+
+/* Shows that a chosen cart's label is cut short in the closed picker. */
+.ac-tester pk-combobox::part(input),
+.ac-cart-picker::part(input) {
+    text-overflow: ellipsis;
 }
 
 .ac-tokens {

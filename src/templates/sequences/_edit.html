@@ -276,7 +276,7 @@
     <div class="meta ac-meta ac-tester" data-ac-cart-tester="{{ sequence.id }}">
         <div class="ac-meta-head"><h2>{{ 'Try It With a Real Cart' | t('abandoned-cart') }}</h2></div>
         <p class="light">{{ 'Check whether a cart would get this sequence, and why.' | t('abandoned-cart') }}</p>
-        <div class="select fullwidth"><select data-ac-cart-select aria-label="{{ 'Cart' | t('abandoned-cart') }}"><option value="">{{ 'Choose a cart…' | t('abandoned-cart') }}</option></select></div>
+        <pk-combobox data-ac-cart-select width="full" aria-label="{{ 'Cart' | t('abandoned-cart') }}" placeholder="{{ 'Choose a cart…' | t('abandoned-cart') }}"></pk-combobox>
         <p class="ac-tester__result" data-ac-cart-result aria-live="polite"></p>
     </div>
 {% endblock %}

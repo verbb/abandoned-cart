@@ -55,7 +55,9 @@ Go back to **Abandoned Carts → Sequences**. High-Value Carts should be above a
 
 ## Try It with a Real Cart
 
-On the sequence's page, find **Try It With a Real Cart** in the sidebar and choose one of your store's incomplete carts worth more than $200. You'll see one of these:
+On the sequence's page, find **Try It With a Real Cart** in the sidebar and choose one of your store's incomplete carts worth more than $200. Type part of the customer's email address, or the cart's order number, to find it. If you don't have a particular cart in mind, go to **Abandoned Carts → Carts**, choose **In recovery** and sort by **Cart Value**, then type that customer's email address here. You can also look under **Commerce → Orders → Inactive Carts**, which lists each cart's number and total.
+
+Once you've chosen a cart, you'll see one of these:
 
 - "Matches: cart value at least …" means the cart would get this sequence.
 - "Matches, but … is higher in the list and would take it first" means another sequence would take it. Move High-Value Carts above that one.

@@ -25,7 +25,7 @@ Each email has these fields:
 - **Discount Code** is a Commerce coupon code to apply when the customer returns through this email.
 - **Email Template** chooses the design. **Default template** uses whichever template is currently the default.
 
-The preview beside the fields updates as you type. It starts with a sample cart, priced in your store's currency, and you can choose one of your store's real carts in **Previewing with** to see how the email looks for that customer.
+The preview beside the fields updates as you type. It starts with a sample cart, priced in your store's currency, and you can choose one of your store's real carts in **Previewing with** to see how the email looks for that customer. Type part of the customer's email address, or the cart's order number, to find it.
 
 Every email is sent from the name and address in Craft's **Settings → Email**. Developers can change the sender for recovery emails with the [`beforeSend` event](../developers/events.md#the-beforesend-event).
 

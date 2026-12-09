@@ -1,4 +1,4 @@
-import type { PkCombobox } from '@verbb/plugin-kit-web/components/combobox.js';
+import type { PkCombobox, PkComboboxAsyncOption } from '@verbb/plugin-kit-web/components/combobox.js';
 import type { PkDialog } from '@verbb/plugin-kit-web/components/dialog.js';
 import { errorMessage, t, type CraftSlideout } from './craft.js';
 
@@ -32,14 +32,32 @@ type EditorConfig = {
 
 type Cart = { id: number; label: string };
 
-let cartsPromise: Promise<Cart[]> | null = null;
+async function searchCarts(query: string, signal: AbortSignal): Promise<PkComboboxAsyncOption[]> {
+    try {
+        const response = await Craft.sendActionRequest<{ carts: Cart[] }>('GET', 'abandoned-cart/sequences/search-carts', { params: { search: query }, signal });
 
-function loadCarts(): Promise<Cart[]> {
-    cartsPromise ??= Craft.sendActionRequest<{ carts: Cart[] }>('GET', 'abandoned-cart/sequences/search-carts')
-        .then(response => response.data.carts)
-        .catch(() => []);
+        return response.data.carts.map(cart => ({ value: String(cart.id), label: cart.label }));
+    } catch (error) {
+        // Axios rejects an aborted request with its own CanceledError, but the combobox only ignores an AbortError. It
+        // aborts the search in flight whenever the list closes, which would otherwise log an error.
+        throw signal.aborted ? new DOMException('Aborted', 'AbortError') : error;
+    }
+}
 
-    return cartsPromise;
+/**
+ * Turns a combobox into a real-cart picker that searches the store's incomplete carts as the user types, by the
+ * customer's email or the order number. A fixed list could only hold the most recently changed carts, so on a busy
+ * store the cart someone wants to try was rarely in it. The combobox aborts earlier searches still in flight (through
+ * the signal) and ignores their responses.
+ */
+function cartPicker(picker: PkCombobox): PkCombobox {
+    picker.async = true;
+    picker.fetchOptions = searchCarts;
+    picker.withClear = true;
+    picker.startTypingMessage = t('Type an email or order number to find a cart.');
+    picker.loadingMessage = t('Searching…');
+
+    return picker;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -88,7 +106,7 @@ class EmailPanel {
     private iframe!: HTMLIFrameElement;
     private inboxSubject!: HTMLElement;
     private inboxPreview!: HTMLElement;
-    private cartSelect!: HTMLSelectElement;
+    private cartPicker!: PkCombobox;
     private status!: HTMLElement;
     private previewTimer = 0;
     private lastFocused: HTMLInputElement | HTMLTextAreaElement | null = null;
@@ -108,11 +126,9 @@ class EmailPanel {
         this.form = el('form', { class: 'ac-panel__form', novalidate: '' });
         this.buildForm(isNew);
 
-        this.cartSelect = el('select', { 'aria-label': t('Preview cart') }, el('option', { value: '' }, t('A sample cart')));
-        loadCarts().then((carts) => {
-            for (const cart of carts) this.cartSelect.append(el('option', { value: String(cart.id) }, cart.label));
-        });
-        this.cartSelect.addEventListener('change', () => this.schedulePreview(0));
+        // Left empty, the preview uses a sample cart.
+        this.cartPicker = cartPicker(el('pk-combobox', { class: 'ac-cart-picker', 'aria-label': t('Preview cart'), placeholder: t('A sample cart') }));
+        this.cartPicker.addEventListener('pk-change', () => this.schedulePreview(0));
 
         this.inboxSubject = el('strong', {});
         this.inboxPreview = el('span', { class: 'light' });
@@ -120,7 +136,7 @@ class EmailPanel {
         this.status = el('p', { class: 'ac-preview__status light', 'aria-live': 'polite' });
 
         const preview = el('div', { class: 'ac-panel__preview' },
-            el('div', { class: 'ac-inline' }, el('span', { class: 'light' }, t('Previewing with')), el('div', { class: 'select' }, this.cartSelect)),
+            el('div', { class: 'ac-inline' }, el('span', { class: 'light' }, t('Previewing with')), this.cartPicker),
             el('div', { class: 'ac-preview' },
                 el('div', { class: 'ac-preview__inbox' }, this.inboxSubject, this.inboxPreview),
                 this.iframe,
@@ -385,7 +401,7 @@ class EmailPanel {
             id: this.email.id,
             sequenceId: this.email.sequenceId,
             position: this.email.position,
-            orderId: this.cartSelect?.value || null,
+            orderId: this.cartPicker?.value || null,
             delay: { value: data.get('delay[value]'), unit: data.get('delay[unit]') },
         };
 
@@ -471,26 +487,21 @@ function mountAudiences(): void {
 
 function mountCartTester(): void {
     const tester = document.querySelector<HTMLElement>('[data-ac-cart-tester]');
-    const select = tester?.querySelector<HTMLSelectElement>('[data-ac-cart-select]');
+    const picker = tester?.querySelector<PkCombobox>('[data-ac-cart-select]');
     const result = tester?.querySelector<HTMLElement>('[data-ac-cart-result]');
 
-    if (!tester || !select || !result) {
+    if (!tester || !picker || !result) {
         return;
     }
 
-    loadCarts().then((carts) => {
-        for (const cart of carts) select.append(el('option', { value: String(cart.id) }, cart.label));
-        if (!carts.length) result.textContent = t('No carts to try yet.');
-    });
-
-    select.addEventListener('change', async () => {
-        if (!select.value) {
+    cartPicker(picker).addEventListener('pk-change', async () => {
+        if (!picker.value) {
             result.textContent = '';
             return;
         }
 
         try {
-            const response = await Craft.sendActionRequest<{ matches: boolean }>('GET', 'abandoned-cart/sequences/test-cart', { params: { sequenceId: tester.dataset.acCartTester, orderId: select.value } });
+            const response = await Craft.sendActionRequest<{ matches: boolean }>('GET', 'abandoned-cart/sequences/test-cart', { params: { sequenceId: tester.dataset.acCartTester, orderId: picker.value } });
             result.replaceChildren(
                 el('pk-status-label', { status: response.data.matches ? 'active' : 'inactive' }, response.data.matches ? t('Matches') : t('No match')),
                 ' ',
