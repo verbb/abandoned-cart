@@ -325,7 +325,7 @@ Event::on(Recoveries::class, Recoveries::EVENT_AFTER_SKIP, function(SkippedCartE
 
 ### The `resolveConsent` Event
 
-The event that is triggered when Abandoned Cart checks whether a customer agreed to be emailed. `$event->hasConsent` holds the result from the consent field, or `true` when no consent field is set. Change it to decide consent yourself. A customer without consent is skipped with the reason **Didn't opt in**. When a consent field is set, the event is also triggered as an unsubscribed customer completes an order, to decide whether they've opted in again.
+The event that is triggered when Abandoned Cart checks whether a customer agreed to be emailed. `$event->hasConsent` holds the result from the consent field, or `true` when no consent field is set. Change it to decide consent yourself. A customer without consent is skipped with the reason **Didn't opt in**. The event isn't triggered for a customer who has unsubscribed or is on Do Not Email, or whose domain is blocked, as their carts are skipped before consent is checked. Completing an order doesn't trigger it either, so a listener can't opt an unsubscribed customer back in. [Unsubscribing](../feature-tour/recovery-links.md#unsubscribing) explains how customers undo an unsubscribe themselves.
 
 ```php
 use verbb\abandonedcart\events\ConsentEvent;

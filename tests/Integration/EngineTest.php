@@ -579,6 +579,38 @@ it('only undoes an unsubscribe when the customer opts in on the order itself', f
         ->and($customers->getCustomerById($blocked->id)->status)->toBe(Customer::STATUS_ACTIVE);
 });
 
+it('never asks resolveConsent listeners about an unsubscribed customer', function() {
+    // The site keeps consent outside the field, which isn't on its orders, so only a listener could say yes.
+    AbandonedCart::$plugin->getSettings()->consentFieldHandle = 'marketingConsent';
+
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customer = $customers->getOrCreateCustomer('newsletter.reader@example.test');
+    $customers->changeStatus($customer, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
+
+    $calls = 0;
+    $listener = function(verbb\abandonedcart\events\ConsentEvent $event) use (&$calls) {
+        $calls++;
+        $event->hasConsent = true;
+    };
+    engine()->on(verbb\abandonedcart\services\Recoveries::EVENT_RESOLVE_CONSENT, $listener);
+
+    try {
+        // Only the consent field switched on for the order undoes an unsubscribe, whatever a listener decides.
+        $this->completeOrder($this->createCart('newsletter.reader@example.test'));
+        $this->createCart('newsletter.reader@example.test', idleMinutes: 90);
+        engine()->run();
+    } finally {
+        engine()->off(verbb\abandonedcart\services\Recoveries::EVENT_RESOLVE_CONSENT, $listener);
+    }
+
+    $skipped = (new craft\db\Query())->from(verbb\abandonedcart\db\Table::SKIPPED_CARTS)->select(['reason'])->column();
+
+    expect($calls)->toBe(0)
+        ->and($customers->getCustomerById($customer->id)->status)->toBe(Customer::STATUS_UNSUBSCRIBED)
+        ->and($skipped)->toBe([SkippedCart::REASON_UNSUBSCRIBED]);
+});
+
 it('ends the recovery and credits the email when the customer orders from another cart', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $left = $this->createCart('two.devices@example.test', $this->createVariant(60), idleMinutes: 90);
