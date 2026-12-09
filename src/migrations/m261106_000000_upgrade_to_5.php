@@ -153,6 +153,30 @@ class m261106_000000_upgrade_to_5 extends Migration
     }
 
     /**
+     * A 4.x text setting with any environment variable or alias resolved, as 4.x's settings getters did when sending.
+     * 5.0 doesn't resolve them in email subjects or discount codes, so these take the value on the environment running
+     * the upgrade. Settings 5.0 resolves itself, such as the return URL, keep the reference through `_legacyString()`.
+     */
+    private function _legacyEnvString(string $key): ?string
+    {
+        $value = trim((string)App::parseEnv($this->_legacyString($key)));
+
+        return $value !== '' ? $value : null;
+    }
+
+    /**
+     * The file a 4.x template setting pointed at, or null for a bundled or empty one. 4.x resolved environment
+     * variables and aliases in template paths, and 5.0 renders an email template's path as saved, so the template
+     * gets the resolved path. Its UID still comes from the saved 4.x value, which every environment shares.
+     */
+    private function _customTemplatePath(?string $path): ?string
+    {
+        $path = trim((string)App::parseEnv($path));
+
+        return $path !== '' && !in_array($path, [self::BUNDLED_FIRST_TEMPLATE, self::BUNDLED_SECOND_TEMPLATE], true) ? $path : null;
+    }
+
+    /**
      * Email 1's wait after the cart is abandoned, and email 2's wait after email 1. Both 4.x delays were documented
      * as hours after the cart was abandoned, and both versions mark a cart abandoned after an hour without activity.
      */
@@ -195,7 +219,7 @@ class m261106_000000_upgrade_to_5 extends Migration
             $template = new EmailTemplate([
                 'name' => Craft::t('abandoned-cart', '4.x Reminder {position}', ['position' => $position]),
                 'handle' => StringHelper::toHandle('reminder' . $position . 'From4x'),
-                'htmlTemplate' => $path,
+                'htmlTemplate' => $this->_customTemplatePath($path),
             ]);
 
             $projectConfig = Craft::$app->getProjectConfig();
@@ -214,11 +238,11 @@ class m261106_000000_upgrade_to_5 extends Migration
         $first = $this->_legacyString('firstReminderTemplate');
         $second = $this->_legacyString('secondReminderTemplate');
 
-        if ($first && $first !== self::BUNDLED_FIRST_TEMPLATE) {
+        if ($this->_customTemplatePath($first)) {
             $paths[1] = $first;
         }
 
-        if (!$this->_legacyBool('disableSecondReminder') && $second && $second !== self::BUNDLED_SECOND_TEMPLATE && $second !== $first) {
+        if (!$this->_legacyBool('disableSecondReminder') && $this->_customTemplatePath($second) && $second !== $first) {
             $paths[2] = $second;
         }
 
@@ -227,7 +251,7 @@ class m261106_000000_upgrade_to_5 extends Migration
 
     private function _templateIdForPath(?string $path): ?int
     {
-        if (!$path || in_array($path, [self::BUNDLED_FIRST_TEMPLATE, self::BUNDLED_SECOND_TEMPLATE], true)) {
+        if (!$this->_customTemplatePath($path)) {
             return null;
         }
 
@@ -313,11 +337,11 @@ class m261106_000000_upgrade_to_5 extends Migration
 
         $sequence = $sequences->createFallbackSequence();
         [$firstDelay, $secondDelay] = $this->_delays();
-        $discount = $this->_legacyString('discountCode');
+        $discount = $this->_legacyEnvString('discountCode');
         $positions = $this->_legacyBool('disableSecondReminder') ? 1 : 2;
         $settings = [
-            1 => ['delay' => $firstDelay, 'subject' => $this->_legacyString('firstReminderSubject'), 'template' => $this->_legacyString('firstReminderTemplate')],
-            2 => ['delay' => $secondDelay, 'subject' => $this->_legacyString('secondReminderSubject'), 'template' => $this->_legacyString('secondReminderTemplate')],
+            1 => ['delay' => $firstDelay, 'subject' => $this->_legacyEnvString('firstReminderSubject'), 'template' => $this->_legacyString('firstReminderTemplate')],
+            2 => ['delay' => $secondDelay, 'subject' => $this->_legacyEnvString('secondReminderSubject'), 'template' => $this->_legacyString('secondReminderTemplate')],
         ];
 
         // Removing from the end keeps positions stable.

@@ -258,6 +258,62 @@ it('upgrades a 3.x install from Craft 4, running the 4.x migrations on the way',
     }
 });
 
+it('resolves 4.x environment variables in settings that 5.0 stores as plain text', function() {
+    $env = [
+        'AC_DISCOUNT' => 'COMEBACK10',
+        'AC_FIRST_SUBJECT' => 'Your cart misses you',
+        'AC_SECOND_SUBJECT' => 'Last chance',
+        'AC_FIRST_TEMPLATE' => '_emails/env-first',
+        'AC_SECOND_TEMPLATE' => 'abandoned-cart/emails/second',
+        'AC_RETURN_URL' => 'shop/env-cart',
+    ];
+
+    foreach ($env as $name => $value) {
+        putenv("$name=$value");
+        $_SERVER[$name] = $_ENV[$name] = $value;
+    }
+
+    try {
+        rebuildLegacyInstall([
+            'pluginName' => 'Abandoned Carts',
+            'passKey' => 'legacy-pass-key',
+            'restoreExpiryHours' => 48,
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'discountCode' => '$AC_DISCOUNT',
+            'firstReminderTemplate' => '$AC_FIRST_TEMPLATE',
+            'secondReminderTemplate' => '$AC_SECOND_TEMPLATE',
+            'firstReminderSubject' => '$AC_FIRST_SUBJECT',
+            'secondReminderSubject' => '$AC_SECOND_SUBJECT',
+            'recoveryUrl' => '$AC_RETURN_URL',
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $emails = $plugin->getSequences()->getFallbackSequence()->getEmails();
+        $firstTemplate = $emails[0]->emailTemplateId ? $plugin->getEmailTemplates()->getTemplateById((int)$emails[0]->emailTemplateId) : null;
+
+        // 5.0 doesn't resolve variables in these, so they get the values 4.x sent with.
+        expect(array_map(fn($email) => $email->discountCode, $emails))->toBe(['COMEBACK10', 'COMEBACK10'])
+            ->and(array_map(fn($email) => $email->subject, $emails))->toBe(['Your cart misses you', 'Last chance'])
+            ->and($firstTemplate?->htmlTemplate)->toBe('_emails/env-first')
+            ->and($emails[1]->emailTemplateId)->toBeNull()
+            // 5.0 resolves the return URL itself, so the reference is kept.
+            ->and($plugin->getSettings()->returnUrl)->toBe('$AC_RETURN_URL')
+            ->and($plugin->getSettings()->getReturnUrl())->toBe('shop/env-cart');
+    } finally {
+        restoreFreshInstall([]);
+
+        foreach (array_keys($env) as $name) {
+            putenv($name);
+            unset($_SERVER[$name], $_ENV[$name]);
+        }
+    }
+});
+
 it('runs safely on a fresh 5.0 install', function() {
     $sequences = count(AbandonedCart::$plugin->getSequences()->getAllSequences());
 

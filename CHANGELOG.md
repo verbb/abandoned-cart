@@ -10,6 +10,7 @@
 - Fixed the account reminder preference changing the record for a customer’s old email address after they changed their account’s email address, so their carts were still emailed. `craft.abandonedCart.getCurrentCustomer()` now returns the record for the account’s current email address.
 - Fixed custom email templates on multi-site installs using another site’s `siteUrl`, `siteName` and global sets, which could send a 4.x-style `{{ siteUrl ~ checkoutLink }}` recovery link to the wrong site.
 - Fixed the 4.x `abandoned-cart/reminders/schedule-emails` console command failing with “Unknown option: --silent”, which stopped 4.x cron jobs that passed `--silent` from running after the upgrade.
+- Fixed the upgrade from 4.x copying environment variables in the discount code, reminder subjects and reminder template paths as literal text. Emails showed or applied a code like `$DISCOUNT_CODE`, or couldn't find their template.
 - Fixed following a recovery link from a different device or network moving the cart’s remaining emails later, as if the customer had changed the cart.
 - Fixed site and control panel requests queuing an extra run while the cron job’s run was still working, which could hold a queue worker, repeat the run and make System Status say runs were started by Craft’s queue.
 - Fixed carts not being picked up by a sequence with a longer Abandoned After when it was switched on together with a sequence with a shorter one.
