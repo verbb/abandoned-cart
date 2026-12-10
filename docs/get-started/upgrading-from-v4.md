@@ -13,6 +13,7 @@ Review each of these that applies to your site:
 - Sites where 4.x was sending keep sending straight after the upgrade, with the default sequence's standard wording, in each environment. See [Sending After the Upgrade](#sending-after-the-upgrade).
 - Sites with an `abandoned-cart.php` configuration file need to update it once every environment has upgraded, because the 4.x settings are converted but not read afterwards. Use the [settings mapping](#settings).
 - Sites with custom reminder templates get new template variables, and the 4.x bundled templates are removed. See [Email Templates](#email-templates).
+- Sites upgrading from Abandoned Cart 3, or from 4.x before 4.0.14, whose subjects use Twig to read the order's details, such as `{{ order.billingAddress.firstName }}`, can't send any email with that subject until it's changed. See [Subjects That Read the Order](#subjects-that-read-the-order).
 - Sites whose 4.x template paths contain Twig, such as a site handle, can't send any email that uses them until the path is fixed. See [Template Paths Containing Twig](#template-paths-containing-twig).
 - Sites where staff who aren't admins use the plugin need to grant them new permissions. See [Permissions](#permissions).
 - Modules and plugins that call Abandoned Cart's 4.x services, or listen to its cart save events, need updating. See [Removed Services and Events](#removed-services-and-events).
@@ -175,6 +176,24 @@ Every recovery email is sent with one-click unsubscribe headers, but the unsubsc
 The 4.x bundled templates, `abandoned-cart/emails/first` and `abandoned-cart/emails/second`, are removed. Emails that used them now use the Default email template and its bundled design, and a custom template that extended or included them needs rewriting. [Custom Email Templates](../template-guides/custom-email-templates.md) lists every variable.
 
 Subjects carried over from 4.x can still contain Twig, which renders with `order`. The other 4.x variables aren't available in subjects. Use tokens such as `{firstName}` and `{discountCode}` instead.
+
+#### Subjects That Read the Order
+
+Twig in a subject renders in a restricted sandbox. It can read an order's general element details, such as `order.id`, `order.siteId` and `order.dateUpdated`, and its custom fields, but not the order's own details, such as `order.email`, `order.number`, `order.billingAddress` or its totals. A subject that reads one of these can't be rendered, so every email with that subject fails to send after three tries, and its preview shows the error. A fallback such as `{{ order.billingAddress.firstName ?? 'there' }}` fails the same way, because the sandbox refuses to read `billingAddress` before the fallback is reached.
+
+Abandoned Cart 4 has rendered subjects in the same sandbox since 4.0.14, so this affects sites upgrading from Abandoned Cart 3 or an earlier 4.x release. On the All Other Carts page, replace the Twig with the matching [token](../feature-tour/emails-email-templates.md#personalising-with-tokens):
+
+::: code-group
+```twig [v4]
+{{ order.billingAddress.firstName }}, you left something behind
+```
+
+```text [v5]
+{firstName}, you left something behind
+```
+:::
+
+If 4.x was sending before the upgrade, **All Other Carts** is already on, so change the subject straight away, or pause sending as described in [Sending After the Upgrade](#sending-after-the-upgrade) until it's changed.
 
 #### Template Paths Containing Twig
 
