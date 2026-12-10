@@ -12,6 +12,7 @@ use craft\base\Component;
 use craft\db\Query;
 use craft\helpers\Db;
 
+use DateTime;
 use Throwable;
 use yii\base\InvalidArgumentException;
 use yii\db\Expression;
@@ -108,10 +109,18 @@ class Emails extends Component
             $record->buttonLabel = $email->buttonLabel;
             $record->discountCode = $email->discountCode ?: null;
             $record->emailTemplateId = $email->emailTemplateId;
+
+            // Read before saving, which clears it. Saving an email unchanged leaves the sequence's Last Changed alone,
+            // as re-saving the sequence itself does.
+            $changed = $isNew || $record->getDirtyAttributes();
             $record->save(false);
 
             $email->id = $record->id;
             $email->uid = $record->uid;
+
+            if ($changed) {
+                $this->_touchSequence($email->sequenceId);
+            }
 
             $transaction->commit();
         } catch (Throwable $e) {
@@ -150,6 +159,7 @@ class Emails extends Component
         try {
             Db::delete(Table::EMAILS, ['id' => $email->id]);
             $this->_shiftPositions($email->sequenceId, $email->position + 1, -1);
+            $this->_touchSequence($email->sequenceId);
 
             $transaction->commit();
         } catch (Throwable $e) {
@@ -183,6 +193,15 @@ class Emails extends Component
         foreach ($ids as $id) {
             Db::update(Table::EMAILS, ['position' => new Expression('[[position]] + :by', ['by' => $by])], ['id' => $id]);
         }
+    }
+
+    /**
+     * Emails are part of their sequence, so changing one moves the sequence's `dateUpdated` (its Last Changed). The
+     * sequence record only does that itself when its own columns change.
+     */
+    private function _touchSequence(int $sequenceId): void
+    {
+        Db::update(Table::SEQUENCES, ['dateUpdated' => Db::prepareDateForDb(new DateTime())], ['id' => $sequenceId], [], false);
     }
 
     private function _createEmailQuery(): Query

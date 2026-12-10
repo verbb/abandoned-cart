@@ -110,6 +110,7 @@
 - Fixed saving General Settings copying settings from `config/abandoned-cart.php` into project config, so a value meant for one environment, such as pausing sending on a development site, was deployed to the others. Those fields are now disabled.
 - Fixed an email template with a Plain Text Template but no HTML Template sending the bundled plain text version instead of its own, and Copy Templates not copying the bundled plain text template to its path. These templates now send the bundled design’s HTML with your plain text version, or the bundled plain text version while that file can’t be found.
 - Fixed recovery links with a discount code replacing a working coupon code the customer had already applied to their cart.
+- Fixed a sequence’s Last Changed not moving when its emails were edited, added or deleted.
 
 ## 5.0.2 - 2026-11-29
 

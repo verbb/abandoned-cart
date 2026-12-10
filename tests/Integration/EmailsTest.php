@@ -3,10 +3,14 @@
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\EmailsController;
 use verbb\abandonedcart\controllers\SequencesController;
+use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Sequence;
 
+use craft\db\Query;
 use craft\elements\User;
+use craft\helpers\DateTimeHelper;
+use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use craft\web\Request;
 use craft\web\Response;
@@ -76,6 +80,54 @@ it('requires a subject and an existing sequence', function() {
         ->and($missingSubject->getErrors('subject'))->not->toBeEmpty()
         ->and(AbandonedCart::$plugin->getEmails()->saveEmail($missingSequence))->toBeFalse()
         ->and($missingSequence->getErrors('sequenceId'))->not->toBeEmpty();
+});
+
+it('moves the sequence’s Last Changed when its emails are saved, added or deleted', function() {
+    $sequence = sequenceWithEmails(['First', 'Second', 'Third']);
+    $emails = AbandonedCart::$plugin->getEmails();
+
+    // Backdates the sequence row a day, then returns how many seconds ago it was last updated after `$change` runs.
+    $secondsSinceUpdate = function(callable $change) use ($sequence): int {
+        Db::update(Table::SEQUENCES, ['dateUpdated' => Db::prepareDateForDb(new DateTime('-1 day'))], ['id' => $sequence->id], [], false);
+        $change();
+        $dateUpdated = (new Query())->select(['dateUpdated'])->from([Table::SEQUENCES])->where(['id' => $sequence->id])->scalar();
+
+        return time() - DateTimeHelper::toDateTime($dateUpdated)->getTimestamp();
+    };
+
+    $edited = $secondsSinceUpdate(function() use ($sequence, $emails) {
+        $second = $sequence->getEmails()[1];
+        $second->subject = 'Edited';
+        $second->delayMinutes = 2880;
+
+        expect($emails->saveEmail($second))->toBeTrue();
+    });
+
+    $added = $secondsSinceUpdate(function() use ($sequence, $emails) {
+        expect($emails->saveEmail(new Email(['sequenceId' => $sequence->id, 'subject' => 'Added', 'position' => 3])))->toBeTrue();
+    });
+
+    $deleted = $secondsSinceUpdate(function() use ($sequence, $emails) {
+        expect($emails->deleteEmail($sequence->getEmails()[3]))->toBeTrue();
+    });
+
+    // Saving an email without changing it, or a save that's turned away, leaves Last Changed alone.
+    $unchanged = $secondsSinceUpdate(function() use ($sequence, $emails) {
+        expect($emails->saveEmail($sequence->getEmails()[0]))->toBeTrue();
+    });
+
+    $rejected = $secondsSinceUpdate(function() use ($sequence, $emails) {
+        $first = $sequence->getEmails()[0];
+        $first->subject = '';
+
+        expect($emails->saveEmail($first))->toBeFalse();
+    });
+
+    expect($edited)->toBeLessThan(60)
+        ->and($added)->toBeLessThan(60)
+        ->and($deleted)->toBeLessThan(60)
+        ->and($unchanged)->toBeGreaterThan(86000)
+        ->and($rejected)->toBeGreaterThan(86000);
 });
 
 /**
