@@ -144,6 +144,7 @@ return [
   'Click Rate' => 'Click Rate',
   'Close' => 'Close',
   'Commerce' => 'Commerce',
+  'Commerce isn’t enabled, so the run was skipped.' => 'Commerce isn’t enabled, so the run was skipped.',
   'Commerce no longer has this cart, so its contents can’t be shown. It was worth {value} when abandoned.' => 'Commerce no longer has this cart, so its contents can’t be shown. It was worth {value} when abandoned.',
   'Commerce Order' => 'Commerce Order',
   'completed orders' => 'completed orders',

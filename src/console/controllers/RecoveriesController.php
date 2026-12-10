@@ -31,6 +31,12 @@ class RecoveriesController extends Controller
             return ExitCode::OK;
         }
 
+        if ($summary['commerceUnavailable'] ?? false) {
+            $this->stderr('Commerce isn’t enabled, so the run was skipped.' . PHP_EOL, Console::FG_YELLOW);
+
+            return ExitCode::OK;
+        }
+
         $this->stdout(sprintf(
             'Enrolled %d, skipped %d, sent %d, failed %d, not sent %d, ended %d.' . PHP_EOL,
             $summary['enrolled'],

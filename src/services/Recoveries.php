@@ -127,6 +127,14 @@ class Recoveries extends Component
      */
     public function run(?DateTime $now = null, string $trigger = Runs::TRIGGER_OTHER): array
     {
+        // Commerce's orders can't be loaded while it's disabled, so a run would stop at the first cart it touched and
+        // leave a claimed email to be marked failed as an interrupted send. Due emails wait for a run once it's back.
+        if (!$this->_isCommerceEnabled()) {
+            Craft::warning('Abandoned Cart skipped a run because Commerce isn’t enabled.', __METHOD__);
+
+            return ['commerceUnavailable' => true];
+        }
+
         $now ??= new DateTime();
         $started = microtime(true);
         $mutex = Craft::$app->getMutex();
@@ -209,6 +217,11 @@ class Recoveries extends Component
 
     public function queueRunIfDue(): void
     {
+        // A queued run would only be skipped while Commerce is disabled.
+        if (!$this->_isCommerceEnabled()) {
+            return;
+        }
+
         try {
             $state = AbandonedCart::$plugin->getState();
 
@@ -897,6 +910,15 @@ class Recoveries extends Component
         }
 
         return $values;
+    }
+
+    /**
+     * Whether Commerce is installed and enabled. Craft still autoloads its classes while it's disabled, but its plugin
+     * instance isn't loaded, and orders can't be loaded without it.
+     */
+    private function _isCommerceEnabled(): bool
+    {
+        return Commerce::getInstance() !== null;
     }
 
     /**

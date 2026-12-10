@@ -88,6 +88,10 @@ class SystemStatusController extends BaseCpController
             return $this->asFailure(Craft::t('abandoned-cart', 'Another run is already in progress.'));
         }
 
+        if ($summary['commerceUnavailable'] ?? false) {
+            return $this->asFailure(Craft::t('abandoned-cart', 'Commerce isn’t enabled, so the run was skipped.'));
+        }
+
         return $this->asSuccess(Craft::t('abandoned-cart', 'Run finished: {enrolled} enrolled, {sent} sent, {skipped} skipped.', $summary));
     }
 

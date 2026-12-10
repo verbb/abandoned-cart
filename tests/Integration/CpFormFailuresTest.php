@@ -171,3 +171,23 @@ it('shows the page with a notice when the default email template, Send Tests or 
 
     expect($run)->toBe([null, 'Another run is already in progress.']);
 });
+
+it('says Run Now was skipped while Commerce is disabled', function() {
+    $commerce = craft\commerce\Plugin::getInstance();
+
+    try {
+        // Craft still autoloads Commerce's classes while it's disabled, but its plugin instance isn't loaded. It's
+        // unloaded once the form's user is saved, as Commerce listens for user saves.
+        $run = postPlainCpForm(function() {
+            craft\commerce\Plugin::setInstance(null);
+
+            return new class('system-status', AbandonedCart::$plugin) extends SystemStatusController {
+                use RecordsFailFlash;
+            };
+        }, 'actionRun', []);
+    } finally {
+        craft\commerce\Plugin::setInstance($commerce);
+    }
+
+    expect($run)->toBe([null, 'Commerce isn’t enabled, so the run was skipped.']);
+});

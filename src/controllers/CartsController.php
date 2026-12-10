@@ -87,7 +87,7 @@ class CartsController extends BaseCpController
 
         $summary = $plugin->getRecoveries()->run(null, Runs::TRIGGER_LEGACY_URL);
 
-        return $this->asJson(['success' => !($summary['locked'] ?? false), 'summary' => $summary]);
+        return $this->asJson(['success' => !($summary['locked'] ?? false) && !($summary['commerceUnavailable'] ?? false), 'summary' => $summary]);
     }
 
     public function actionIndex(): Response
