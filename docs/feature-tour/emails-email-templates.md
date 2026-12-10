@@ -27,7 +27,7 @@ Each email has these fields:
 
 The preview beside the fields updates as you type. It starts with a sample cart, priced in your store's currency, and you can choose one of your store's real carts in **Previewing with** to see how the email looks for that customer. Type part of the customer's email address, or the cart's order number, to find it.
 
-Every email is sent from the name and address in Craft's **Settings → Email**. Developers can change the sender for recovery emails with the [`beforeSend` event](../developers/events.md#the-beforesend-event).
+Every email is sent from the name and address in Craft's **Settings → Email**. If a site has its own sender or Reply-To address under **Site Overrides** there, emails for carts from that site use them, as Craft's own emails for that site do. Test sends use the overrides for the site of the cart they're filled in with. Developers can change the sender for recovery emails with the [`beforeSend` event](../developers/events.md#the-beforesend-event).
 
 Changing an email's wording or discount code affects every copy of it that hasn't been sent yet, including emails already scheduled for carts in the sequence. Changing its delay only affects carts that enter the sequence afterwards. [Sequences](sequences.md#editing-a-sequence-in-use) explains why.
 

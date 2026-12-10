@@ -179,13 +179,15 @@ class SystemStatusController extends BaseCpController
         ];
 
         // Sending. A missing sender comes first, as on the Overview's checklist: every send fails until it's fixed.
+        // A site's Site Override in Craft's email settings can give its carts' emails their own sender, so each of
+        // those is checked and listed too.
         $fromEmail = $plugin->getAttempts()->getSenderEmail();
         $fromName = $plugin->getAttempts()->getSenderName();
         $paused = $settings->getDeliveryPaused();
         $noSender = match (true) {
             !$fromEmail => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender address, so emails can’t go out.'),
             $fromName === null => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender name, so emails can’t go out.'),
-            default => null,
+            default => $plugin->getAttempts()->getSiteSenderProblem(),
         };
         $checks[] = [
             'label' => Craft::t('abandoned-cart', 'Sending'),
@@ -197,7 +199,10 @@ class SystemStatusController extends BaseCpController
             'message' => match (true) {
                 $noSender !== null => $noSender,
                 $paused => Craft::t('abandoned-cart', 'All sending is paused in General Settings. Due emails wait until it’s off.'),
-                default => Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => $fromName, 'email' => $fromEmail]),
+                default => implode(' ', array_filter([
+                    Craft::t('abandoned-cart', 'Emails go out through Craft’s mailer as **{name}** ({email}).', ['name' => $fromName, 'email' => $fromEmail]),
+                    $plugin->getAttempts()->getSiteSenderSummary(),
+                ])),
             },
             'issue' => $noSender ?? Craft::t('abandoned-cart', 'All sending is paused.'),
             'action' => $paused && $noSender === null

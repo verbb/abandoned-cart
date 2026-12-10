@@ -65,7 +65,7 @@ The background run needs attention when it hasn't happened yet, or hasn't run fo
 | Check | What It Tells You |
 | --- | --- |
 | Sequences | Which sequences are switched on. |
-| Sending | The name and address emails come from, and whether sending is paused. It shows a problem when Craft's **Settings → Email** has no valid sender name or address, such as when one points at an environment variable that isn't set, because every email fails until that's fixed. |
+| Sending | The name and address emails come from, including each site that has its own sender under **Site Overrides**, and whether sending is paused. It shows a problem when Craft's **Settings → Email** has no valid sender name or address, such as when one points at an environment variable that isn't set, because every email fails until that's fixed. A site override with no valid sender shows a problem too, naming the site whose carts can't be emailed. Only sites that a switched-on sequence can email are checked, or every site while no sequence is on. |
 | Recent Failures | How many emails couldn't be sent in the last seven days, and the latest reason. |
 | Email Templates | Whether every email template's files can be found. |
 | Consent | Whether a consent field is in use, and whether it still exists and can be read. |
@@ -84,7 +84,7 @@ Turning off a single sequence is different. It also stops new carts from enterin
 
 ## Failures and Retries
 
-Emails go out through Craft's mailer, using the sender in Craft's **Settings → Email**. If the mailer reports a failure, Abandoned Cart tries again 15 minutes later, then 30 minutes after that. After three tries, the email is marked **Failed**, and the cart's history shows why. When the mail server or sending service refuses an email, Craft's mailer only reports that it couldn't send it, so the history says that, and Craft's logs have the mail server's own error. Staff with the **Manage sequences and send emails** permission can choose **Retry** beside a failed email on the cart's page to send it again straight away.
+Emails go out through Craft's mailer, using the sender in Craft's **Settings → Email**, or the sender and Reply-To address under **Site Overrides** there for the cart's site when it has them. If the mailer reports a failure, Abandoned Cart tries again 15 minutes later, then 30 minutes after that. After three tries, the email is marked **Failed**, and the cart's history shows why. When the mail server or sending service refuses an email, Craft's mailer only reports that it couldn't send it, so the history says that, and Craft's logs have the mail server's own error. Staff with the **Manage sequences and send emails** permission can choose **Retry** beside a failed email on the cart's page to send it again straight away.
 
 If a run is interrupted while sending, such as by a server restart, nobody can tell whether the email left the mail server. Abandoned Cart marks it failed rather than risk sending it twice, and the history says so.
 

@@ -260,6 +260,13 @@ class OverviewController extends BaseCpController
             return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender name, so emails can’t go out.'), 'action' => $emailSettings];
         }
 
+        // A site's Site Override in Craft's email settings can give its carts' emails their own sender.
+        $siteSenderProblem = AbandonedCart::$plugin->getAttempts()->getSiteSenderProblem();
+
+        if ($siteSenderProblem) {
+            return ['ok' => false, 'text' => $siteSenderProblem, 'action' => $emailSettings];
+        }
+
         if ($settings->getDeliveryPaused()) {
             return ['ok' => false, 'text' => Craft::t('abandoned-cart', 'All sending is paused in General Settings, so due emails wait until it’s off.'), 'action' => $generalSettings];
         }
@@ -274,11 +281,13 @@ class OverviewController extends BaseCpController
             return ['ok' => false, 'text' => $text, 'action' => $generalSettings];
         }
 
+        $text = $consentField
+            ? Craft::t('abandoned-cart', 'Emails come from **{name}** ({email}), only to customers who switch on **{field}**.', ['name' => $fromName, 'email' => $fromEmail, 'field' => $consentField->name])
+            : Craft::t('abandoned-cart', 'Emails come from **{name}** ({email}), to every cart with an email address unless you choose a consent field in General Settings.', ['name' => $fromName, 'email' => $fromEmail]);
+
         return [
             'ok' => true,
-            'text' => $consentField
-                ? Craft::t('abandoned-cart', 'Emails come from **{name}** ({email}), only to customers who switch on **{field}**.', ['name' => $fromName, 'email' => $fromEmail, 'field' => $consentField->name])
-                : Craft::t('abandoned-cart', 'Emails come from **{name}** ({email}), to every cart with an email address unless you choose a consent field in General Settings.', ['name' => $fromName, 'email' => $fromEmail]),
+            'text' => implode(' ', array_filter([$text, AbandonedCart::$plugin->getAttempts()->getSiteSenderSummary()])),
             'action' => $generalSettings,
         ];
     }

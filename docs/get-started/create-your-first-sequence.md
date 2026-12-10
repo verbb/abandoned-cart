@@ -10,7 +10,7 @@ Open **Abandoned Carts → Overview**. On a new install, until the first cart en
 
 ![The Overview's setup checklist, with four steps to check the sending details, review the emails, send a test and turn on recovery, beside a summary of carts abandoned in the last 30 days](../../screenshots/overview-first-run.png)
 
-Recovery emails go out through Craft's mailer, using the sender name and address from Craft's **Settings → Email**. If the address shown isn't the one customers should see, change it there.
+Recovery emails go out through Craft's mailer, using the sender name and address from Craft's **Settings → Email**. A site with its own sender under **Site Overrides** there uses it for its carts, and the checklist lists it too. If the address shown isn't the one customers should see, change it there.
 
 The checklist also tells you whether a consent field is in use. Without one, every abandoned cart with an email address can be emailed. If the law where you trade requires customers to opt in to marketing emails, you'll need a consent field, which is an on and off switch the customer ticks on your site. This usually needs your developer, who adds the field to your orders or customer accounts and shows it in your checkout. Once it exists, choose it as the **Consent Field** under **Abandoned Carts → Settings → General Settings**, and only customers who switched it on are emailed. [Customers](../feature-tour/customers.md#consent) explains how the field is read.
 

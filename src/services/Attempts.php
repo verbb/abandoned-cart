@@ -20,12 +20,16 @@ use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\Json;
 use craft\helpers\StringHelper;
+use craft\mail\Message;
+use craft\models\MailSettings;
 use craft\services\ProjectConfig;
+use craft\web\View;
 
 use DateInterval;
 use DateTime;
 use Throwable;
 use yii\base\Event;
+use yii\mail\MessageInterface;
 
 use craft\commerce\elements\Order;
 
@@ -321,10 +325,14 @@ class Attempts extends Component
      * The address Craft's mailer sends from, or null when it can't send: the setting is empty, isn't an address, or
      * points at an environment variable this environment doesn't define. The Overview and System Status share it, so
      * they agree on whether emails can go out.
+     *
+     * Pass a site to get the address its carts' emails are sent from, which is the one in that site's Site Override
+     * when it has one.
      */
-    public function getSenderEmail(): ?string
+    public function getSenderEmail(?int $siteId = null): ?string
     {
-        $fromEmail = App::parseEnv(App::mailSettings()->fromEmail);
+        $settings = App::mailSettings();
+        $fromEmail = App::parseEnv($this->_getSiteOverrides($settings, $siteId)['fromEmail'] ?? $settings->fromEmail);
 
         return is_string($fromEmail) && filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ? $fromEmail : null;
     }
@@ -333,12 +341,51 @@ class Attempts extends Component
      * The name Craft's mailer sends from, or null when it points at an environment variable this environment doesn't
      * define (or defines as empty or a boolean). Craft's mailer passes the parsed name straight to Symfony's `Address`,
      * which only accepts a string, so every send fails until it's fixed. An empty name is fine.
+     *
+     * Pass a site to get the name its carts' emails are sent from, which is the one in that site's Site Override when
+     * it has one.
      */
-    public function getSenderName(): ?string
+    public function getSenderName(?int $siteId = null): ?string
     {
-        $fromName = App::parseEnv(App::mailSettings()->fromName);
+        $settings = App::mailSettings();
+        $fromName = App::parseEnv($this->_getSiteOverrides($settings, $siteId)['fromName'] ?? $settings->fromName);
 
         return is_string($fromName) ? $fromName : null;
+    }
+
+    /**
+     * Why emails for some sites' carts can't go out, or null when nothing stops them. A site's Site Override in Craft's
+     * email settings can give it a sender address or name that can't send, for the same reasons as the methods above.
+     * The Overview and System Status share it.
+     */
+    public function getSiteSenderProblem(): ?string
+    {
+        $problems = [];
+
+        foreach ($this->_getSiteSenders() as $sender) {
+            if (!$sender['email'] || $sender['name'] === null) {
+                $problems[] = Craft::t('abandoned-cart', 'Craft’s email settings have no valid sender for {site}, so emails for carts from that site can’t go out.', ['site' => $sender['site']->getName()]);
+            }
+        }
+
+        return $problems ? implode(' ', $problems) : null;
+    }
+
+    /**
+     * Who emails for each site's carts come from, for the sites whose Site Override gives them their own sender, or
+     * null when none does. The Overview and System Status add it after the main sender.
+     */
+    public function getSiteSenderSummary(): ?string
+    {
+        $lines = [];
+
+        foreach ($this->_getSiteSenders() as $sender) {
+            if ($sender['email'] && $sender['name'] !== null) {
+                $lines[] = Craft::t('abandoned-cart', 'Emails for carts from {site} go out as **{name}** ({email}).', ['site' => $sender['site']->getName(), 'name' => $sender['name'], 'email' => $sender['email']]);
+            }
+        }
+
+        return $lines ? implode(' ', $lines) : null;
     }
 
     public function sendTest(Email $email, string $to, ?Order $order = null): bool
@@ -346,13 +393,17 @@ class Attempts extends Component
         $cart = $order ? CartSummary::fromOrder($order) : CartSummary::sample($email->getSequence()?->siteIds[0] ?? null);
         $rendered = AbandonedCart::$plugin->getEmailRenderer()->render($email, $cart, $order, ['recoverUrl' => '#', 'unsubscribeUrl' => '#'], true);
 
+        /* @var Message $message */
         $message = Craft::$app->getMailer()->compose()
             ->setTo($to)
             ->setSubject(Craft::t('abandoned-cart', '[Test] {subject}', ['subject' => $rendered->subject]))
             ->setHtmlBody($rendered->html)
             ->setTextBody($rendered->text);
 
-        $sent = $message->send();
+        // Sent with the Site Override of the previewed cart's site, as the real email would be.
+        $message->siteId = $cart->siteId;
+
+        $sent = $this->_sendMessage($message);
 
         if ($sent) {
             AbandonedCart::$plugin->getState()->set(State::TEST_SENT_AT, (new DateTime())->format(DATE_ATOM));
@@ -424,11 +475,17 @@ class Attempts extends Component
             $urls = $recoveries->getUrls($recovery, $attempt);
             $rendered = AbandonedCart::$plugin->getEmailRenderer()->render($email, $cart, $order, $urls);
 
+            /* @var Message $message */
             $message = Craft::$app->getMailer()->compose()
                 ->setTo($order->getEmail())
                 ->setSubject($rendered->subject)
                 ->setHtmlBody($rendered->html)
                 ->setTextBody($rendered->text);
+
+            // Craft's mailer applies the Site Override in its email settings (sender and Reply-To) for the message's
+            // site, or else the current one. The renderer has switched back to the run's own site by now, so name the
+            // site the email was written for.
+            $message->siteId = $recovery->siteId;
 
             AbandonedCart::$plugin->getEmailRenderer()->applyHeaders($message, $rendered);
 
@@ -456,7 +513,7 @@ class Attempts extends Component
                 $message = $legacyEvent->message;
             }
 
-            $sent = $message->send();
+            $sent = $this->_sendMessage($message);
         } catch (Throwable $e) {
             Craft::error('Abandoned Cart couldn’t send email ' . $attempt->position . ' for recovery ' . $recovery->id . ': ' . $e->getMessage(), __METHOD__);
             $sent = false;
@@ -507,6 +564,73 @@ class Attempts extends Component
         }
 
         return $sent ? 'sent' : 'failed';
+    }
+
+    /**
+     * Sends a message through Craft's mailer in site template mode. For a message whose `siteId` isn't the current
+     * site, the mailer switches to it and gives site templates a fresh Twig environment. Craft before 5.12.4 then
+     * restores the template mode before putting the original environment back, so sending from control panel mode, as
+     * Send Now, Retry, test sends and queue runs in the control panel do, would leave the control panel with the site's
+     * environment, which lacks the control panel's Twig functions. This can go once the minimum Craft version is 5.12.4.
+     */
+    private function _sendMessage(MessageInterface $message): bool
+    {
+        $view = Craft::$app->getView();
+        $templateMode = $view->getTemplateMode();
+        $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
+
+        try {
+            return $message->send();
+        } finally {
+            $view->setTemplateMode($templateMode);
+        }
+    }
+
+    /**
+     * The sites whose Site Override in Craft's email settings gives their emails a different sender from the main one,
+     * with the `email` and `name` they're sent from, either of which is null when it can't send.
+     *
+     * Only sites that a sequence that's on can email count, so an override for a site the store doesn't email from,
+     * such as one pointing at an environment variable set elsewhere, isn't reported. While no sequence is on, as during
+     * setup, every site counts.
+     */
+    private function _getSiteSenders(): array
+    {
+        $settings = App::mailSettings();
+        $default = [$this->getSenderEmail(), $this->getSenderName()];
+        $senders = [];
+        $siteIds = null;
+        $enabled = AbandonedCart::$plugin->getSequences()->getEnabledSequences();
+
+        // A sequence with no sites ticked takes carts from every site.
+        if ($enabled && !array_filter($enabled, static fn($sequence): bool => !$sequence->siteIds)) {
+            $siteIds = array_merge(...array_map(static fn($sequence): array => $sequence->siteIds, $enabled));
+        }
+
+        foreach (Craft::$app->getSites()->getAllSites(true) as $site) {
+            if (($siteIds !== null && !in_array($site->id, $siteIds)) || !$this->_getSiteOverrides($settings, $site->id)) {
+                continue;
+            }
+
+            $sender = [$this->getSenderEmail($site->id), $this->getSenderName($site->id)];
+
+            if ($sender !== $default) {
+                $senders[] = ['site' => $site, 'email' => $sender[0], 'name' => $sender[1]];
+            }
+        }
+
+        return $senders;
+    }
+
+    /**
+     * The Site Override for the given site in Craft's email settings, which Craft's mailer applies to that site's
+     * emails, or nothing when no site is given.
+     */
+    private function _getSiteOverrides(MailSettings $settings, ?int $siteId): array
+    {
+        $site = $siteId ? Craft::$app->getSites()->getSiteById($siteId, true) : null;
+
+        return $site ? ($settings->siteOverrides[$site->uid] ?? []) : [];
     }
 
     private function _cancel(Attempt $attempt, string $reason): string

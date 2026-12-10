@@ -85,11 +85,14 @@ class EmailsController extends BaseCpController
             return $this->asFailure(Craft::t('abandoned-cart', 'The template couldn’t be rendered: {error}', ['error' => $e->getMessage()]));
         }
 
+        // The sender the cart's site sends from, including its Site Override in Craft's email settings.
+        $attempts = AbandonedCart::$plugin->getAttempts();
+
         return $this->asJson([
             'subject' => $rendered->subject,
             'previewText' => $rendered->previewText,
             'html' => $rendered->html,
-            'from' => Craft::$app->getProjectConfig()->get('email.fromName') ?: $cart->email,
+            'from' => $attempts->getSenderName($cart->siteId) ?: $attempts->getSenderEmail($cart->siteId),
         ]);
     }
 
