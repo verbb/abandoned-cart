@@ -16,6 +16,7 @@ Review each of these that applies to your site:
 - Sites whose 4.x template paths contain Twig, such as a site handle, can't send any email that uses them until the path is fixed. See [Template Paths Containing Twig](#template-paths-containing-twig).
 - Sites where staff who aren't admins use the plugin need to grant them new permissions. See [Permissions](#permissions).
 - Modules and plugins that call Abandoned Cart's 4.x services, or listen to its cart save events, need updating. See [Removed Services and Events](#removed-services-and-events).
+- Sites upgrading from Abandoned Cart 3, or from 4.x before 4.0.17, whose scheduler sends the pass key in the URL (`find-carts?passkey=`) need to change the request. See [HTTP Trigger](#http-trigger).
 
 Abandoned Cart 5 sends emails from its own background run, so any 4.x reminder jobs still waiting in Craft's queue finish without sending anything after the upgrade. A cart whose second reminder was waiting moves into the default sequence and receives email 2 from there, as described in [What the Upgrade Converts](#what-the-upgrade-converts). A cart whose first reminder was still waiting isn't emailed.
 
@@ -244,6 +245,12 @@ If your cron job passes `--silent`, the old command still accepts it and prints 
 ### HTTP Trigger
 
 While compatibility mode is on, the 4.x scheduler URL, `actions/abandoned-cart/carts/find-carts`, keeps working, so a scheduled request that called it in 4.x carries on sending. The upgrade keeps your `passKey`, and the request works as it did in 4.x, as a POST with the key in an `Authorization: Bearer` header. It now runs the 5.0 scheduler and responds with a JSON summary of the run instead of redirecting to the control panel. Each call logs a deprecation warning, and System Status labels the Scheduler card **Started by the 4.x URL** while runs come from it.
+
+Abandoned Cart 3, and 4.x releases before 4.0.17, also accepted the key as a `passkey` parameter in the URL, such as `find-carts?passkey=YOUR_PASS_KEY`, from any kind of request. That form doesn't start a run. A GET request returns a 405 error, and a POST with `passkey` in the URL or the request body returns a 400 error. A cron job that runs `curl -s` doesn't report either error, so sending stops without warning unless Craft's queue is picking up runs from site traffic. Send the key in the header instead, and set a new pass key if the old one appeared in URLs, which are often written to server logs:
+
+```shell
+*/5 * * * * curl -s -X POST -H "Authorization: Bearer YOUR_PASS_KEY" https://example.com/actions/abandoned-cart/carts/find-carts
+```
 
 Switch to the [console command](#console-command) from cron when you can. If you can't use cron, Abandoned Cart also queues a run from ordinary site and control panel requests while a sequence is on, as long as Craft's queue is running. [Sending & Scheduling](../feature-tour/sending-scheduling.md#scheduling-the-run) explains both options. Once nothing calls the URL, remove the `passKey` from your configuration file and any secrets store. With compatibility mode off, the URL returns a 404.
 
