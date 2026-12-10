@@ -1,6 +1,6 @@
 # Recover High-Value Carts with a Discount
 
-A customer who leaves $400 in their cart is worth more effort than one who leaves a $15 pair of socks. In this guide, you'll set up a separate sequence for carts worth $200 or more. It sends three emails, and the last one includes a 10% discount code that's applied to the customer's cart when they come back. Carts under $200 carry on getting your default sequence, without a discount.
+A customer who leaves $400 in their cart is worth more effort than one who leaves a $15 pair of socks. In this guide, you'll set up a separate sequence for carts worth $200 or more. It sends three emails, and the last one includes a 10% discount code that's applied to the customer's cart when they come back, unless they've already entered a working code of their own. Carts under $200 carry on getting your default sequence, without a discount.
 
 By the end, you'll have a discount in Commerce, a switched-on **High-Value Carts** sequence above your default sequence, and a way to check that it's picking up the right carts.
 
@@ -78,5 +78,7 @@ After a few days, open **Abandoned Carts → Carts** and choose **High-Value Car
 To test the whole path yourself, add more than $200 of products to a cart on your site with your own email address, and leave it. Once it has gone an hour without changes and the background run has picked it up, it appears on the Carts screen. Open it and use **Send Now** until the third email arrives. Following its button should take you to your cart with the discount applied.
 
 If the code is on the cart but the total hasn't changed, the cart doesn't meet the discount's conditions in Commerce. Check its minimum and any other conditions, and whether your own test orders have already used up its limit for your email address.
+
+If the cart shows a different code, it already had a coupon code that Commerce still accepts. Abandoned Cart keeps a customer's own working code instead of replacing it, so remove that code from your test cart, or test with a cart that doesn't have one.
 
 Once the sequence has run for a few weeks, **Sequence Performance** on the Overview compares it with your default sequence. [Is It Working?](is-it-working.md) explains how to read it.

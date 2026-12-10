@@ -1233,6 +1233,75 @@ it('applies the email’s current discount code when it isn’t known whether th
         ->and($interrupted->getDiscountCode())->toBe('SAVE5');
 });
 
+it('keeps a working coupon code the customer applied when they follow a recovery link with a discount code', function() {
+    $this->saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+    $this->saveCouponDiscount('Welcome 20%', ['WELCOME20']);
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $first = $sequence->getEmails()[0];
+    $first->discountCode = 'COMEBACK10';
+    AbandonedCart::$plugin->getEmails()->saveEmail($first);
+
+    // One customer entered their own code before leaving the cart, and the other didn't enter one.
+    $own = $this->createCart('own.coupon@example.test', idleMinutes: 90);
+    $own->couponCode = 'WELCOME20';
+    Craft::$app->getElements()->saveElement($own, false);
+    $this->backdateCart($own, 90);
+    $this->createCart('no.coupon@example.test', idleMinutes: 90);
+    engine()->run();
+
+    $recoveryFor = fn(string $email) => engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email)->id)[0];
+    $couponCode = fn(string $email) => craft\commerce\elements\Order::find()->id($recoveryFor($email)->orderId)->status(null)->one()->couponCode;
+
+    expect($recoveryFor('own.coupon@example.test')->getAttempts()[0]->getDiscountCode())->toBe('COMEBACK10')
+        ->and(followFirstEmailLink($recoveryFor('own.coupon@example.test'))[0])->toBe(['restored'])
+        ->and(followFirstEmailLink($recoveryFor('no.coupon@example.test'))[0])->toBe(['restored'])
+        ->and($couponCode('own.coupon@example.test'))->toBe('WELCOME20')
+        ->and($couponCode('no.coupon@example.test'))->toBe('COMEBACK10');
+
+    // Following the link again still leaves the customer's own code in place.
+    followFirstEmailLink($recoveryFor('own.coupon@example.test'));
+
+    expect($couponCode('own.coupon@example.test'))->toBe('WELCOME20');
+});
+
+it('replaces a coupon code Commerce no longer accepts with the email’s discount code when a recovery link is followed', function() {
+    $this->saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+    $ended = $this->saveCouponDiscount('Spring Sale', ['SPRING15']);
+    $disabled = $this->saveCouponDiscount('Old Promotion', ['OLDPROMO']);
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $first = $sequence->getEmails()[0];
+    $first->discountCode = 'COMEBACK10';
+    AbandonedCart::$plugin->getEmails()->saveEmail($first);
+
+    // Each customer entered a code that worked at the time, and the sale ended or the discount was turned off while
+    // the cart sat abandoned.
+    foreach (['ended.code@example.test' => 'SPRING15', 'disabled.code@example.test' => 'OLDPROMO'] as $email => $code) {
+        $cart = $this->createCart($email, idleMinutes: 90);
+        $cart->couponCode = $code;
+        Craft::$app->getElements()->saveElement($cart, false);
+        $this->backdateCart($cart, 90);
+    }
+
+    $discounts = craft\commerce\Plugin::getInstance()->getDiscounts();
+    $ended->dateTo = new DateTime('-1 day');
+    $disabled->enabled = false;
+
+    expect($discounts->saveDiscount($ended))->toBeTrue()
+        ->and($discounts->saveDiscount($disabled))->toBeTrue();
+
+    engine()->run();
+
+    $recoveryFor = fn(string $email) => engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email)->id)[0];
+    $couponCode = fn(string $email) => craft\commerce\elements\Order::find()->id($recoveryFor($email)->orderId)->status(null)->one()->couponCode;
+
+    expect($couponCode('ended.code@example.test'))->toBe('SPRING15')
+        ->and($couponCode('disabled.code@example.test'))->toBe('OLDPROMO')
+        ->and(followFirstEmailLink($recoveryFor('ended.code@example.test'))[0])->toBe(['restored'])
+        ->and(followFirstEmailLink($recoveryFor('disabled.code@example.test'))[0])->toBe(['restored'])
+        ->and($couponCode('ended.code@example.test'))->toBe('COMEBACK10')
+        ->and($couponCode('disabled.code@example.test'))->toBe('COMEBACK10');
+});
+
 it('points the older cart at the recovery that carried on after a takeover', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $older = $this->createCart('moved.on@example.test', idleMinutes: 300);

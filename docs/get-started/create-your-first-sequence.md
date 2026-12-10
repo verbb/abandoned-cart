@@ -38,7 +38,7 @@ Every sequence page has the same layout. This example is a sequence for high-val
 
 Select an email to open it. You can change its subject, preview text, heading, message and button label, and insert tokens such as `{firstName}` to personalise them. The preview beside the fields updates as you type, using a sample cart. Save each email you change. Opening the sequence is enough for the checklist to mark this step done, so if you're happy with the wording as it is, you can carry on without changing anything. [Emails & Email Templates](../feature-tour/emails-email-templates.md) explains every field.
 
-If you'd like the last email to include a discount, create a discount with a coupon code in Commerce first. Then open the email and choose that code in its **Discount Code** field, or type it if it isn't listed. Customers who return through that email have the code applied to their cart. [Recover High-Value Carts with a Discount](../user-guides/recover-high-value-carts-with-a-discount.md) walks through a full example.
+If you'd like the last email to include a discount, create a discount with a coupon code in Commerce first. Then open the email and choose that code in its **Discount Code** field, or type it if it isn't listed. Customers who return through that email have the code applied to their cart, unless they've already entered a working coupon code of their own. [Recover High-Value Carts with a Discount](../user-guides/recover-high-value-carts-with-a-discount.md) walks through a full example.
 
 ## Send Yourself a Test
 

@@ -19,6 +19,8 @@ use yii\db\Transaction;
 use craft\commerce\elements\Order;
 use craft\commerce\elements\Product;
 use craft\commerce\elements\Variant;
+use craft\commerce\models\Coupon;
+use craft\commerce\models\Discount;
 use craft\commerce\models\ProductType;
 use craft\commerce\models\ProductTypeSite;
 use craft\commerce\Plugin as Commerce;
@@ -165,6 +167,30 @@ abstract class TestCase extends BaseTestCase
         $this->backdateCart($order, $idleMinutes);
 
         return Order::find()->id($order->id)->status(null)->one();
+    }
+
+    /**
+     * Saves an enabled Commerce discount with the given coupon codes.
+     */
+    protected function saveCouponDiscount(string $name, array $codes): Discount
+    {
+        $commerce = Commerce::getInstance();
+        $discount = new Discount([
+            'storeId' => $commerce->getStores()->getPrimaryStore()->id,
+            'name' => $name,
+            'percentDiscount' => -0.10,
+            'allPurchasables' => true,
+            'allCategories' => true,
+            'enabled' => true,
+            'requireCouponCode' => true,
+        ]);
+        $discount->setCoupons(array_map(fn(string $code) => new Coupon(['code' => $code]), $codes));
+
+        if (!$commerce->getDiscounts()->saveDiscount($discount)) {
+            self::fail('Unable to save the test discount: ' . implode(' ', $discount->getFirstErrors()));
+        }
+
+        return $discount;
     }
 
     protected function backdateCart(Order $order, int $idleMinutes): void

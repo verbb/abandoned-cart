@@ -712,26 +712,6 @@ it('lets sequence managers keep, replace or clear a return page an admin set to 
 });
 
 /**
- * Saves an enabled Commerce discount with the given coupon codes.
- */
-function saveCouponDiscount(string $name, array $codes): void
-{
-    $commerce = craft\commerce\Plugin::getInstance();
-    $discount = new craft\commerce\models\Discount([
-        'storeId' => $commerce->getStores()->getPrimaryStore()->id,
-        'name' => $name,
-        'percentDiscount' => -0.10,
-        'allPurchasables' => true,
-        'allCategories' => true,
-        'enabled' => true,
-        'requireCouponCode' => true,
-    ]);
-    $discount->setCoupons(array_map(fn(string $code) => new craft\commerce\models\Coupon(['code' => $code]), $codes));
-
-    expect($commerce->getDiscounts()->saveDiscount($discount))->toBeTrue(implode(' ', $discount->getFirstErrors()));
-}
-
-/**
  * The Discount Code menu's options, as the sequence page hands them to the email editor.
  */
 function editorDiscountCodes(Sequence $sequence): array
@@ -754,9 +734,9 @@ function editorDiscountCodes(Sequence $sequence): array
 
 it('shows each email’s saved Commerce code with its discount when it’s past the first 500 codes or in different letter case', function() {
     // A generated batch that sorts first fills the menu up to `SAVE10`, so `COMEBACK10` is the 501st code.
-    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
-    saveCouponDiscount('Save Ten', ['SAVE10']);
-    saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+    $this->saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
+    $this->saveCouponDiscount('Save Ten', ['SAVE10']);
+    $this->saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
 
     // `save10` is how a 4.x upgrade or a preset can store it. Commerce applies it to the `SAVE10` coupon.
     $sequence = saveSequence();
@@ -781,8 +761,8 @@ it('shows each email’s saved Commerce code with its discount when it’s past 
 });
 
 it('lists Commerce’s spelling of a saved code before its letter case variant when neither is in the first 500 codes', function() {
-    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 500)));
-    saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
+    $this->saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 500)));
+    $this->saveCouponDiscount('Win Back 10%', ['COMEBACK10']);
 
     $sequence = saveSequence();
 
@@ -797,10 +777,10 @@ it('lists Commerce’s spelling of a saved code before its letter case variant w
 
 it('shows a saved code past the first 500 with the coupon in the same letter case when Commerce also has a case-only duplicate', function() {
     // Commerce's validation refuses a case-only duplicate on MySQL, but a PostgreSQL database can hold one.
-    saveCouponDiscount('Save Ten', ['SAVE10']);
-    saveCouponDiscount('Autumn Sale', ['AUTUMN-PLACEHOLDER']);
+    $this->saveCouponDiscount('Save Ten', ['SAVE10']);
+    $this->saveCouponDiscount('Autumn Sale', ['AUTUMN-PLACEHOLDER']);
     Db::update(craft\commerce\db\Table::COUPONS, ['code' => 'save10'], ['code' => 'AUTUMN-PLACEHOLDER']);
-    saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
+    $this->saveCouponDiscount('Black Friday', array_map(fn(int $number) => sprintf('BF%04d', $number), range(1, 499)));
 
     $sequence = saveSequence();
 

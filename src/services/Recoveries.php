@@ -795,8 +795,9 @@ class Recoveries extends Component
     }
 
     /**
-     * Applies an email's discount code to the cart a recovery link restores. Saving the order would make it look
-     * changed, which moves the remaining emails later, so the cart keeps the time the customer last changed it.
+     * Applies an email's discount code to a cart, replacing any coupon code it has. Saving the order would make it look
+     * changed, which moves the remaining emails later, so the cart keeps the time the customer last changed it. A
+     * recovery link restores its cart with `reopenCart()` instead, which keeps a working code the customer applied.
      */
     public function applyDiscountCode(Order $order, string $couponCode): void
     {
@@ -808,18 +809,22 @@ class Recoveries extends Component
 
     /**
      * Puts the cart a recovery link restores into the visitor's session, applying the email's discount code if it has
-     * one. Commerce saves a cart when it's loaded with a different IP address, language, site or payment currency than
-     * last time, such as a reminder opened on a phone, and that save would make the cart look changed and move the
-     * remaining emails later. Those values are brought up to date here instead, in a save that keeps the time the
-     * customer last changed the cart, so the Return Page loads it with nothing to update. Commerce removes items that
-     * can no longer be bought when it saves the cart, so a cart that save leaves empty isn't put into the session, and
-     * the visitor keeps any other cart they had.
+     * one and the cart has no coupon code that Commerce still accepts. Commerce saves a cart when it's loaded with a
+     * different IP address, language, site or payment currency than last time, such as a reminder opened on a phone, and
+     * that save would make the cart look changed and move the remaining emails later. Those values are brought up to
+     * date here instead, in a save that keeps the time the customer last changed the cart, so the Return Page loads it
+     * with nothing to update. Commerce removes items that can no longer be bought when it saves the cart, so a cart
+     * that save leaves empty isn't put into the session, and the visitor keeps any other cart they had.
      */
     public function reopenCart(Order $order, ?string $couponCode = null): void
     {
         $changed = false;
 
-        if ($couponCode && $order->couponCode !== $couponCode) {
+        // A Commerce cart holds one coupon code, so the email's code would replace a code the customer applied
+        // themselves, which may be worth more, and every later click would replace it again. Their own code is kept
+        // unless Commerce no longer accepts it, such as a sale code that has ended, because Commerce would remove it the next
+        // time it validates the cart and leave the customer with no discount.
+        if ($couponCode && $order->couponCode !== $couponCode && (!$order->couponCode || !Commerce::getInstance()->getDiscounts()->orderCouponAvailable($order))) {
             $order->couponCode = $couponCode;
             $changed = true;
         }

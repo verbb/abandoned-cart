@@ -24,7 +24,7 @@ Reading the message with `getFlash()` doesn't remove it until the next request, 
 
 ## Show the Applied Discount
 
-When the email the customer followed has a discount code, Abandoned Cart applies it to their cart as a coupon code before redirecting. Show it in the cart so the customer knows it's there:
+When the email the customer followed has a discount code, Abandoned Cart applies it to their cart as a coupon code before redirecting. A customer who already entered a working coupon code of their own keeps that code instead. Show it in the cart so the customer knows it's there:
 
 ```twig
 {% set cart = craft.commerce.carts.cart %}
