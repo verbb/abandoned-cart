@@ -72,7 +72,7 @@ Apart from **Run Now**, System Status only displays information, so it works on 
 
 ## Pausing All Sending
 
-**Pause All Sending** in **Abandoned Carts → Settings → General Settings** holds every recovery email from every sequence. It's meant for emergencies, such as discovering a mistake in an email that's already going out. Carts keep entering sequences while sending is paused, and their emails wait. When you switch it off, emails that are due go out from the next run, at most 100 per run, except those whose cart has reached the end of its recovery period in the meantime.
+**Pause All Sending** in **Abandoned Carts → Settings → General Settings** holds every recovery email from every sequence. It's meant for emergencies, such as discovering a mistake in an email that's already going out. It takes effect straight away, so a run that's already sending stops before its next email, and only an email being sent at that moment still goes out. Carts keep entering sequences while sending is paused, and their emails wait. When you switch it off, emails that are due go out from the next run, at most 100 per run, except those whose cart has reached the end of its recovery period in the meantime.
 
 If the switch is greyed out on your live site, ask your developer to pause sending in the site's configuration file.
 

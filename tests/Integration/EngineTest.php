@@ -1484,6 +1484,165 @@ it('stops starting new emails once a run has used its sending time, and leaves t
 });
 
 /**
+ * Stores Pause All Sending the way a control panel save in another request does, leaving this process's settings
+ * model as it loaded them. The test's transaction rolls it back.
+ */
+function storeDeliveryPaused(bool $paused): void
+{
+    $path = craft\services\ProjectConfig::PATH_PLUGINS . '.' . AbandonedCart::$plugin->handle . '.settings.deliveryPaused';
+    $value = craft\helpers\Json::encode($paused);
+
+    craft\helpers\Db::upsert(craft\db\Table::PROJECTCONFIG, ['path' => $path, 'value' => $value], ['value' => $value]);
+}
+
+it('stops a run that’s already sending once sending is paused, and leaves the rest scheduled', function() {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+
+    // Enrol three carts while paused, so three first emails are due at once.
+    $settings->deliveryPaused = true;
+    $names = ['inflight.one', 'inflight.two', 'inflight.three'];
+
+    foreach ($names as $name) {
+        $this->createCart($name . '@example.test', idleMinutes: 90);
+    }
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 3, 'sent' => 0]);
+
+    $settings->deliveryPaused = false;
+    storeDeliveryPaused(false);
+    $attempts = AbandonedCart::$plugin->getAttempts();
+    $recoveryIds = [];
+
+    foreach ($names as $name) {
+        $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($name . '@example.test');
+        $recoveryIds[] = engine()->getRecoveriesByCustomerId($customer->id)[0]->id;
+    }
+
+    // Someone pauses sending in the control panel while the first email is going out.
+    $pause = function() {
+        storeDeliveryPaused(true);
+    };
+
+    $attempts->on(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $pause);
+
+    try {
+        $summary = $attempts->sendDue(new DateTime());
+    } finally {
+        $attempts->off(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $pause);
+    }
+
+    $firsts = (new craft\db\Query())
+        ->select(['status', 'tries', 'leaseToken'])
+        ->from(verbb\abandonedcart\db\Table::ATTEMPTS)
+        ->where(['recoveryId' => $recoveryIds, 'position' => 1])
+        ->all();
+    $waiting = array_values(array_filter($firsts, fn(array $row) => $row['status'] === Attempt::STATUS_SCHEDULED));
+
+    // The email already handed to the mailer goes out. The other two weren't claimed, so they wait unchanged.
+    expect($summary)->toBe(['sent' => 1, 'failed' => 0, 'cancelled' => 0])
+        ->and($waiting)->toHaveCount(2)
+        ->and(array_map('intval', array_column($waiting, 'tries')))->toBe([0, 0])
+        ->and(array_column($waiting, 'leaseToken'))->toBe([null, null]);
+
+    // Resuming sends them from the next run.
+    storeDeliveryPaused(false);
+
+    expect($attempts->sendDue(new DateTime()))->toMatchArray(['sent' => 2]);
+});
+
+it('lets the config file’s deliveryPaused override a pause stored in General Settings', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('config.file.sends@example.test', idleMinutes: 90);
+    $path = Craft::$app->getConfig()->getConfigFilePath(AbandonedCart::$plugin->handle);
+
+    expect(file_exists($path))->toBeFalse();
+
+    // The project config says paused, but this environment's config file turns sending on, as Craft's settings do.
+    storeDeliveryPaused(true);
+    file_put_contents($path, "<?php\n\nreturn ['deliveryPaused' => false];\n");
+
+    try {
+        $summary = engine()->run();
+    } finally {
+        unlink($path);
+    }
+
+    expect($summary)->toMatchArray(['enrolled' => 1, 'sent' => 1]);
+});
+
+it('stops sending a sequence’s emails once it’s switched off during a run, and keeps sending the others', function() {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $presets = AbandonedCart::$plugin->getPresets();
+    $fallback = $this->turnOn($sequences->getFallbackSequence());
+    $bigCarts = $this->turnOn($presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_THREE_REMINDERS), [
+        'name' => 'Big Carts',
+        'audienceType' => Sequence::AUDIENCE_CART_VALUE,
+        'audienceSettings' => ['operator' => 'atLeast', 'amount' => 100],
+    ]));
+
+    $settings->deliveryPaused = true;
+    $big = $this->createVariant(150);
+    $carts = [
+        'small.first' => null,
+        'big.one' => $big,
+        'big.two' => $big,
+        'small.second' => null,
+        'small.third' => null,
+    ];
+
+    foreach ($carts as $name => $variant) {
+        $this->createCart($name . '@example.test', $variant, idleMinutes: 240);
+    }
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 5, 'sent' => 0]);
+
+    $settings->deliveryPaused = false;
+    $recoveries = [];
+
+    // Due oldest first in the order above, so the first email to go out is one of All Other Carts'.
+    foreach (array_keys($carts) as $i => $name) {
+        $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($name . '@example.test');
+        $recoveries[$name] = engine()->getRecoveriesByCustomerId($customer->id)[0];
+        craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['dueAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-' . (60 - $i) . ' minutes'))], ['recoveryId' => $recoveries[$name]->id, 'position' => 1]);
+    }
+
+    expect($recoveries['big.one']->sequenceId)->toBe($bigCarts->id)
+        ->and($recoveries['small.first']->sequenceId)->toBe($fallback->id);
+
+    // Someone switches All Other Carts off while its first email is going out.
+    $attempts = AbandonedCart::$plugin->getAttempts();
+    $switchOff = function() use ($sequences, $fallback) {
+        $sequence = $sequences->getSequenceById($fallback->id);
+
+        if ($sequence->enabled) {
+            $sequence->enabled = false;
+            $sequences->saveSequence($sequence);
+        }
+    };
+
+    $attempts->on(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $switchOff);
+
+    try {
+        $summary = $attempts->sendDue(new DateTime());
+    } finally {
+        $attempts->off(verbb\abandonedcart\services\Attempts::EVENT_BEFORE_SEND, $switchOff);
+    }
+
+    $statuses = array_map(fn(Recovery $recovery) => attemptStatuses($recovery)[0], $recoveries);
+
+    expect($summary)->toBe(['sent' => 3, 'failed' => 0, 'cancelled' => 0])
+        ->and($statuses)->toBe([
+            'small.first' => Attempt::STATUS_SENT,
+            'big.one' => Attempt::STATUS_SENT,
+            'big.two' => Attempt::STATUS_SENT,
+            'small.second' => Attempt::STATUS_SCHEDULED,
+            'small.third' => Attempt::STATUS_SCHEDULED,
+        ]);
+});
+
+/**
  * Trashes a cart as Commerce's Orders screen does, then dates the trash to `$at` in the test's timeline.
  */
 function trashCartAt(craft\commerce\elements\Order $order, DateTime $at): void

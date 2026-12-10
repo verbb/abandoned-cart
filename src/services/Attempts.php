@@ -14,10 +14,13 @@ use verbb\abandonedcart\models\Recovery;
 use Craft;
 use craft\base\Component;
 use craft\db\Query;
+use craft\db\Table as CraftTable;
 use craft\helpers\App;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
+use craft\helpers\Json;
 use craft\helpers\StringHelper;
+use craft\services\ProjectConfig;
 
 use DateInterval;
 use DateTime;
@@ -99,6 +102,9 @@ class Attempts extends Component
      * Sends what's due, oldest first. Emails for sequences that are switched off, and everything while sending is
      * paused, wait in place and go out once they're back on.
      *
+     * Both are checked again before each email, so pausing sending or switching a sequence off stops a run that's
+     * already sending. Only the email being sent at that moment still goes out.
+     *
      * New sends stop `SEND_TIME_LIMIT_SECONDS` after `$startedAt` (a `microtime(true)` timestamp for when the run
      * began, or when this call began if it's not given), and the rest stay scheduled for the next run.
      */
@@ -108,7 +114,7 @@ class Attempts extends Component
 
         $this->releaseStaleLeases($now);
 
-        if (AbandonedCart::$plugin->getSettings()->getDeliveryPaused()) {
+        if ($this->_getIsDeliveryPaused()) {
             return $summary;
         }
 
@@ -132,6 +138,16 @@ class Attempts extends Component
                 Craft::warning('Abandoned Cart stopped sending after ' . self::SEND_TIME_LIMIT_SECONDS . ' seconds, so the run could finish in time. A slow mail server is the usual cause. Due emails left for the next run: ' . (count($ids) - $i) . '.', __METHOD__);
 
                 break;
+            }
+
+            // The first email was checked above. The rest are left unclaimed, so they stay due for the next run.
+            if ($i > 0 && $this->_getIsDeliveryPaused()) {
+                break;
+            }
+
+            // Sequences switched off since the batch was selected hold their emails, while other sequences carry on.
+            if (!$this->_getIsSequenceOn((int)$id)) {
+                continue;
             }
 
             $attempt = $this->claim((int)$id, $now);
@@ -510,6 +526,58 @@ class Attempts extends Component
     private function _release(Attempt $attempt): void
     {
         Db::update(Table::ATTEMPTS, ['status' => Attempt::STATUS_SCHEDULED, 'leaseToken' => null, 'leaseExpiresAt' => null], ['id' => $attempt->id]);
+    }
+
+    /**
+     * Whether sending is paused right now. The settings model holds what Craft loaded when this process started, so a
+     * pause saved since, in another request, is read from where it's stored. A run can last minutes with a slow mail
+     * server, and a queue worker can run for days.
+     */
+    private function _getIsDeliveryPaused(): bool
+    {
+        // A pause saved in this process, or set on the settings at runtime, is on the model already.
+        if (AbandonedCart::$plugin->getSettings()->getDeliveryPaused()) {
+            return true;
+        }
+
+        $handle = AbandonedCart::$plugin->handle;
+
+        // Plugin settings in the app config override everything else, so the model already holds what applies.
+        if (array_key_exists('deliveryPaused', Craft::$app->getPlugins()->pluginConfigs[$handle]['settings'] ?? [])) {
+            return false;
+        }
+
+        // The config file overrides General Settings, as it does when Craft loads the plugin's settings.
+        $fileConfig = Craft::$app->getConfig()->getConfigFromFile($handle);
+
+        if (is_array($fileConfig) && array_key_exists('deliveryPaused', $fileConfig)) {
+            return App::parseBooleanEnv($fileConfig['deliveryPaused']) ?? false;
+        }
+
+        // Read from the database rather than Craft's project config service, which also keeps what it loaded at the
+        // start. Values are stored JSON-encoded, as Craft's own loader reads them.
+        $stored = (new Query())
+            ->select(['value'])
+            ->from([CraftTable::PROJECTCONFIG])
+            ->where(['path' => ProjectConfig::PATH_PLUGINS . '.' . $handle . '.settings.deliveryPaused'])
+            ->scalar();
+
+        return is_string($stored) && (App::parseBooleanEnv(Json::decodeIfJson(StringHelper::decdec($stored))) ?? false);
+    }
+
+    /**
+     * Whether an attempt's sequence is still on, using the same rule as the batch `sendDue()` selects, which also lets
+     * through an email whose sequence no longer exists.
+     */
+    private function _getIsSequenceOn(int $attemptId): bool
+    {
+        return (new Query())
+            ->from(['a' => Table::ATTEMPTS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
+            ->leftJoin(['s' => Table::SEQUENCES], '[[s.id]] = [[r.sequenceId]]')
+            ->where(['a.id' => $attemptId])
+            ->andWhere(['or', ['s.enabled' => true], ['s.id' => null]])
+            ->exists();
     }
 
     private function _shiftLaterAttempts(Recovery $recovery, Attempt $sent, ?DateTime $originalDue, DateTime $now): void

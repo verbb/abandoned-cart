@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Fixed Pause All Sending, and switching a sequence off, not stopping a run that was already sending, so the rest of its emails (up to 100) still went out.
 - Fixed a cart with a Commerce custom line item stopping every scheduled run while a Products sequence was switched on, failing each of its recovery emails, and erroring on its Abandoned Carts page.
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.
