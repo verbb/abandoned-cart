@@ -264,12 +264,13 @@
             disabled: not canManage,
         }) }}
 
+        {# Blank fields show the Recovery Default and are saved as null, so they keep following General Settings. #}
         <div id="ac-overrides"{% if not sequence.hasOverrides() %} class="hidden"{% endif %}>
-            {{ acMacros.durationField({ label: 'Abandoned After' | t('abandoned-cart'), name: 'abandonedAfterMinutes', minutes: sequence.abandonedAfterMinutes ?? craft.abandonedCart.getSettings().abandonedAfterMinutes, errors: sequence.getErrors('abandonedAfterMinutes') }) }}
+            {{ acMacros.durationField({ label: 'Abandoned After' | t('abandoned-cart'), name: 'abandonedAfterMinutes', minutes: sequence.abandonedAfterMinutes, defaultMinutes: craft.abandonedCart.getSettings().abandonedAfterMinutes, errors: sequence.getErrors('abandonedAfterMinutes') }) }}
             {{ forms.textField({ label: 'Return Page' | t('abandoned-cart'), name: 'returnUrl', value: sequence.returnUrl, placeholder: craft.abandonedCart.getSettings().returnUrl, errors: sequence.getErrors('returnUrl') }) }}
-            {{ acMacros.durationField({ label: 'Recovery Ends After' | t('abandoned-cart'), name: 'recoveryWindowMinutes', minutes: sequence.recoveryWindowMinutes ?? craft.abandonedCart.getSettings().recoveryWindowMinutes, units: ['hours', 'days'], errors: sequence.getErrors('recoveryWindowMinutes') }) }}
-            {{ acMacros.durationField({ label: 'Attribution Window' | t('abandoned-cart'), name: 'attributionWindowMinutes', minutes: sequence.attributionWindowMinutes ?? craft.abandonedCart.getSettings().attributionWindowMinutes, units: ['hours', 'days'], errors: sequence.getErrors('attributionWindowMinutes') }) }}
-            {{ acMacros.durationField({ label: 'Contact Limit' | t('abandoned-cart'), name: 'contactLimitMinutes', minutes: sequence.contactLimitMinutes ?? craft.abandonedCart.getSettings().contactLimitMinutes, units: ['hours', 'days'], errors: sequence.getErrors('contactLimitMinutes') }) }}
+            {{ acMacros.durationField({ label: 'Recovery Ends After' | t('abandoned-cart'), name: 'recoveryWindowMinutes', minutes: sequence.recoveryWindowMinutes, defaultMinutes: craft.abandonedCart.getSettings().recoveryWindowMinutes, units: ['hours', 'days'], errors: sequence.getErrors('recoveryWindowMinutes') }) }}
+            {{ acMacros.durationField({ label: 'Attribution Window' | t('abandoned-cart'), name: 'attributionWindowMinutes', minutes: sequence.attributionWindowMinutes, defaultMinutes: craft.abandonedCart.getSettings().attributionWindowMinutes, units: ['hours', 'days'], errors: sequence.getErrors('attributionWindowMinutes') }) }}
+            {{ acMacros.durationField({ label: 'Contact Limit' | t('abandoned-cart'), name: 'contactLimitMinutes', minutes: sequence.contactLimitMinutes, defaultMinutes: craft.abandonedCart.getSettings().contactLimitMinutes, units: ['hours', 'days'], errors: sequence.getErrors('contactLimitMinutes') }) }}
         </div>
     </div>
 

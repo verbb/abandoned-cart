@@ -1,11 +1,14 @@
 {% macro durationField(config) %}
     {#
         A number and a unit, posted as `{name}[value]` and `{name}[unit]` and stored in minutes.
-        config: label, instructions, name, minutes, allowBlank (for overrides), placeholder, units (subset of minutes/hours/days), warning, disabled
+        config: label, instructions, name, minutes, defaultMinutes (for overrides), placeholder, units (subset of minutes/hours/days), warning, disabled
+        With `defaultMinutes`, a blank value stays blank and shows the default as its placeholder, in the default's unit,
+        so an override left blank keeps following the default instead of saving a copy of it.
     #}
     {% import '_includes/forms' as forms %}
     {% set units = config.units ?? ['minutes', 'hours', 'days'] %}
-    {% set minutes = config.minutes %}
+    {% set isBlank = config.minutes is null or config.minutes == '' %}
+    {% set minutes = isBlank and config.defaultMinutes is defined ? config.defaultMinutes : config.minutes %}
     {% set unit = 'minutes' %}
     {% set value = minutes %}
     {% if minutes is not null and minutes != '' %}
@@ -16,6 +19,10 @@
         {% endif %}
     {% elseif units | length %}
         {% set unit = units | last %}
+    {% endif %}
+    {% set placeholder = config.placeholder ?? null %}
+    {% if isBlank and config.defaultMinutes is defined %}
+        {% set placeholder = value %}{% set value = null %}
     {% endif %}
     {% set labels = { minutes: 'minutes' | t('abandoned-cart'), hours: 'hours' | t('abandoned-cart'), days: 'days' | t('abandoned-cart') } %}
 
@@ -36,7 +43,7 @@
                     type: 'number',
                     min: 0,
                     size: 6,
-                    placeholder: config.placeholder ?? null,
+                    placeholder: placeholder,
                     disabled: config.disabled ?? false,
                 }) }}
                 {{ forms.select({

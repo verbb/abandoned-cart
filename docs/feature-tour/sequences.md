@@ -91,6 +91,8 @@ The whole sequence must fit within the **Recovery Ends After** time, seven days 
 
 Each sequence uses the Recovery Defaults from **Abandoned Carts → Settings → General Settings** unless you switch on **Override Recovery Defaults** on its page. You can then set a different **Abandoned After**, **Return Page**, **Recovery Ends After**, **Attribution Window** and **Contact Limit** for this sequence alone. [Configuration](../get-started/configuration.md#recovery-defaults) explains each one.
 
+Each field starts blank, with the Recovery Default shown in grey. Fill in only the ones you want to change. A field you leave blank keeps using the Recovery Default, so a later change in General Settings still applies to this sequence. For example, a sequence that only overrides the **Return Page** still picks up a longer **Recovery Ends After** when you change the default.
+
 A longer recovery period is a common reason to override. A sequence with an email a week after abandonment needs more than the default seven days. A different return page suits a sequence for a particular product range. Like the default, the sequence's **Return Page** can be a relative path, a full URL or an environment variable reference.
 
 When sequences have different **Abandoned After** times, a cart waits for the first sequence it matches rather than falling through to one further down that would take it sooner.

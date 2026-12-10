@@ -560,6 +560,118 @@ it('refuses a zero recovery period override, but lets a blank one use the Recove
         ->and(renderSequenceEditPage($failed))->toMatch('/<ul id="recoveryWindowMinutes-errors" class="errors">\s*<li>.*?' . preg_quote($failed->getFirstError('recoveryWindowMinutes'), '/') . '\s*<\/li>/s');
 });
 
+/**
+ * Reads the Override Recovery Defaults durations from a rendered sequence page, as a browser would post them.
+ */
+function overrideDurationFields(string $html): array
+{
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8">' . $html);
+    libxml_clear_errors();
+    $xpath = new DOMXPath($doc);
+    $fields = [];
+
+    foreach (['abandonedAfterMinutes', 'recoveryWindowMinutes', 'attributionWindowMinutes', 'contactLimitMinutes'] as $name) {
+        $input = $xpath->query('//div[@id="ac-overrides"]//input[@name="' . $name . '[value]"]')->item(0);
+        $select = $xpath->query('//div[@id="ac-overrides"]//select[@name="' . $name . '[unit]"]')->item(0);
+        $selected = $select ? $xpath->query('.//option[@selected]', $select)->item(0) ?? $xpath->query('.//option', $select)->item(0) : null;
+
+        $fields[$name] = [
+            'value' => $input?->getAttribute('value') ?? '',
+            'placeholder' => $input?->getAttribute('placeholder') ?? '',
+            'unit' => $selected?->getAttribute('value') ?? '',
+        ];
+    }
+
+    return $fields;
+}
+
+it('keeps the durations a sequence doesn’t override following the Recovery Defaults', function() {
+    // Loaded under the console request, as rendering the page swaps in a web request.
+    Craft::$app->getFormatter();
+
+    $settings = AbandonedCart::$plugin->getSettings();
+    $settings->abandonedAfterMinutes = 60;
+    $settings->recoveryWindowMinutes = 10080;
+    $settings->attributionWindowMinutes = 7200;
+    $settings->contactLimitMinutes = 10080;
+
+    $sequence = saveSequence();
+    $sequences = AbandonedCart::$plugin->getSequences();
+
+    // The durations start blank, with each Recovery Default as the placeholder in its own unit.
+    $fields = overrideDurationFields(renderSequenceEditPage($sequence));
+
+    expect($fields)->toBe([
+        'abandonedAfterMinutes' => ['value' => '', 'placeholder' => '1', 'unit' => 'hours'],
+        'recoveryWindowMinutes' => ['value' => '', 'placeholder' => '7', 'unit' => 'days'],
+        'attributionWindowMinutes' => ['value' => '', 'placeholder' => '5', 'unit' => 'days'],
+        'contactLimitMinutes' => ['value' => '', 'placeholder' => '7', 'unit' => 'days'],
+    ]);
+
+    // Switching on the override to change only the Return Page posts the durations as the page shows them.
+    $body = ['overrideDefaults' => '1', 'returnUrl' => 'shop/vip-cart'];
+
+    foreach ($fields as $name => $field) {
+        $body[$name] = ['value' => $field['value'], 'unit' => $field['unit']];
+    }
+
+    expect(postSequenceForm($sequence, $body)->getStatusCode())->toBe(200);
+
+    $saved = $sequences->getSequenceById($sequence->id);
+
+    expect($saved->returnUrl)->toBe('shop/vip-cart')
+        ->and($saved->abandonedAfterMinutes)->toBeNull()
+        ->and($saved->recoveryWindowMinutes)->toBeNull()
+        ->and($saved->attributionWindowMinutes)->toBeNull()
+        ->and($saved->contactLimitMinutes)->toBeNull();
+
+    // Later changes to General Settings still reach the sequence.
+    $settings->abandonedAfterMinutes = 180;
+    $settings->recoveryWindowMinutes = 20160;
+
+    expect($saved->getAbandonedAfterMinutes())->toBe(180)
+        ->and($saved->getRecoveryWindowMinutes())->toBe(20160);
+
+    // A value the admin enters becomes an override, and the other durations stay blank.
+    $body['recoveryWindowMinutes'] = ['value' => '10', 'unit' => 'days'];
+
+    expect(postSequenceForm($saved, $body)->getStatusCode())->toBe(200);
+
+    $saved = $sequences->getSequenceById($sequence->id);
+    $fields = overrideDurationFields(renderSequenceEditPage($saved));
+
+    expect($saved->recoveryWindowMinutes)->toBe(14400)
+        ->and($saved->abandonedAfterMinutes)->toBeNull()
+        ->and($fields['recoveryWindowMinutes'])->toBe(['value' => '10', 'placeholder' => '', 'unit' => 'days'])
+        ->and($fields['abandonedAfterMinutes'])->toBe(['value' => '', 'placeholder' => '3', 'unit' => 'hours']);
+});
+
+it('keeps duration overrides a sequence already stored', function() {
+    Craft::$app->getFormatter();
+
+    $sequence = saveSequence(['abandonedAfterMinutes' => 60, 'recoveryWindowMinutes' => 10080, 'attributionWindowMinutes' => 7200, 'contactLimitMinutes' => 10080]);
+    $fields = overrideDurationFields(renderSequenceEditPage($sequence));
+
+    expect($fields['abandonedAfterMinutes'])->toMatchArray(['value' => '1', 'unit' => 'hours'])
+        ->and($fields['recoveryWindowMinutes'])->toMatchArray(['value' => '7', 'unit' => 'days'])
+        ->and($fields['attributionWindowMinutes'])->toMatchArray(['value' => '5', 'unit' => 'days'])
+        ->and($fields['contactLimitMinutes'])->toMatchArray(['value' => '7', 'unit' => 'days']);
+
+    $body = ['overrideDefaults' => '1'];
+
+    foreach ($fields as $name => $field) {
+        $body[$name] = ['value' => $field['value'], 'unit' => $field['unit']];
+    }
+
+    expect(postSequenceForm($sequence, $body)->getStatusCode())->toBe(200);
+
+    $saved = AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id);
+
+    expect([$saved->abandonedAfterMinutes, $saved->recoveryWindowMinutes, $saved->attributionWindowMinutes, $saved->contactLimitMinutes])->toBe([60, 10080, 7200, 10080]);
+});
+
 it('only lets admins point a sequence’s return page at an environment variable', function() {
     $sequence = saveSequence(['returnUrl' => 'shop/cart']);
     $sequences = AbandonedCart::$plugin->getSequences();
