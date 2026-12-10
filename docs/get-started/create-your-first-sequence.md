@@ -62,7 +62,7 @@ When the time has passed, start the background run yourself. Either select **Run
 php craft abandoned-cart/recoveries/run
 ```
 
-The command prints a summary such as `Enrolled 1, skipped 0, sent 1, failed 0, not sent 0, ended 0.` **Run Now** shows a shorter message, such as "Run finished: 1 enrolled, 1 sent, 0 skipped." Because email 1 is set to go out straight away, it's sent in the same run. Open **Abandoned Carts → Carts** and you'll see the cart **In recovery**, with its next email scheduled.
+The command prints a summary such as `Enrolled 1, skipped 0, sent 1, failed 0, not sent 0, ended 0.` **Run Now** shows a shorter message, such as "Run finished: 1 enrolled, 1 sent, 0 skipped." Because email 1 is set to go out straight away, it's sent in the same run. Open **Abandoned Carts → Carts** and you'll see the cart **In recovery**, with its next email scheduled. **Run Now** doesn't count as the scheduler, so until your cron job runs, System Status still says the scheduler hasn't run.
 
 Open the email and follow its button. Your browser lands on your **Return Page** with the same items in the cart, and the cart's history in the control panel records the click. Complete the order, and the cart moves to **Recovered**, credited to the email you followed.
 
