@@ -99,6 +99,7 @@ class SequencesController extends BaseCpController
             'audiences' => $plugin->getAudiences()->getAllAudiences(),
             'audienceDescription' => $plugin->getAudiences()->describe($sequence),
             'conditionHtml' => $condition->getBuilderHtml(),
+            'unloadableRuleCount' => $plugin->getAudiences()->countUnloadableRules($sequence),
             'products' => $products,
             'missingProductCount' => $this->_missingProductCount($sequence, $products),
             'inRecovery' => $plugin->getReports()->countActiveRecoveries($sequence->id),
@@ -161,10 +162,29 @@ class SequencesController extends BaseCpController
 
         $sequence->name = (string)$this->request->getBodyParam('name', $sequence->name);
         $sequence->enabled = (bool)$this->request->getBodyParam('enabled', $sequence->enabled);
+        $keptRuleCount = 0;
 
         if (!$sequence->isFallback && $this->request->getBodyParam('audienceType') !== null) {
-            $sequence->audienceType = (string)$this->request->getBodyParam('audienceType');
-            $sequence->audienceSettings = $this->_audienceSettings($sequence->audienceType, (array)$this->request->getBodyParam('audienceSettings', []));
+            $audienceType = (string)$this->request->getBodyParam('audienceType');
+            $audienceSettings = $this->_audienceSettings($audienceType, (array)$this->request->getBodyParam('audienceSettings', []));
+
+            // The builder can't show saved rules that don't load, so the page never posts them, and dropping them would
+            // widen the audience (to every cart when they were the only rules). They're kept with the posted rules until
+            // they load again, when the builder shows them and they can be removed, or until another audience is chosen.
+            // `$sequence` still holds the saved audience here.
+            if ($audienceType === Sequence::AUDIENCE_CUSTOM) {
+                $postedRules = $audienceSettings['condition']['conditionRules'] ?? [];
+                $postedUids = array_column($postedRules, 'uid');
+                $keptRules = array_values(array_filter(AbandonedCart::$plugin->getAudiences()->getUnloadableRuleConfigs($sequence), static fn(array $rule): bool => !in_array($rule['uid'], $postedUids, true)));
+                $keptRuleCount = count($keptRules);
+
+                if ($keptRules) {
+                    $audienceSettings['condition']['conditionRules'] = array_merge($postedRules, $keptRules);
+                }
+            }
+
+            $sequence->audienceType = $audienceType;
+            $sequence->audienceSettings = $audienceSettings;
         }
 
         // Fields that weren't posted keep their values, so a quick On/Off form doesn't clear anything else.
@@ -196,7 +216,9 @@ class SequencesController extends BaseCpController
             return $this->asModelFailure($sequence, Craft::t('abandoned-cart', 'Couldn’t save sequence.'), 'sequence');
         }
 
-        return $this->asModelSuccess($sequence, Craft::t('abandoned-cart', 'Sequence saved.'), 'sequence');
+        return $this->asModelSuccess($sequence, $keptRuleCount
+            ? Craft::t('abandoned-cart', '{count, plural, =1{Sequence saved, keeping the rule that can’t be loaded.} other{Sequence saved, keeping the # rules that can’t be loaded.}}', ['count' => $keptRuleCount])
+            : Craft::t('abandoned-cart', 'Sequence saved.'), 'sequence');
     }
 
     public function actionToggle(): Response
@@ -262,6 +284,7 @@ class SequencesController extends BaseCpController
         }
 
         $matches = $plugin->getAudiences()->matches($sequence, $order);
+        $unloadableRuleCount = $matches ? 0 : $plugin->getAudiences()->countUnloadableRules($sequence);
         $earlier = null;
 
         // A cart is checked against sequences from the top, so an earlier one can take it first. Walk the whole list,
@@ -286,6 +309,8 @@ class SequencesController extends BaseCpController
             'message' => match (true) {
                 // The site check comes before the audience, so the audience isn't why a cart from another site fails.
                 !$matches && !$plugin->getAudiences()->matchesSites($sequence, $order) => $this->_otherSiteMessage($sequence, $order),
+                // Rules that can't be loaded make the sequence match nothing, which "custom rules" alone wouldn't explain.
+                !$matches && $unloadableRuleCount > 0 => Craft::t('abandoned-cart', '{count, plural, =1{Doesn’t match: one of this sequence’s saved rules can’t be loaded, so it matches no carts.} other{Doesn’t match: # of this sequence’s saved rules can’t be loaded, so it matches no carts.}}', ['count' => $unloadableRuleCount]),
                 !$matches => Craft::t('abandoned-cart', 'Doesn’t match: {audience}.', ['audience' => mb_strtolower($plugin->getAudiences()->describe($sequence))]),
                 $earlier !== null => Craft::t('abandoned-cart', 'Matches, but “{name}” is higher in the list and would take it first.', ['name' => $earlier->name]),
                 default => Craft::t('abandoned-cart', 'Matches: {audience}.', ['audience' => mb_strtolower($plugin->getAudiences()->describe($sequence))]),

@@ -133,6 +133,18 @@
 
             <div class="ac-audience-detail" data-ac-audience-detail="custom"{% if sequence.audienceType != 'custom' %} hidden{% endif %}>
                 {{ conditionHtml | raw }}
+
+                {# Craft leaves out a saved rule it can't load, so the builder alone wouldn't show why the sequence gets no carts. #}
+                {% if unloadableRuleCount ?? 0 %}
+                    <p class="warning has-icon mt-s">
+                        <span class="icon" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                        <span>
+                            {{ '{count, plural, =1{One of this sequence’s saved rules can’t be loaded, so it isn’t shown here and this sequence matches no carts. Its order field may have been deleted or taken off the order field layout, or its plugin turned off or removed.} other{# of this sequence’s saved rules can’t be loaded, so they aren’t shown here and this sequence matches no carts. Their order fields may have been deleted or taken off the order field layout, or their plugins turned off or removed.}}' | t('abandoned-cart', { count: unloadableRuleCount }) }}
+                            {% if canManage %}{{ '{count, plural, =1{Saving keeps it, along with any rules shown, so you can still change other settings, such as switching the sequence off.} other{Saving keeps them, along with any rules shown, so you can still change other settings, such as switching the sequence off.}}' | t('abandoned-cart', { count: unloadableRuleCount }) }}{% endif %}
+                        </span>
+                    </p>
+                {% endif %}
             </div>
         {% endif %}
     </div>

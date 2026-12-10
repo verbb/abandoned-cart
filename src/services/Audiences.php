@@ -8,7 +8,10 @@ use verbb\abandonedcart\models\Sequence;
 
 use Craft;
 use craft\base\Component;
+use craft\base\conditions\ConditionRuleInterface;
 use craft\elements\conditions\ElementConditionInterface;
+
+use yii\base\InvalidConfigException;
 
 use DateTime;
 use Throwable;
@@ -136,6 +139,60 @@ class Audiences extends Component
         return (int)$query->count();
     }
 
+    /**
+     * How many of a Custom Rules sequence's saved rules can't be used any more, such as a rule for an order field that's
+     * been deleted or taken off the order field layout, or a rule from a plugin that's turned off or removed. Craft
+     * leaves such rules out, which would widen the audience, so the sequence matches no carts while this isn't zero.
+     */
+    public function countUnloadableRules(Sequence $sequence): int
+    {
+        if ($sequence->audienceType !== Sequence::AUDIENCE_CUSTOM) {
+            return 0;
+        }
+
+        $config = $sequence->audienceSettings['condition'] ?? [];
+
+        if (!is_array($config)) {
+            return 0;
+        }
+
+        try {
+            return $this->_countUnloadableRules($this->createOrderCondition($config), $config);
+        } catch (Throwable) {
+            // Matching fails the same way and matches nothing, so none of the saved rules are in use.
+            return $this->_countStoredRules($config);
+        }
+    }
+
+    /**
+     * The saved rules of a Custom Rules sequence that can't be used any more, as they're stored, found with the same
+     * checks as `countUnloadableRules()`. The edit page can't show them, so a save from it keeps them alongside the
+     * posted rules. Rules are told apart by `uid`, which the builder saves with every rule, so a stored rule without
+     * one is left out rather than risk keeping a second copy of a rule the page did post.
+     */
+    public function getUnloadableRuleConfigs(Sequence $sequence): array
+    {
+        if ($sequence->audienceType !== Sequence::AUDIENCE_CUSTOM) {
+            return [];
+        }
+
+        $config = $sequence->audienceSettings['condition'] ?? [];
+        $stored = is_array($config) ? ($config['conditionRules'] ?? null) : null;
+
+        if (!is_array($stored)) {
+            return [];
+        }
+
+        try {
+            $usableUids = array_map(static fn($rule): ?string => $rule->uid ?? null, array_filter($this->createOrderCondition($config)->getConditionRules(), fn($rule): bool => !$this->_isMisconfigured($rule)));
+        } catch (Throwable) {
+            // Matching fails the same way and matches nothing, so none of the saved rules are in use.
+            $usableUids = [];
+        }
+
+        return array_values(array_filter($stored, static fn($rule): bool => is_array($rule) && is_string($rule['uid'] ?? null) && !in_array($rule['uid'], $usableUids, true)));
+    }
+
     public function createOrderCondition(array $config = []): OrderCondition
     {
         $config['class'] = OrderCondition::class;
@@ -204,11 +261,52 @@ class Audiences extends Component
         try {
             $condition = $this->createOrderCondition($config);
 
+            // A saved rule that can't be used any more would otherwise stop narrowing the audience, so the sequence
+            // could take every cart. Matching nothing lets carts go on to the sequences below until it's fixed.
+            if ($this->_countUnloadableRules($condition, $config)) {
+                return false;
+            }
+
             return !$condition->getConditionRules() || ($condition instanceof ElementConditionInterface && $condition->matchElement($order));
         } catch (Throwable $e) {
             Craft::warning('Abandoned Cart couldn’t evaluate a custom audience: ' . $e->getMessage(), __METHOD__);
 
             return false;
         }
+    }
+
+    private function _countUnloadableRules(OrderCondition $condition, array $config): int
+    {
+        $rules = $condition->getConditionRules();
+
+        // Craft drops a saved rule whose class is gone or can no longer be chosen, such as a field rule once no field of
+        // its type is in the order field layout. The builder saves only the rules it loaded, so any shortfall is a rule
+        // that has stopped loading since.
+        $count = max(0, $this->_countStoredRules($config) - count($rules));
+
+        // A rule can also load but be misconfigured, such as a field rule whose own field is gone.
+        return $count + count(array_filter($rules, fn($rule): bool => $this->_isMisconfigured($rule)));
+    }
+
+    /**
+     * Whether a loaded rule can't be used. A field rule still loads while another field of its type is in the order
+     * field layout, but passes every order once its own field is gone. Craft's builder treats any rule whose label
+     * throws `InvalidConfigException` as misconfigured and leaves it out, so the same check covers field rules,
+     * generated field rules and third-party rules built the same way. Other rules' labels are fixed strings.
+     */
+    private function _isMisconfigured(ConditionRuleInterface $rule): bool
+    {
+        try {
+            $rule->getLabel();
+        } catch (InvalidConfigException) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function _countStoredRules(array $config): int
+    {
+        return is_array($config['conditionRules'] ?? null) ? count($config['conditionRules']) : 0;
     }
 }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Fixed a Custom Rules sequence taking every abandoned cart, or more carts than its rules allow, ahead of the sequences below it, once one of its rules could no longer be loaded, such as after its order field was deleted or taken off the order field layout, or the plugin it came from was turned off. The sequence now matches no carts until the rule loads again, its page, Try It and System Status say why, and saving its page keeps the rule.
 - Fixed Pause All Sending, and switching a sequence off, not stopping a run that was already sending, so the rest of its emails (up to 100) still went out.
 - Fixed each scheduled run marking a due recovery email as Failed, as an interrupted send, while Craft Commerce was disabled. Runs are now skipped until Commerce is enabled again, and due emails go out then.
 - Fixed a recovery link showing “Welcome back. Your cart is just as you left it.” on an empty cart, and counting as a click, when none of the cart’s items could still be bought and Commerce removed them as the link restored the cart. The link now shows the “This cart is empty” page.

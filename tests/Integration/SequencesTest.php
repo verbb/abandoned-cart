@@ -2,6 +2,7 @@
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\SequencesController;
+use verbb\abandonedcart\controllers\SystemStatusController;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\events\SequenceEvent;
 use verbb\abandonedcart\models\Email;
@@ -13,15 +14,20 @@ use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
 use craft\enums\PropagationMethod;
+use craft\fieldlayoutelements\CustomField;
+use craft\fields\conditions\LightswitchFieldConditionRule;
+use craft\fields\Lightswitch;
 use craft\helpers\App;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use craft\models\FieldLayout;
+use craft\models\FieldLayoutTab;
 use craft\web\Request;
 use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
 use craft\web\View;
 
+use craft\commerce\elements\conditions\orders\TotalPriceConditionRule;
 use craft\commerce\elements\Order;
 
 use craft\commerce\elements\Product;
@@ -889,4 +895,354 @@ it('doesn’t call an email sent more than 30 days ago “Not sent yet” on the
         ->and($before[$second->id])->toBe('Not sent yet')
         ->and($after[$first->id])->toBe('None sent in the last 30 days')
         ->and($after[$second->id])->toBe('Not sent yet');
+});
+
+/**
+ * Saves Lightswitch fields in a tab of their own on the order field layout, as Commerce's Order Fields settings do,
+ * so Custom Rules can use them.
+ */
+function orderLightswitchFields(array $names): array
+{
+    $fields = array_map(static function(string $name): Lightswitch {
+        $field = new Lightswitch(['name' => $name, 'handle' => 'customRules' . StringHelper::randomString(6)]);
+        expect(Craft::$app->getFields()->saveField($field))->toBeTrue();
+
+        return $field;
+    }, $names);
+
+    $layout = Craft::$app->getFields()->getLayoutByType(Order::class);
+    $elements = array_map(static fn(Lightswitch $field): CustomField => new CustomField($field, ['uid' => StringHelper::UUID()]), $fields);
+    $layout->setTabs(array_merge($layout->getTabs(), [new FieldLayoutTab(['name' => 'Custom Rules', 'layout' => $layout, 'elements' => $elements])]));
+    expect(Craft::$app->getFields()->saveLayout($layout, false))->toBeTrue();
+
+    return $fields;
+}
+
+/**
+ * Takes a field off the order field layout, as saving Commerce's Order Fields settings without it does.
+ */
+function removeFromOrderLayout(Lightswitch $field): void
+{
+    $layout = Craft::$app->getFields()->getLayoutByType(Order::class);
+
+    foreach ($layout->getTabs() as $tab) {
+        $tab->setElements(array_values(array_filter($tab->getElements(), static fn($element): bool => !$element instanceof CustomField || $element->getFieldUid() !== $field->uid)));
+    }
+
+    expect(Craft::$app->getFields()->saveLayout($layout, false))->toBeTrue();
+}
+
+/**
+ * A Custom Rules sequence with the rule "`$field` is on", saved as the sequence editor saves the rule builder. The
+ * builder posts the field's layout element UID with the rule, while rules saved before Craft added it have only the
+ * field UID. Craft looks a missing field up differently for each, so `$withLayoutElement` picks one.
+ */
+function tradeRulesSequence(Lightswitch $field, array $extraRules = [], bool $withLayoutElement = true, array $loadedRules = []): Sequence
+{
+    $rule = ['class' => LightswitchFieldConditionRule::class, 'uid' => StringHelper::UUID(), 'value' => true, 'fieldUid' => $field->uid];
+
+    if ($withLayoutElement) {
+        $layoutField = array_values(array_filter(Craft::$app->getFields()->getLayoutByType(Order::class)->getCustomFields(), static fn($layoutField): bool => $layoutField->uid === $field->uid))[0] ?? null;
+
+        expect($layoutField)->not->toBeNull();
+
+        $rule['layoutElementUid'] = $layoutField->layoutElement->uid;
+    }
+
+    $condition = AbandonedCart::$plugin->getAudiences()->createOrderCondition([
+        'conditionRules' => array_merge([$rule], $loadedRules),
+    ]);
+
+    expect($condition->getConditionRules())->toHaveCount(1 + count($loadedRules));
+
+    $config = $condition->getConfig();
+    $config['conditionRules'] = array_merge($config['conditionRules'], $extraRules);
+
+    if ($withLayoutElement) {
+        expect($config['conditionRules'][0]['layoutElementUid'] ?? null)->toBe($rule['layoutElementUid']);
+    }
+
+    return saveSequence(['name' => 'Trade Customers', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $config]]);
+}
+
+/**
+ * System Status's Custom Rules check as an admin sees it, or null when it isn't listed.
+ */
+function customRulesCheck(): ?array
+{
+    $app = Craft::$app;
+    $user = new User(['username' => 'system-status-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $originalIdentity = $app->getUser()->getIdentity();
+    $app->getUser()->setIdentity($user);
+
+    try {
+        $checks = (new SystemStatusController('system-status', AbandonedCart::$plugin))->getChecks();
+    } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+    }
+
+    return array_values(array_filter($checks, static fn(array $check): bool => $check['label'] === 'Custom Rules'))[0] ?? null;
+}
+
+function enrolledSequenceId(Order $cart): ?int
+{
+    $sequenceId = (new Query())->from(Table::RECOVERIES)->select(['sequenceId'])->where(['orderId' => $cart->id])->scalar();
+
+    return $sequenceId ? (int)$sequenceId : null;
+}
+
+it('matches no carts with a Custom Rules sequence whose order field was taken off the order field layout', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        [$trade] = orderLightswitchFields(['Trade Account']);
+        $sequence = $this->turnOn(tradeRulesSequence($trade));
+        $fallback = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+        $audiences = AbandonedCart::$plugin->getAudiences();
+
+        $ordinary = $this->createCart('ordinary.customer@example.test');
+        $tradeCart = $this->createCart('trade.customer@example.test');
+        $tradeCart->setFieldValue($trade->handle, true);
+        expect(Craft::$app->getElements()->saveElement($tradeCart, false))->toBeTrue();
+        $this->backdateCart($tradeCart, 120);
+
+        // While the field is on the layout, the rule decides.
+        expect($audiences->matches($sequence, $ordinary))->toBeFalse()
+            ->and($audiences->matches($sequence, $tradeCart))->toBeTrue();
+
+        removeFromOrderLayout($trade);
+        $this->forgetFieldLayouts();
+
+        // Craft no longer loads the rule. The sequence matches nothing rather than every cart, so carts go on to the
+        // sequences below it.
+        expect($audiences->matches($sequence, $ordinary))->toBeFalse()
+            ->and($audiences->matches($sequence, Order::find()->id($tradeCart->id)->status(null)->one()))->toBeFalse()
+            ->and(tryRealCart($sequence, $ordinary))->toBe(['matches' => false, 'message' => 'Doesn’t match: one of this sequence’s saved rules can’t be loaded, so it matches no carts.']);
+
+        AbandonedCart::$plugin->getRecoveries()->run();
+
+        expect(enrolledSequenceId($ordinary))->toBe($fallback->id)
+            ->and(enrolledSequenceId($tradeCart))->toBe($fallback->id);
+
+        // Staff can see why on the sequence page and in System Status.
+        $check = customRulesCheck();
+
+        expect($audiences->countUnloadableRules($sequence))->toBe(1)
+            ->and(renderSequenceEditPage($sequence))->toContain('One of this sequence’s saved rules can’t be loaded')
+            ->and($check)->not->toBeNull()
+            ->and($check['status'])->toBe(SystemStatusController::STATUS_ATTENTION)
+            ->and($check['message'])->toContain('Trade Customers has a rule that can’t be loaded, so it matches no carts.')
+            ->and($check['action']['url'] ?? null)->toBe($sequence->getCpEditUrl());
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('matches no carts with a Custom Rules sequence whose order field is gone while another field of its type remains', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        // Another Lightswitch field keeps the rule's type selectable, so Craft still loads the rule, and on its own
+        // the rule would pass every order once its field is gone. Craft looks the field up by its layout element
+        // when the rule has one, as the builder saves it, and by the field alone otherwise.
+        [$trade] = orderLightswitchFields(['Trade Account', 'Gift Wrap']);
+        $sequence = tradeRulesSequence($trade);
+        $fieldOnly = tradeRulesSequence($trade, [], false);
+        $audiences = AbandonedCart::$plugin->getAudiences();
+        $ordinary = $this->createCart('ordinary.customer@example.test');
+
+        expect($audiences->matches($sequence, $ordinary))->toBeFalse()
+            ->and($audiences->matches($fieldOnly, $ordinary))->toBeFalse();
+
+        removeFromOrderLayout($trade);
+        $this->forgetFieldLayouts();
+
+        expect($audiences->createOrderCondition($sequence->audienceSettings['condition'])->getConditionRules())->toHaveCount(1)
+            ->and($audiences->matches($sequence, $ordinary))->toBeFalse()
+            ->and($audiences->countUnloadableRules($sequence))->toBe(1)
+            ->and($audiences->matches($fieldOnly, $ordinary))->toBeFalse()
+            ->and($audiences->countUnloadableRules($fieldOnly))->toBe(1);
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('matches no carts with a Custom Rules sequence with a rule from a plugin that’s been removed', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        [$trade] = orderLightswitchFields(['Trade Account']);
+        $sequence = tradeRulesSequence($trade, [['class' => 'acme\\loyalty\\conditions\\LoyaltyTierConditionRule', 'uid' => StringHelper::UUID(), 'value' => 'gold']]);
+        $audiences = AbandonedCart::$plugin->getAudiences();
+
+        $tradeCart = $this->createCart('trade.customer@example.test');
+        $tradeCart->setFieldValue($trade->handle, true);
+        expect(Craft::$app->getElements()->saveElement($tradeCart, false))->toBeTrue();
+
+        // The cart passes the rule that still loads, but the dropped rule would have narrowed the audience further.
+        expect($audiences->matches($sequence, $tradeCart))->toBeFalse()
+            ->and($audiences->countUnloadableRules($sequence))->toBe(1);
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('keeps Custom Rules sequences whose rules all load matching as before, with no warning', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        // A field rule alongside a Commerce rule that isn't for a field, so the check is shown not to flag rules that
+        // load fine.
+        [$trade] = orderLightswitchFields(['Trade Account']);
+        $tradeSequence = $this->turnOn(tradeRulesSequence($trade, [], true, [['class' => TotalPriceConditionRule::class, 'uid' => StringHelper::UUID(), 'operator' => '>=', 'value' => '40']]));
+        $everyCart = $this->turnOn(saveSequence(['name' => 'No Rules Yet', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => AbandonedCart::$plugin->getAudiences()->createOrderCondition()->getConfig()]]));
+        $audiences = AbandonedCart::$plugin->getAudiences();
+        $ordinary = $this->createCart('ordinary.customer@example.test', qty: 2);
+
+        $variant = $this->createVariant(25);
+        $smallTrade = $this->createCart('small.trade@example.test', $variant);
+        $bigTrade = $this->createCart('big.trade@example.test', $variant, 2);
+
+        foreach ([$smallTrade, $bigTrade] as $cart) {
+            $cart->setFieldValue($trade->handle, true);
+            expect(Craft::$app->getElements()->saveElement($cart, false))->toBeTrue();
+        }
+
+        expect(array_map(static fn($rule): string => $rule::class, $audiences->createOrderCondition($tradeSequence->audienceSettings['condition'])->getConditionRules()))
+            ->toBe([LightswitchFieldConditionRule::class, TotalPriceConditionRule::class]);
+
+        // Both rules decide, and a rule set with no rules matches every cart, as documented.
+        expect($audiences->matches($tradeSequence, $ordinary))->toBeFalse()
+            ->and($audiences->matches($tradeSequence, $smallTrade))->toBeFalse()
+            ->and($audiences->matches($tradeSequence, $bigTrade))->toBeTrue()
+            ->and($audiences->matches($everyCart, $ordinary))->toBeTrue()
+            ->and($audiences->countUnloadableRules($tradeSequence))->toBe(0)
+            ->and($audiences->countUnloadableRules($everyCart))->toBe(0)
+            ->and(renderSequenceEditPage($tradeSequence))->not->toContain('can’t be loaded')
+            ->and(customRulesCheck())->toBeNull();
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('keeps the saved rules that can’t be loaded when a Custom Rules sequence is saved from its page, and saves everything else', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        [$trade, $giftWrap] = orderLightswitchFields(['Trade Account', 'Gift Wrap']);
+        $sequence = $this->turnOn(tradeRulesSequence($trade));
+        $sequences = AbandonedCart::$plugin->getSequences();
+        $saved = $sequences->getSequenceById($sequence->id)->audienceSettings;
+        $tradeRuleUid = $saved['condition']['conditionRules'][0]['uid'];
+        $audiences = AbandonedCart::$plugin->getAudiences();
+        $ordinary = $this->createCart('ordinary.customer@example.test');
+
+        removeFromOrderLayout($trade);
+        $this->forgetFieldLayouts();
+
+        // The builder can't show the rule, so renaming the sequence and switching it off on its page posts no rules.
+        $emptyRules = $audiences->createOrderCondition()->getConfig();
+        $kept = postSequenceForm($sequence, ['name' => 'Trade Customers (renamed)', 'enabled' => '', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $emptyRules]]);
+        $afterKeep = $sequences->getSequenceById($sequence->id);
+
+        expect($kept->getStatusCode())->toBe(200)
+            ->and($kept->data['message'] ?? null)->toBe('Sequence saved, keeping the rule that can’t be loaded.')
+            ->and($afterKeep->name)->toBe('Trade Customers (renamed)')
+            ->and($afterKeep->enabled)->toBeFalse()
+            ->and($afterKeep->audienceType)->toBe(Sequence::AUDIENCE_CUSTOM)
+            ->and($afterKeep->audienceSettings)->toBe($saved)
+            ->and($audiences->countUnloadableRules($afterKeep))->toBe(1)
+            ->and($audiences->matches($afterKeep, $ordinary))->toBeFalse();
+
+        // The page still warns, and says saving keeps the rule.
+        $page = renderSequenceEditPage($afterKeep);
+
+        expect($page)->toContain('One of this sequence’s saved rules can’t be loaded')
+            ->and($page)->toContain('Saving keeps it, along with any rules shown, so you can still change other settings, such as switching the sequence off.')
+            ->and($page)->not->toContain('All Carts if');
+
+        // Adding a rule that loads keeps the rule that can't be loaded with it, so the sequence still matches nothing.
+        $giftWrapRules = $audiences->createOrderCondition(['conditionRules' => [['class' => LightswitchFieldConditionRule::class, 'uid' => StringHelper::UUID(), 'value' => true, 'fieldUid' => $giftWrap->uid]]])->getConfig();
+        $added = postSequenceForm($sequence, ['audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $giftWrapRules]]);
+        $afterAdd = $sequences->getSequenceById($sequence->id);
+        $giftWrapCart = $this->createCart('gift.wrap@example.test');
+        $giftWrapCart->setFieldValue($giftWrap->handle, true);
+        expect(Craft::$app->getElements()->saveElement($giftWrapCart, false))->toBeTrue();
+
+        expect($added->getStatusCode())->toBe(200)
+            ->and($added->data['message'] ?? null)->toBe('Sequence saved, keeping the rule that can’t be loaded.')
+            ->and(array_column($afterAdd->audienceSettings['condition']['conditionRules'] ?? [], 'fieldUid'))->toBe([$giftWrap->uid, $trade->uid])
+            ->and(array_column($afterAdd->audienceSettings['condition']['conditionRules'] ?? [], 'uid'))->toContain($tradeRuleUid)
+            ->and($audiences->countUnloadableRules($afterAdd))->toBe(1)
+            ->and($audiences->matches($afterAdd, $giftWrapCart))->toBeFalse();
+
+        // A sequence whose rules all load can still be saved with no rules, which matches every cart as documented,
+        // and nothing is kept.
+        $intact = saveSequence(['name' => 'Intact Rules', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $giftWrapRules]]);
+        $cleared = postSequenceForm($intact, ['audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $emptyRules]]);
+
+        expect($cleared->getStatusCode())->toBe(200)
+            ->and($cleared->data['message'] ?? null)->toBe('Sequence saved.')
+            ->and($sequences->getSequenceById($intact->id)->audienceSettings['condition']['conditionRules'] ?? [])->toBe([])
+            ->and($audiences->matches($sequences->getSequenceById($intact->id), $ordinary))->toBeTrue();
+
+        // Choosing another audience replaces every saved rule, as staff chose it. Custom Rules chosen again after
+        // that starts from the rules posted.
+        $allCarts = postSequenceForm($sequence, ['audienceType' => Sequence::AUDIENCE_ALL]);
+
+        expect($allCarts->getStatusCode())->toBe(200)
+            ->and($allCarts->data['message'] ?? null)->toBe('Sequence saved.')
+            ->and($sequences->getSequenceById($sequence->id)->audienceType)->toBe(Sequence::AUDIENCE_ALL);
+
+        $restarted = postSequenceForm($sequence, ['audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $giftWrapRules]]);
+        $afterRestart = $sequences->getSequenceById($sequence->id);
+
+        expect($restarted->data['message'] ?? null)->toBe('Sequence saved.')
+            ->and(array_column($afterRestart->audienceSettings['condition']['conditionRules'] ?? [], 'fieldUid'))->toBe([$giftWrap->uid])
+            ->and($audiences->countUnloadableRules($afterRestart))->toBe(0)
+            ->and($audiences->matches($afterRestart, $giftWrapCart))->toBeTrue();
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('keeps a rule that can’t be loaded when a Custom Rules sequence is saved with only the rules its page shows', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        // A Trade account rule alongside a Total price rule. Once the field is gone, the page shows only the Total
+        // price rule, so saving it posts that rule alone, which on its own would let every cart of 40 or more in.
+        [$trade] = orderLightswitchFields(['Trade Account']);
+        $sequence = $this->turnOn(tradeRulesSequence($trade, [], true, [['class' => TotalPriceConditionRule::class, 'uid' => StringHelper::UUID(), 'operator' => '>=', 'value' => '40']]));
+        $sequences = AbandonedCart::$plugin->getSequences();
+        $audiences = AbandonedCart::$plugin->getAudiences();
+        $storedUids = array_column($sequence->audienceSettings['condition']['conditionRules'], 'uid');
+        $bigCart = $this->createCart('big.cart@example.test', $this->createVariant(25), 2);
+
+        removeFromOrderLayout($trade);
+        $this->forgetFieldLayouts();
+
+        $shown = $audiences->createOrderCondition($sequence->audienceSettings['condition']);
+
+        expect(array_map(static fn($rule): string => $rule::class, $shown->getConditionRules()))->toBe([TotalPriceConditionRule::class]);
+
+        $response = postSequenceForm($sequence, ['name' => 'Trade Customers', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $shown->getConfig()]]);
+        $after = $sequences->getSequenceById($sequence->id);
+        $check = customRulesCheck();
+
+        expect($response->getStatusCode())->toBe(200)
+            ->and($response->data['message'] ?? null)->toBe('Sequence saved, keeping the rule that can’t be loaded.')
+            ->and(array_column($after->audienceSettings['condition']['conditionRules'] ?? [], 'uid'))->toEqualCanonicalizing($storedUids)
+            ->and(array_column($after->audienceSettings['condition']['conditionRules'] ?? [], 'fieldUid'))->toContain($trade->uid)
+            ->and($audiences->countUnloadableRules($after))->toBe(1)
+            ->and($audiences->matches($after, $bigCart))->toBeFalse()
+            ->and(renderSequenceEditPage($after))->toContain('One of this sequence’s saved rules can’t be loaded')
+            ->and($check)->not->toBeNull()
+            ->and($check['message'])->toContain('Trade Customers has a rule that can’t be loaded');
+    } finally {
+        $this->forgetFieldLayouts();
+    }
 });

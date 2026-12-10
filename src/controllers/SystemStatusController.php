@@ -193,6 +193,25 @@ class SystemStatusController extends BaseCpController
             'action' => $canManageSequences ? ['label' => Craft::t('abandoned-cart', 'Manage sequences'), 'url' => UrlHelper::cpUrl('abandoned-cart/sequences')] : null,
         ];
 
+        // Custom Rules, listed only when a sequence that's on has a saved rule that can't be loaded any more. Such a
+        // sequence matches no carts, which nothing else on the page would explain.
+        $unloadable = array_values(array_filter($enabled, static fn($sequence): bool => $plugin->getAudiences()->countUnloadableRules($sequence) > 0));
+
+        if ($unloadable) {
+            $checks[] = [
+                'label' => Craft::t('abandoned-cart', 'Custom Rules'),
+                'status' => self::STATUS_ATTENTION,
+                'message' => Craft::t('abandoned-cart', '{count, plural, =1{{names} has a rule that can’t be loaded, so it matches no carts.} other{{names} have rules that can’t be loaded, so they match no carts.}} A rule stops loading when its order field is deleted or taken off the order field layout, or the plugin it comes from is turned off or removed.', [
+                    'count' => count($unloadable),
+                    'names' => $this->_list(array_map(static fn($sequence): string => $sequence->name, $unloadable)),
+                ]),
+                'issue' => Craft::t('abandoned-cart', '{count, plural, =1{A Custom Rules sequence matches no carts} other{# Custom Rules sequences match no carts}} because a rule can’t be loaded.', ['count' => count($unloadable)]),
+                'action' => $canManageSequences ? (count($unloadable) === 1
+                    ? ['label' => Craft::t('abandoned-cart', 'Open the sequence'), 'url' => $unloadable[0]->getCpEditUrl()]
+                    : ['label' => Craft::t('abandoned-cart', 'Manage sequences'), 'url' => UrlHelper::cpUrl('abandoned-cart/sequences')]) : null,
+            ];
+        }
+
         // Sending. A missing sender comes first, as on the Overview's checklist: every send fails until it's fixed.
         // A site's Site Override in Craft's email settings can give its carts' emails their own sender, so each of
         // those is checked and listed too.

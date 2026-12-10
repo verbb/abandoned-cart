@@ -63,6 +63,7 @@ The background run needs attention when it hasn't happened yet, or hasn't run fo
 | Check | What It Tells You |
 | --- | --- |
 | Sequences | Which sequences are switched on. It needs attention when one of them has an email that's due when its recovery period ends or later, which is never sent. |
+| Custom Rules | Listed only when a **Custom Rules** sequence that's on has a saved rule that can't be loaded, such as one for an order field that's been deleted, so the sequence matches no carts. |
 | Sending | The name and address emails come from, including each site that has its own sender under **Site Overrides**, and whether sending is paused. It shows a problem when Craft's **Settings → Email** has no valid sender name or address, such as when one points at an environment variable that isn't set, because every email fails until that's fixed. A site override with no valid sender shows a problem too, naming the site whose carts can't be emailed. Only sites that a switched-on sequence can email are checked, or every site while no sequence is on. |
 | Recent Failures | How many emails couldn't be sent in the last seven days, and the latest reason. |
 | Email Templates | Whether every email template's files can be found. |
