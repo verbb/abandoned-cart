@@ -256,13 +256,17 @@ class m261106_000000_upgrade_to_5 extends Migration
     /**
      * Email 1's wait after the cart is abandoned, and email 2's wait after email 1. Both 4.x delays were documented
      * as hours after the cart was abandoned, and both versions mark a cart abandoned after an hour without activity.
+     *
+     * 4.x actually queued the second reminder on a later pass, once the first had gone, so it arrived the second delay
+     * after the first reminder. A second delay no longer than the first only works that way, so it keeps that gap
+     * rather than sending both emails at once.
      */
     private function _delays(): array
     {
         $first = $this->_legacyInt('firstReminderDelay') * 60;
         $second = $this->_legacyInt('secondReminderDelay') * 60;
 
-        return [$first, max(0, $second - $first)];
+        return [$first, $second > $first ? $second - $first : $second];
     }
 
     private function _templateUid(string $path): string

@@ -113,6 +113,7 @@
 - Fixed recovery links with a discount code replacing a working coupon code the customer had already applied to their cart.
 - Fixed a sequence’s Last Changed not moving when its emails were edited, added or deleted.
 - Fixed a customer who unsubscribed being made emailable again by completing a cart that was in recovery before they unsubscribed, because that cart’s consent field was already switched on.
+- Fixed the upgrade from Abandoned Cart 4 sending email 2 at the same time as email 1 when the 4.x second reminder delay was the same as the first or shorter. Email 2 now waits the second delay after email 1, as the 4.x second reminder did.
 
 ## 5.0.2 - 2026-11-29
 

@@ -673,6 +673,64 @@ it('keeps one customer’s newest part-way 4.x cart active and ends the earlier 
     }
 });
 
+it('keeps the 4.x gap before email 2 when the second reminder delay is no longer than the first', function(int $firstHours, int $secondHours, int $linkHours, int $spareMinutes) {
+    $orders = [];
+
+    try {
+        $orders['partWay'] = $this->createCart('part.way@example.test', idleMinutes: $firstHours * 60 + 90);
+
+        rebuildLegacyInstall([
+            'restoreExpiryHours' => $linkHours,
+            'firstReminderDelay' => $firstHours,
+            'secondReminderDelay' => $secondHours,
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        // 4.x sent reminder 1 half an hour ago, the first delay after the cart was abandoned, and would have sent
+        // reminder 2 the second delay after it.
+        $firstSentAt = new DateTime('-30 minutes');
+        insertLegacyCart($orders['partWay'], ['firstReminder' => true, 'isSent' => true, 'isScheduled' => false, 'dateCreated' => (clone $firstSentAt)->modify("-$firstHours hours"), 'dateLastSent' => Db::prepareDateForDb($firstSentAt), 'recipientKey' => 'part.way@example.test']);
+
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $sequence = $plugin->getSequences()->getFallbackSequence();
+        $delays = array_map(fn($email) => $email->delayMinutes, $sequence->getEmails());
+        $recovery = recoveryForOrder($orders['partWay']);
+        $attempts = $recovery->getAttempts();
+        $emailTwoDue = (clone $firstSentAt)->modify("+$secondHours hours");
+
+        // `$spareMinutes` is how long the recovery period runs on after email 2 is due, for a new cart and for this one.
+        // At 0, email 2 falls at the end of the period, so it's cancelled rather than sent.
+        expect($delays)->toBe([$firstHours * 60, $secondHours * 60])
+            ->and($sequence->getRecoveryWindowMinutes() - array_sum($delays))->toBe($spareMinutes)
+            ->and(array_map(fn(Attempt $attempt) => $attempt->status, $attempts))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED])
+            ->and($attempts[1]->dueAt->getTimestamp())->toBe($emailTwoDue->getTimestamp())
+            ->and($recovery->expiresAt->getTimestamp() - $attempts[1]->dueAt->getTimestamp())->toBe($spareMinutes * 60);
+
+        // The first run after the upgrade doesn't send email 2 early.
+        $before = $this->sentMailCount();
+        $plugin->getRecoveries()->run(new DateTime());
+
+        expect($this->sentMailCount() - $before)->toBe(0);
+
+        $plugin->getRecoveries()->run($emailTwoDue);
+        $recovery = recoveryForOrder($orders['partWay']);
+
+        expect($this->sentMailCount() - $before)->toBe($spareMinutes > 0 ? 1 : 0)
+            ->and($recovery->getAttempts()[1]->status)->toBe($spareMinutes > 0 ? Attempt::STATUS_SENT : Attempt::STATUS_CANCELLED)
+            ->and($recovery->endReason)->toBe($spareMinutes > 0 ? null : Recovery::END_EXPIRED);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+})->with([
+    'equal delays' => [24, 24, 72, 1440],
+    'second delay shorter than the first' => [2, 1, 72, 4140],
+    // 4.x counted its 48-hour default from each reminder, and the recovery period counts from abandonment.
+    'equal delays with 4.x’s default 48-hour links' => [24, 24, 48, 0],
+]);
+
 it('imports 4.x carts whose order belongs to a site deleted since', function() {
     $orders = [];
     $primarySiteId = Craft::$app->getSites()->getPrimarySite()->id;

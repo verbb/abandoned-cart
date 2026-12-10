@@ -116,14 +116,18 @@ return [
 
 ### Reminder Timing
 
-Abandoned Cart 4 described both reminder delays as hours after the cart was abandoned. The migration keeps that meaning. Email 1 waits the first delay after the cart is abandoned, and because each email in a sequence is timed from the one before it, email 2 waits the second delay minus the first.
+Abandoned Cart 4 described both reminder delays as hours after the cart was abandoned. When the second delay is longer than the first, the migration keeps that meaning. Email 1 waits the first delay after the cart is abandoned, and because each email in a sequence is timed from the one before it, email 2 waits the second delay minus the first.
 
-With the 4.x defaults of 1 and 12 hours:
+A second delay the same as the first or shorter, such as 24 hours for both, only worked because 4.x queued the second reminder on a later pass, once the first had gone, so it arrived the second delay after the first reminder. The migration keeps that 4.x timing for these delays, and email 2 waits the second delay after email 1. A cart part-way through 4.x is timed the same way, with email 2 the second delay after its 4.x reminder. With 24 hours for both reminders and 4.x's default 48-hour links, email 2 falls at the end of the recovery period, 48 hours after the cart is abandoned, so it isn't sent. Raise **Recovery Ends After** too.
 
-| Email | Sequence Setting | Sent After the Cart Is Abandoned |
-| --- | --- | --- |
-| Email 1 | 1 hour after the cart is abandoned | 1 hour |
-| Email 2 | 11 hours after email 1 | 12 hours |
+With the 4.x defaults of 1 and 12 hours, and with 24 hours for both reminders:
+
+| 4.x Delays | Email | Sequence Setting | Sent After the Cart Is Abandoned |
+| --- | --- | --- | --- |
+| 1 and 12 hours | Email 1 | 1 hour after the cart is abandoned | 1 hour |
+| 1 and 12 hours | Email 2 | 11 hours after email 1 | 12 hours |
+| 24 and 24 hours | Email 1 | 24 hours after the cart is abandoned | 24 hours |
+| 24 and 24 hours | Email 2 | 24 hours after email 1 | 48 hours |
 
 A cart counts as abandoned after an hour without changes, as in 4.x, so email 1 arrives about two hours after the customer last touched their cart. Some 4.x sites saw the second reminder arrive later than its setting suggested, because it waited for a separate scheduling pass. If customers were used to that later timing, increase email 2's delay on the All Other Carts page.
 
