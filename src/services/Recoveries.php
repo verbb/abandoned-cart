@@ -567,13 +567,14 @@ class Recoveries extends Component
         $customer = $order->getEmail() ? $customers->getCustomerByEmail($order->getEmail()) : null;
 
         // Opting in on this order is the customer's own, fresh choice, so it undoes an earlier unsubscribe. A value
-        // already saved on their account isn't, as the unsubscribe is the more recent decision.
+        // already saved on their account isn't, as the unsubscribe is the more recent decision. Nor is the value on
+        // a cart they had a recovery for before unsubscribing, as the field was already on for it then.
         // For a customer on Do Not Email, it undoes the unsubscribe kept underneath it, and Do Not Email stays.
         $handle = AbandonedCart::$plugin->getSettings()->consentFieldHandle;
         $isUnsubscribedUnderDoNotEmail = $customer?->status === Customer::STATUS_DO_NOT_EMAIL && ($customer->previousStatus['status'] ?? null) === Customer::STATUS_UNSUBSCRIBED;
         $isUnsubscribed = $customer?->status === Customer::STATUS_UNSUBSCRIBED || $isUnsubscribedUnderDoNotEmail;
 
-        if ($isUnsubscribed && $handle && $this->_readConsent($order, $handle) === true) {
+        if ($isUnsubscribed && $handle && $this->_readConsent($order, $handle) === true && !$this->_hadRecoveryBeforeUnsubscribe($order, $customer, $isUnsubscribedUnderDoNotEmail)) {
             $customers->changeStatus($customer, Customer::STATUS_ACTIVE, Customer::SOURCE_CHECKOUT);
         }
 
@@ -949,6 +950,27 @@ class Recoveries extends Component
         $mutex->release(self::RUN_LOCK);
 
         return false;
+    }
+
+    /**
+     * Whether the customer had a recovery for the order's cart that started before they unsubscribed, however it has
+     * ended since. Its consent field had to be on for the cart to be enrolled, so that value predates the unsubscribe.
+     * An unsubscribe kept under Do Not Email has its date in `previousStatus`.
+     */
+    private function _hadRecoveryBeforeUnsubscribe(Order $order, Customer $customer, bool $isUnderDoNotEmail): bool
+    {
+        $unsubscribedAt = $isUnderDoNotEmail ? DateTimeHelper::toDateTime($customer->previousStatus['changedAt'] ?? null) : $customer->statusChangedAt;
+        $query = (new Query())
+            ->from(Table::RECOVERIES)
+            ->where(['orderId' => $order->id, 'customerId' => $customer->id]);
+
+        // An unsubscribed customer's carts aren't enrolled, so a recovery from the same second still came first. Without
+        // a date, any of their recoveries for the cart counts.
+        if ($unsubscribedAt) {
+            $query->andWhere(['<=', 'dateCreated', Db::prepareDateForDb($unsubscribedAt)]);
+        }
+
+        return $query->exists();
     }
 
     private function _readConsent(mixed $element, string $handle): ?bool
