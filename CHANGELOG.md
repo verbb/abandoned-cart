@@ -104,6 +104,7 @@
 - Fixed saving or adding an email failing with a server error when its email template had been deleted after the sequence page was loaded. The email now uses the default template, as emails using a deleted template already do.
 - Fixed the email editor’s Discount Code menu labelling an email’s Commerce coupon code as “Not found in Commerce (disabled)” when the code wasn’t among the first 500 listed or differed from the coupon only in letter case.
 - Fixed switching on Override Recovery Defaults for a sequence saving the current Abandoned After, Recovery Ends After, Attribution Window and Contact Limit as its own, so later changes in General Settings no longer reached it. These fields now start blank with the Recovery Default as a placeholder, and any left blank keep following General Settings.
+- Fixed the View in Commerce, Customer page, View Order and Commerce Order links on customer and cart pages showing for staff without the Commerce and user permissions to open them, which led to a 403 page.
 
 ## 5.0.2 - 2026-11-29
 

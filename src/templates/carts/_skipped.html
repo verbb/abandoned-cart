@@ -8,6 +8,9 @@
 {% set crumbs = [{ label: 'Carts' | t('abandoned-cart'), url: url('abandoned-cart/carts') }] %}
 {% set formatter = craft.app.formatter %}
 {% set currency = skipped.currency ?: craft.abandonedCart.getCurrency() %}
+{# Commerce's order page needs access to Commerce and its Manage orders permission. Without them the link only leads to a
+   403, so the order's number is shown without it. #}
+{% set canViewOrders = currentUser and currentUser.can('accessPlugin-commerce') and currentUser.can('commerce-manageOrders') %}
 
 {% set explanations = {
     noConsent: 'The consent field wasn’t switched on for this order, so no email will be sent. You choose which field gives consent in General Settings.' | t('abandoned-cart'),
@@ -54,6 +57,6 @@
         <div class="data"><h5 class="heading">{{ 'Account' | t('abandoned-cart') }}</h5><div class="value">{{ customer and customer.user and customer.user.isCredentialed ? 'Yes' | t('app') : 'Guest' | t('abandoned-cart') }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Cart Value' | t('abandoned-cart') }}</h5><div class="value">{{ formatter.asCurrency(skipped.cartTotal, currency) }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Abandoned' | t('abandoned-cart') }}</h5><div class="value">{{ skipped.abandonedAt | datetime('short') }}</div></div>
-        {% if order %}<div class="data"><h5 class="heading">{{ 'Commerce Order' | t('abandoned-cart') }}</h5><div class="value"><a href="{{ order.cpEditUrl }}">{{ order.reference ?: order.shortNumber }}</a></div></div>{% endif %}
+        {% if order %}<div class="data"><h5 class="heading">{{ 'Commerce Order' | t('abandoned-cart') }}</h5><div class="value">{% if canViewOrders %}<a href="{{ order.cpEditUrl }}">{{ order.reference ?: order.shortNumber }}</a>{% else %}{{ order.reference ?: order.shortNumber }}{% endif %}</div></div>{% endif %}
     </div>
 {% endblock %}

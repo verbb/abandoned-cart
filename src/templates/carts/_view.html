@@ -7,6 +7,9 @@
 {% set formatter = craft.app.formatter %}
 {% set currency = recovery.currency ?: craft.abandonedCart.getCurrency() %}
 {% set canManage = currentUser.can('abandonedCart-manageSequences') %}
+{# Commerce's order page needs access to Commerce and its Manage orders permission. Without them the link only leads to a
+   403, so the order's number is shown without it. #}
+{% set canViewOrders = currentUser.can('accessPlugin-commerce') and currentUser.can('commerce-manageOrders') %}
 {% set states = { active: ['blue', 'In recovery' | t('abandoned-cart')], recovered: ['green', 'Recovered' | t('abandoned-cart')], ended: ['gray', 'Not recovered' | t('abandoned-cart')] } %}
 
 {% block actionButton %}
@@ -40,7 +43,7 @@
                     <span class="ac-chip">{{ recovery.couponCode ? 'Used {code}' | t('abandoned-cart', { code: recovery.couponCode }) : 'No discount used' | t('abandoned-cart') }}</span>
                 </div>
             </div>
-            {% if recoveredOrder %}<a class="btn" href="{{ recoveredOrder.cpEditUrl }}">{{ 'View Order' | t('abandoned-cart') }}</a>{% endif %}
+            {% if recoveredOrder and canViewOrders %}<a class="btn" href="{{ recoveredOrder.cpEditUrl }}">{{ 'View Order' | t('abandoned-cart') }}</a>{% endif %}
         </div>
     {% elseif recovery.isActive %}
         <div class="ac-outcome ac-outcome--live">
@@ -160,7 +163,7 @@
         <div class="data"><h5 class="heading">{{ 'Abandoned' | t('abandoned-cart') }}</h5><div class="value">{{ recovery.abandonedAt | datetime('short') }}</div></div>
         {% if order %}
             <div class="data"><h5 class="heading">{{ 'Last Activity' | t('abandoned-cart') }}</h5><div class="value">{{ order.dateUpdated | datetime('short') }}</div></div>
-            <div class="data"><h5 class="heading">{{ 'Commerce Order' | t('abandoned-cart') }}</h5><div class="value"><a href="{{ order.cpEditUrl }}">{{ order.reference ?: order.shortNumber }}</a></div></div>
+            <div class="data"><h5 class="heading">{{ 'Commerce Order' | t('abandoned-cart') }}</h5><div class="value">{% if canViewOrders %}<a href="{{ order.cpEditUrl }}">{{ order.reference ?: order.shortNumber }}</a>{% else %}{{ order.reference ?: order.shortNumber }}{% endif %}</div></div>
         {% endif %}
     </div>
 {% endblock %}

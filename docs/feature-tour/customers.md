@@ -30,7 +30,7 @@ Select a customer to open their record. It shows the carts they've abandoned in 
 
 ![A customer's page showing figures for carts abandoned, recovered, recovered revenue, emails and lifetime orders, a Patterns card noting Clicks but rarely buys and Abandons often, a list of their carts with each one's sequence, email progress and outcome, and a sidebar with the Can be emailed switch, a Do Not Email Note field and Next Sequence](../../screenshots/customer.png)
 
-When the customer was emailed recently, the sidebar's **Next Sequence** says when they can next start a new sequence under the Contact Limit set in General Settings. For a customer with an account, **View in Commerce** opens their customer page in Commerce.
+When the customer was emailed recently, the sidebar's **Next Sequence** says when they can next start a new sequence under the Contact Limit set in General Settings. For a customer with an account, **View in Commerce** opens their customer page in Commerce. It appears for staff who can open that page, as [Permissions](permissions.md) explains.
 
 The same record appears on the customer's Craft user account, under **Users**, in a tab named after the plugin, so staff looking at an account can see the customer's cart history without leaving it. The tab links to the full record, and it's visible to anyone with the **Access Abandoned Cart** permission.
 

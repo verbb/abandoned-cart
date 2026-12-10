@@ -8,6 +8,9 @@
 {% set formatter = craft.app.formatter %}
 {% set currency = craft.abandonedCart.getCurrency() %}
 {% set canManage = currentUser.can('abandonedCart-manageDoNotEmail') %}
+{# Commerce's customer page needs access to Commerce, which adds its screen to the account, and View users unless it's
+   the viewer's own account. Without them the links only lead to a 403. #}
+{% set canViewInCommerce = user and currentUser.can('accessPlugin-commerce') and (user.id == currentUser.id or currentUser.can('viewUsers')) %}
 
 {# Deleting is for erasure requests, so it needs its own permission. #}
 {% if currentUser.can('abandonedCart-deleteCustomers') %}
@@ -25,7 +28,7 @@
 {% endif %}
 
 {% block actionButton %}
-    {% if user %}<a class="btn" href="{{ url('users/' ~ user.id ~ '/commerce') }}">{{ 'View in Commerce' | t('abandoned-cart') }}</a>{% endif %}
+    {% if canViewInCommerce %}<a class="btn" href="{{ url('users/' ~ user.id ~ '/commerce') }}">{{ 'View in Commerce' | t('abandoned-cart') }}</a>{% endif %}
 {% endblock %}
 
 {% block main %}
@@ -43,6 +46,6 @@
         <div class="data"><h5 class="heading">{{ 'Email' | t('app') }}</h5><div class="value">{{ customer.email | e | replace({ '@': '@<wbr>' }) | raw }}</div></div>
         <div class="data"><h5 class="heading">{{ 'Account' | t('abandoned-cart') }}</h5><div class="value">{{ user and user.isCredentialed ? 'Yes, since {date}' | t('abandoned-cart', { date: user.dateCreated | date('short') }) : 'Guest' | t('abandoned-cart') }}</div></div>
         {% if customer.status == 'active' and nextSequenceAt %}<div class="data"><h5 class="heading">{{ 'Next Sequence' | t('abandoned-cart') }}</h5><div class="value">{{ 'After {date}' | t('abandoned-cart', { date: nextSequenceAt | date('short') }) }}</div></div>{% endif %}
-        {% if user %}<div class="data"><h5 class="heading">{{ 'Commerce' | t('abandoned-cart') }}</h5><div class="value"><a href="{{ url('users/' ~ user.id ~ '/commerce') }}">{{ 'Customer page' | t('abandoned-cart') }}</a></div></div>{% endif %}
+        {% if canViewInCommerce %}<div class="data"><h5 class="heading">{{ 'Commerce' | t('abandoned-cart') }}</h5><div class="value"><a href="{{ url('users/' ~ user.id ~ '/commerce') }}">{{ 'Customer page' | t('abandoned-cart') }}</a></div></div>{% endif %}
     </div>
 {% endblock %}
