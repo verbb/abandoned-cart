@@ -1064,6 +1064,39 @@ it('doesn’t move later emails back when a recovery link applies a discount cod
         ->and(craft\commerce\elements\Order::find()->id($order->id)->status(null)->one()->couponCode)->toBe('COMEBACK10');
 });
 
+it('keeps a recovery’s cart value up to date when the customer changes the cart', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('growing.cart@example.test', $this->createVariant(80), idleMinutes: 90);
+    engine()->run();
+    $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('growing.cart@example.test')->id)[0];
+    $load = fn() => craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    $reports = AbandonedCart::$plugin->getReports();
+
+    expect($recovery->cartTotal)->toEqual(80.0)
+        ->and($reports->getRightNow()['value'])->toEqual(80.0);
+
+    // The customer adds an item.
+    $grown = $load();
+    $grown->addLineItem(craft\commerce\Plugin::getInstance()->getLineItems()->create($grown, ['purchasableId' => $this->createVariant(420)->id, 'qty' => 1]));
+    Craft::$app->getElements()->saveElement($grown, false);
+    $this->backdateCart($grown, 60);
+    engine()->rescheduleChangedCarts();
+
+    expect($load()->getTotal())->toEqual(500.0)
+        ->and(engine()->getRecoveryById($recovery->id)->cartTotal)->toEqual(500.0)
+        ->and($reports->getRightNow()['value'])->toEqual(500.0);
+
+    // Then removes the first one again.
+    $shrunk = $load();
+    $shrunk->removeLineItem(array_values(array_filter($shrunk->getLineItems(), fn($lineItem) => $lineItem->purchasableId === $order->getLineItems()[0]->purchasableId))[0]);
+    Craft::$app->getElements()->saveElement($shrunk, false);
+    engine()->rescheduleChangedCarts();
+
+    expect($load()->getTotal())->toEqual(420.0)
+        ->and(engine()->getRecoveryById($recovery->id)->cartTotal)->toEqual(420.0)
+        ->and($reports->getRightNow()['value'])->toEqual(420.0);
+});
+
 it('doesn’t move later emails back when a recovery link is followed from another device', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('other.device@example.test', idleMinutes: 90);

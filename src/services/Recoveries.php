@@ -671,12 +671,13 @@ class Recoveries extends Component
 
     /**
      * When a cart in recovery changes, its next emails move later by the same amount: the customer is still shopping.
+     * The recovery takes the cart's current value too, so its value stays the cart's worth at the Abandoned date.
      * A cart whose email address changed ends its recovery instead, so the cart is picked up again for the new address.
      */
     public function rescheduleChangedCarts(): void
     {
         $rows = (new Query())
-            ->select(['r.id', 'r.orderId', 'r.abandonedAt', 'elements.dateUpdated'])
+            ->select(['r.id', 'r.orderId', 'r.abandonedAt', 'elements.dateUpdated', 'o.total'])
             ->from(['r' => Table::RECOVERIES])
             ->innerJoin(['elements' => '{{%elements}}'], '[[elements.id]] = [[r.orderId]]')
             ->innerJoin(['o' => '{{%commerce_orders}}'], '[[o.id]] = [[r.orderId]]')
@@ -705,7 +706,8 @@ class Recoveries extends Component
             $to = DateTimeHelper::toDateTime($row['dateUpdated']);
             $seconds = $to->getTimestamp() - $from->getTimestamp();
 
-            Db::update(Table::RECOVERIES, ['abandonedAt' => Db::prepareDateForDb($to)], ['id' => $row['id']]);
+            // `total` is what `Order::getTotal()` returned when the cart was last saved, the same value enrolment stores.
+            Db::update(Table::RECOVERIES, ['abandonedAt' => Db::prepareDateForDb($to), 'cartTotal' => (float)$row['total']], ['id' => $row['id']]);
 
             foreach ((new Query())->select(['id', 'dueAt'])->from([Table::ATTEMPTS])->where(['recoveryId' => $row['id'], 'status' => Attempt::STATUS_SCHEDULED])->all() as $attempt) {
                 $due = DateTimeHelper::toDateTime($attempt['dueAt'])->modify("+{$seconds} seconds");

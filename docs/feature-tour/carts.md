@@ -84,7 +84,7 @@ When a recovery ends for one of the reasons in [Why Recovery Ends](#why-recovery
 
 **Full History** lists everything Abandoned Cart did with the cart, newest first. Most lines explain themselves, such as "Entered All Other Carts", "Email 1 sent" with its subject, or "Cart restored from email 2's link". A few need a word of explanation:
 
-- "Cart changed, so the next email moved later" means the customer changed the cart while it was in recovery, so the remaining emails waited.
+- "Cart changed, so the next email moved later" means the customer changed the cart while it was in recovery, so the remaining emails waited. The cart's **Abandoned** date moves to when it changed, and its value to the cart's new total, which the Carts screen and the Overview then use.
 - "Next email sent manually" and "Email 2 retried by staff" record someone choosing **Send Now** or **Retry**.
 - "Moved to the customer's newer cart, order …" means the customer left a newer cart, which took over this recovery. You'll see it on the newer cart's page, which also shows the emails sent while the recovery was on the older cart.
 
