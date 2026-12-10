@@ -107,18 +107,25 @@ class SystemStatusController extends BaseCpController
         $sequencesOn = (bool)$plugin->getSequences()->getEnabledSequences();
         $lastRun = DateTimeHelper::toDateTime($state->get(State::LAST_RUN_AT, '') ?: false) ?: null;
         $mode = $plugin->getRuns()->getSchedulerMode($now);
-        $stale = $lastRun && $lastRun < (clone $now)->sub(new DateInterval('PT' . self::STALE_MINUTES . 'M'));
+
+        // Run Now isn't a scheduled run, so as with the label, it doesn't stop the scheduler being overdue or set when
+        // the next run is expected. `lastRun` stays the last run of any kind, which the figures below it are from. Runs
+        // from before the last scheduled run was stored are found in run history.
+        $lastScheduled = DateTimeHelper::toDateTime($state->get(State::LAST_SCHEDULED_RUN_AT, '') ?: false) ?: null;
+        $lastScheduled ??= $lastRun ? $plugin->getRuns()->getLastScheduledRunAt($lastRun) : null;
+        $stale = $lastScheduled && $lastScheduled < (clone $now)->sub(new DateInterval('PT' . self::STALE_MINUTES . 'M'));
         $quiet = $sequencesOn ? self::STATUS_ATTENTION : self::STATUS_NOTICE;
 
         $scheduler = [
             'label' => Craft::t('abandoned-cart', 'Scheduler'),
             'lastRun' => $lastRun,
+            'lastScheduledRun' => $lastScheduled,
             'summary' => $state->get(State::LAST_RUN_SUMMARY),
             'mode' => $mode,
             'nextRun' => null,
         ];
 
-        if (!$lastRun) {
+        if (!$lastScheduled) {
             return $scheduler + [
                 'status' => $quiet,
                 'headline' => Craft::t('abandoned-cart', 'The scheduler hasn’t run yet'),
@@ -127,18 +134,18 @@ class SystemStatusController extends BaseCpController
             ];
         }
 
-        $headline = Craft::t('abandoned-cart', 'Last ran {time}', ['time' => $formatter->asRelativeTime($lastRun)]);
+        $headline = Craft::t('abandoned-cart', 'Last ran {time}', ['time' => $formatter->asRelativeTime($lastScheduled)]);
 
         if ($stale) {
             return $scheduler + [
                 'status' => $quiet,
                 'headline' => $headline,
                 'message' => Craft::t('abandoned-cart', 'It should run every five minutes. Check the cron job below, or that Craft’s queue is running.'),
-                'issue' => Craft::t('abandoned-cart', 'The scheduler hasn’t run since {time}, so no emails are going out.', ['time' => $formatter->asRelativeTime($lastRun)]),
+                'issue' => Craft::t('abandoned-cart', 'The scheduler hasn’t run since {time}, so no emails are going out.', ['time' => $formatter->asRelativeTime($lastScheduled)]),
             ];
         }
 
-        $next = (clone $lastRun)->add(new DateInterval('PT5M'));
+        $next = (clone $lastScheduled)->add(new DateInterval('PT5M'));
 
         return array_merge($scheduler, [
             'status' => self::STATUS_READY,

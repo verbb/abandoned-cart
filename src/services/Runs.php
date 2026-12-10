@@ -103,6 +103,27 @@ class Runs extends Component
     }
 
     /**
+     * When the last scheduled run started, leaving out Run Now as `getSchedulerMode()` does, from run history for sites
+     * where `State::LAST_SCHEDULED_RUN_AT` isn't stored yet. Null when the run history only has Run Now. With no run
+     * history at all, as for a last run from before runs were recorded, `$lastRunAt` counts as one.
+     */
+    public function getLastScheduledRunAt(?DateTime $lastRunAt = null): ?DateTime
+    {
+        $startedAt = (new Query())
+            ->select(['startedAt'])
+            ->from([Table::RUNS])
+            ->where(['not', ['trigger' => self::TRIGGER_RUN_NOW]])
+            ->orderBy(['startedAt' => SORT_DESC, 'id' => SORT_DESC])
+            ->scalar();
+
+        if ($startedAt) {
+            return DateTimeHelper::toDateTime($startedAt) ?: null;
+        }
+
+        return (new Query())->from([Table::RUNS])->exists() ? null : $lastRunAt;
+    }
+
+    /**
      * The last 24 hours in half-hour slots, oldest first: whether a run happened, and what the runs sent and failed.
      *
      * @return array<int, array{start: DateTime, runs: int, sent: int, failed: int}>

@@ -54,11 +54,9 @@ The **Scheduler** card shows when the background run last happened and, while it
 | Started by Craft's queue | The latest run came from the queue fallback. Add the cron job so emails go out on time on quiet sites. |
 | Started from the command line | The command ran, but not at a regular interval, such as when someone ran it by hand. |
 
-When the only recent runs came from **Run Now**, the card says "Last started by Run Now." without a label.
+The background run needs attention when it hasn't happened yet, or hasn't run for more than 30 minutes, while a sequence is on. The card then shows **Overdue** instead of the label. **Run Now** doesn't count as the background run, so a cron job that has stopped keeps showing as **Overdue** until it runs again. The card also shows what the last run did, a strip of the last 24 hours in half-hour slots (how many emails went out, any failures, and gaps where nothing ran), and the **Cron Job** line to copy into your crontab. Once the command has run from the command line, that line uses the path to PHP it ran with, and until then it says `php`. Run history is kept for seven days.
 
-The background run needs attention when it hasn't happened yet, or hasn't run for more than 30 minutes, while a sequence is on. The card then shows **Overdue** instead of the label. It also shows what the last run did, a strip of the last 24 hours in half-hour slots (how many emails went out, any failures, and gaps where nothing ran), and the **Cron Job** line to copy into your crontab. Once the command has run from the command line, that line uses the path to PHP it ran with, and until then it says `php`. Run history is kept for seven days.
-
-**Run Now** does what the cron job does, straight away. It picks up carts that have gone quiet, sends emails that are due and ends finished recoveries. It's handy after changing a setting or while testing, and it isn't counted as a scheduled run. It needs the **Manage sequences and send emails** permission.
+**Run Now** does what the cron job does, straight away. It picks up carts that have gone quiet, sends emails that are due and ends finished recoveries. It's handy after changing a setting or while testing. It needs the **Manage sequences and send emails** permission.
 
 **Health Checks** cover the other things that most often stop emails from going out. Anything that needs attention is listed first, with a link to where you'd fix it.
 

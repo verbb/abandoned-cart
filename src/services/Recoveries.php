@@ -199,6 +199,19 @@ class Recoveries extends Component
             // sending normally gets at least half of that time.
             $summary += AbandonedCart::$plugin->getAttempts()->sendDue($now, startedAt: $started);
 
+            // Run Now leaves the last scheduled run alone. On a site where that isn't stored yet, Run Now stores it from
+            // run history before this run replaces `LAST_RUN_AT`, since the scheduled runs there may be purged first.
+            if ($trigger !== Runs::TRIGGER_RUN_NOW) {
+                $state->set(State::LAST_SCHEDULED_RUN_AT, $now->format(DATE_ATOM));
+            } elseif (!$state->get(State::LAST_SCHEDULED_RUN_AT)) {
+                $lastRunAt = DateTimeHelper::toDateTime($state->get(State::LAST_RUN_AT, '') ?: false) ?: null;
+                $lastScheduled = $lastRunAt ? AbandonedCart::$plugin->getRuns()->getLastScheduledRunAt($lastRunAt) : null;
+
+                if ($lastScheduled) {
+                    $state->set(State::LAST_SCHEDULED_RUN_AT, $lastScheduled->format(DATE_ATOM));
+                }
+            }
+
             $state->set(State::LAST_RUN_AT, $now->format(DATE_ATOM));
             $state->set(State::LAST_RUN_SUMMARY, $summary);
             $state->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime())->format(DATE_ATOM));

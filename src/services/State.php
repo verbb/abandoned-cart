@@ -17,6 +17,8 @@ class State extends Component
     // =========================================================================
 
     public const LAST_RUN_AT = 'lastRunAt';
+    // When the last run that wasn't Run Now started, which System Status judges the scheduler from.
+    public const LAST_SCHEDULED_RUN_AT = 'lastScheduledRunAt';
     public const LAST_RUN_SUMMARY = 'lastRunSummary';
     public const LAST_QUEUED_AT = 'lastQueuedAt';
     // When a run last started, finished or was found still working, so the queue fallback can hold off while one is.

@@ -43,7 +43,7 @@
                 <span class="ac-status-banner__icon" aria-hidden="true">{{ iconSvg('check') }}</span>
                 <div>
                     <h2>{{ 'Everything’s working' | t('abandoned-cart') }}</h2>
-                    <p>{{ 'Abandoned carts are being picked up and emailed. The last run was {time}.' | t('abandoned-cart', { time: formatter.asRelativeTime(scheduler.lastRun) }) }}</p>
+                    <p>{{ 'Abandoned carts are being picked up and emailed. The last run was {time}.' | t('abandoned-cart', { time: formatter.asRelativeTime(scheduler.lastScheduledRun) }) }}</p>
                 </div>
             </div>
         {% endif %}
