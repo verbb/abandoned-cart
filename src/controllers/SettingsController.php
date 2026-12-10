@@ -43,6 +43,7 @@ class SettingsController extends BaseAdminController
         return $this->renderTemplate('abandoned-cart/settings/index', [
             'settings' => $settings,
             'consentFieldOptions' => $consentFieldOptions,
+            'configFileSettings' => $this->_getConfigFileSettings(),
         ]);
     }
 
@@ -52,6 +53,10 @@ class SettingsController extends BaseAdminController
 
         $plugin = AbandonedCart::$plugin;
         $posted = $this->request->getBodyParam('settings', []);
+
+        // A setting in `config/abandoned-cart.php` belongs to this environment. Its field is disabled, and it's ignored
+        // here too, so saving the page never copies it into project config, which every environment shares.
+        $posted = array_diff_key($posted, array_flip($this->_getConfigFileSettings()));
 
         foreach (['abandonedAfterMinutes', 'recoveryWindowMinutes', 'attributionWindowMinutes', 'contactLimitMinutes'] as $key) {
             if (isset($posted[$key])) {
@@ -80,5 +85,20 @@ class SettingsController extends BaseAdminController
         }
 
         return $this->asSuccess(Craft::t('abandoned-cart', 'Settings saved.'));
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    /**
+     * The settings `config/abandoned-cart.php` sets for this environment, which Craft applies over the stored ones.
+     * Null values are left out, as the fields' override warning leaves them out.
+     */
+    private function _getConfigFileSettings(): array
+    {
+        $config = Craft::$app->getConfig()->getConfigFromFile('abandoned-cart');
+
+        return is_array($config) ? array_keys(array_filter($config, static fn($value): bool => $value !== null)) : [];
     }
 }

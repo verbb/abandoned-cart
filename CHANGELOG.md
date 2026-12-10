@@ -106,6 +106,7 @@
 - Fixed switching on Override Recovery Defaults for a sequence saving the current Abandoned After, Recovery Ends After, Attribution Window and Contact Limit as its own, so later changes in General Settings no longer reached it. These fields now start blank with the Recovery Default as a placeholder, and any left blank keep following General Settings.
 - Fixed the View in Commerce, Customer page, View Order and Commerce Order links on customer and cart pages showing for staff without the Commerce and user permissions to open them, which led to a 403 page.
 - Fixed the history of a cart imported from 4.x as recovered before any reminder was sent reading “credited to email” with no email number. It now says the order was completed with no email sent.
+- Fixed saving General Settings copying settings from `config/abandoned-cart.php` into project config, so a value meant for one environment, such as pausing sending on a development site, was deployed to the others. Those fields are now disabled.
 
 ## 5.0.2 - 2026-11-29
 

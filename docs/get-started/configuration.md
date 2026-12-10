@@ -135,7 +135,7 @@ A site template that Abandoned Cart's customer pages render inside, so they look
 
 Holds every recovery email across all sequences. Carts still enter sequences while sending is paused, and their emails wait. Once sending resumes, any that are due go out on the next run, unless the cart's recovery period has ended in the meantime. Use it for emergencies, such as a problem with an email's wording, or to stop a development environment from emailing customers. The control panel switch is read-only where admin changes are off, so on a live site this setting is how you pause. It accepts an environment variable reference such as `'$ABANDONED_CART_PAUSED'`, and reads `true`, `1`, `on` or `yes` as paused.
 
-Pause sending on any development or staging site that holds a copy of production's database. The background run also starts from ordinary site and control panel requests, so browsing that site would otherwise email real customers, even without cron. [Pausing All Sending](../feature-tour/sending-scheduling.md#pausing-all-sending) explains more.
+Pause sending on any development or staging site that holds a copy of production's database. The background run also starts from ordinary site and control panel requests, so browsing that site would otherwise email real customers, even without cron. While this file sets it, the **Pause All Sending** switch in General Settings is disabled, and saving that page leaves the stored setting as it was, so the pause isn't deployed to your live site with project config. [Pausing All Sending](../feature-tour/sending-scheduling.md#pausing-all-sending) explains more.
 :::
 
 ::: reference

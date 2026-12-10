@@ -78,7 +78,7 @@ Apart from **Run Now**, System Status only displays information, so it works on 
 
 If the switch is greyed out on your live site, ask your developer to pause sending in the site's configuration file.
 
-General Settings are stored in project config, so on a production environment where `allowAdminChanges` is off, the switch is read-only. To pause sending there, set `deliveryPaused` in your configuration file, or point it at an environment variable you can change without a deployment. [`deliveryPaused`](../get-started/configuration.md#deliverypaused) shows how. The same setting suits development and staging environments that hold a copy of your customers' addresses.
+General Settings are stored in project config, so on a production environment where `allowAdminChanges` is off, the switch is read-only. To pause sending there, set `deliveryPaused` in your configuration file, or point it at an environment variable you can change without a deployment. [`deliveryPaused`](../get-started/configuration.md#deliverypaused) shows how. The same setting suits development and staging environments that hold a copy of your customers' addresses. Wherever the configuration file sets it, the switch is disabled, and saving General Settings leaves the setting in project config as it was, so a pause on one environment isn't deployed to the others. The same applies to any other setting the file sets.
 
 Turning off a single sequence is different. It also stops new carts from entering that sequence, while other sequences carry on as normal.
 

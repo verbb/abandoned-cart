@@ -10,6 +10,8 @@
 {% set readOnly = not craft.app.config.general.allowAdminChanges %}
 {# Settings are saved to project config, so they're read-only where admin changes aren't allowed, as in Craft's own settings. #}
 {% set fullPageForm = not readOnly %}
+{# A setting from the config file is disabled, so the browser doesn't post it and saving can't copy this environment's value into project config. #}
+{% set configFileSettings = configFileSettings ?? [] %}
 {% set pageTitle = 'General Settings' | t('abandoned-cart') %}
 {% set pageAction = 'abandoned-cart/settings/save' %}
 {% set pageUrl = 'abandoned-cart/settings' %}
@@ -20,7 +22,7 @@
 
 {% block settingsContent %}
     {{ forms.textField({
-        disabled: readOnly,
+        disabled: readOnly or 'pluginName' in configFileSettings,
         label: 'Plugin Name' | t('app'),
         instructions: 'What the plugin is called in the control panel navigation.' | t('abandoned-cart'),
         id: 'pluginName',
@@ -36,7 +38,7 @@
     <p class="light">{{ 'Every sequence uses these unless it overrides them.' | t('abandoned-cart') }}</p>
 
     {{ acMacros.durationField({
-        disabled: readOnly,
+        disabled: readOnly or 'abandonedAfterMinutes' in configFileSettings,
         label: 'Abandoned After' | t('abandoned-cart'),
         instructions: 'How long a cart goes without changes before it counts as abandoned.' | t('abandoned-cart'),
         name: 'abandonedAfterMinutes',
@@ -46,7 +48,7 @@
     }) }}
 
     {{ forms.autosuggestField({
-        disabled: readOnly,
+        disabled: readOnly or 'returnUrl' in configFileSettings,
         label: 'Return Page' | t('abandoned-cart'),
         instructions: 'Where recovery links take the customer once their cart is restored. Usually your cart or checkout page.' | t('abandoned-cart'),
         id: 'returnUrl',
@@ -59,7 +61,7 @@
     }) }}
 
     {{ acMacros.durationField({
-        disabled: readOnly,
+        disabled: readOnly or 'recoveryWindowMinutes' in configFileSettings,
         label: 'Recovery Ends After' | t('abandoned-cart'),
         instructions: 'Unsent emails are cancelled and links stop restoring the cart after this.' | t('abandoned-cart'),
         name: 'recoveryWindowMinutes',
@@ -70,7 +72,7 @@
     }) }}
 
     {{ acMacros.durationField({
-        disabled: readOnly,
+        disabled: readOnly or 'attributionWindowMinutes' in configFileSettings,
         label: 'Attribution Window' | t('abandoned-cart'),
         instructions: 'An order this soon after an email counts as recovered, even if the customer didn’t click.' | t('abandoned-cart'),
         name: 'attributionWindowMinutes',
@@ -82,7 +84,7 @@
     }) }}
 
     {{ acMacros.durationField({
-        disabled: readOnly,
+        disabled: readOnly or 'contactLimitMinutes' in configFileSettings,
         label: 'Contact Limit' | t('abandoned-cart'),
         instructions: 'Customers who abandon often won’t start a new sequence until this long after their last email.' | t('abandoned-cart'),
         name: 'contactLimitMinutes',
@@ -96,7 +98,7 @@
     <h2>{{ 'Who Can Be Emailed' | t('abandoned-cart') }}</h2>
 
     {{ forms.selectField({
-        disabled: readOnly,
+        disabled: readOnly or 'consentFieldHandle' in configFileSettings,
         label: 'Consent Field' | t('abandoned-cart'),
         instructions: 'Only email customers who have this Lightswitch field switched on, on their order or user. Choose None if every eligible cart can be contacted where you trade.' | t('abandoned-cart'),
         id: 'consentFieldHandle',
@@ -107,7 +109,7 @@
     }) }}
 
     {{ forms.lightswitchField({
-        disabled: readOnly,
+        disabled: readOnly or 'returningCustomersOnly' in configFileSettings,
         label: 'Only Returning Customers' | t('abandoned-cart'),
         instructions: 'Only email customers who have completed an order before.' | t('abandoned-cart'),
         id: 'returningCustomersOnly',
@@ -117,7 +119,7 @@
     }) }}
 
     {{ forms.textareaField({
-        disabled: readOnly,
+        disabled: readOnly or 'blockedDomains' in configFileSettings,
         label: 'Blocked Domains' | t('abandoned-cart'),
         instructions: 'Never email addresses at these domains, one per line. To stop one person, use Do Not Email on their customer page.' | t('abandoned-cart'),
         id: 'blockedDomains',
@@ -132,7 +134,7 @@
     <h2>{{ 'Customer Pages' | t('abandoned-cart') }}</h2>
 
     {{ forms.autosuggestField({
-        disabled: readOnly,
+        disabled: readOnly or 'customerPageTemplate' in configFileSettings,
         label: 'Page Template' | t('abandoned-cart'),
         instructions: 'Expired-link and unsubscribe pages render inside this template’s `content` block, so they look like your site. Leave blank to use the standalone pages.' | t('abandoned-cart'),
         id: 'customerPageTemplate',
@@ -147,7 +149,7 @@
     <h2>{{ 'Sending' | t('abandoned-cart') }}</h2>
 
     {{ forms.lightswitchField({
-        disabled: readOnly,
+        disabled: readOnly or 'deliveryPaused' in configFileSettings,
         label: 'Pause All Sending' | t('abandoned-cart'),
         instructions: 'Hold every recovery email, across all sequences, in an emergency. Held emails send once it’s off.' | t('abandoned-cart'),
         id: 'deliveryPaused',
@@ -157,7 +159,7 @@
     }) }}
 
     {{ forms.textField({
-        disabled: readOnly,
+        disabled: readOnly or 'historyRetentionDays' in configFileSettings,
         label: 'Keep History For' | t('abandoned-cart'),
         instructions: 'Days to keep finished carts. At least 30, so links in recent emails keep working. Customers and their email status are kept until you delete the customer.' | t('abandoned-cart'),
         id: 'historyRetentionDays',
