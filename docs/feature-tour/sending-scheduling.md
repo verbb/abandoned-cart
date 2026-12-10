@@ -82,7 +82,7 @@ Turning off a single sequence is different. It also stops new carts from enterin
 
 ## Failures and Retries
 
-Emails go out through Craft's mailer, using the sender in Craft's **Settings → Email**. If the mailer reports a failure, Abandoned Cart tries again 15 minutes later, then 30 minutes after that. After three tries, the email is marked **Failed**, and the cart's history shows the mailer's reason. Staff with the **Manage sequences and send emails** permission can choose **Retry** beside a failed email on the cart's page to send it again straight away.
+Emails go out through Craft's mailer, using the sender in Craft's **Settings → Email**. If the mailer reports a failure, Abandoned Cart tries again 15 minutes later, then 30 minutes after that. After three tries, the email is marked **Failed**, and the cart's history shows why. When the mail server or sending service refuses an email, Craft's mailer only reports that it couldn't send it, so the history says that, and Craft's logs have the mail server's own error. Staff with the **Manage sequences and send emails** permission can choose **Retry** beside a failed email on the cart's page to send it again straight away.
 
 If a run is interrupted while sending, such as by a server restart, nobody can tell whether the email left the mail server. Abandoned Cart marks it failed rather than risk sending it twice, and the history says so.
 
@@ -102,5 +102,5 @@ Start with System Status, which checks most of these for you.
 | Carts are **In recovery**, but their emails stay scheduled | **Pause All Sending** is on, or `deliveryPaused` is set for this environment, or the cart's sequence is switched off. |
 | No carts appear on the Carts screen at all | Every sequence is switched off, or no cart has gone the **Abandoned After** time without changes since one was switched on. [Carts](carts.md#why-a-cart-might-not-be-listed) lists the other causes. |
 | Carts are listed under **Skipped** | Each one's page gives the reason. If most share one, such as **Didn't opt in**, review that setting. |
-| Emails show **Failed** | The mailer refused them. The cart's history and Craft's logs have the reason, and **Settings → Email** has a **Test** button. |
+| Emails show **Failed** | The cart's history shows why. When it says the mailer couldn't send the email, Craft's logs have the mail server's error, and **Settings → Email** has a **Test** button. |
 | Emails arrive, but their links have no domain | The site's base URL is `@web`. See [Scheduling the Run](#scheduling-the-run). |
