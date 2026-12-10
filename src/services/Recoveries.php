@@ -809,7 +809,9 @@ class Recoveries extends Component
      * one. Commerce saves a cart when it's loaded with a different IP address, language, site or payment currency than
      * last time, such as a reminder opened on a phone, and that save would make the cart look changed and move the
      * remaining emails later. Those values are brought up to date here instead, in a save that keeps the time the
-     * customer last changed the cart, so the Return Page loads it with nothing to update.
+     * customer last changed the cart, so the Return Page loads it with nothing to update. Commerce removes items that
+     * can no longer be bought when it saves the cart, so a cart that save leaves empty isn't put into the session, and
+     * the visitor keeps any other cart they had.
      */
     public function reopenCart(Order $order, ?string $couponCode = null): void
     {
@@ -830,6 +832,10 @@ class Recoveries extends Component
 
         if ($changed) {
             $this->_keepLastChanged($order, fn() => Craft::$app->getElements()->saveElement($order, false));
+
+            if (!$order->getLineItems()) {
+                return;
+            }
         }
 
         $carts = Commerce::getInstance()->getCarts();

@@ -5,6 +5,7 @@
 ### Fixed
 - Fixed Pause All Sending, and switching a sequence off, not stopping a run that was already sending, so the rest of its emails (up to 100) still went out.
 - Fixed each scheduled run marking a due recovery email as Failed, as an interrupted send, while Craft Commerce was disabled. Runs are now skipped until Commerce is enabled again, and due emails go out then.
+- Fixed a recovery link showing “Welcome back. Your cart is just as you left it.” on an empty cart, and counting as a click, when none of the cart’s items could still be bought and Commerce removed them as the link restored the cart. The link now shows the “This cart is empty” page.
 - Fixed a cart with a Commerce custom line item stopping every scheduled run while a Products sequence was switched on, failing each of its recovery emails, and erroring on its Abandoned Carts page.
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.

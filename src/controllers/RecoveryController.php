@@ -186,6 +186,15 @@ class RecoveryController extends Controller
         }
 
         $recoveries->reopenCart($order, $couponCode);
+
+        // Reopening saves the cart when it applies the discount code or brings the cart up to date for this visitor,
+        // and Commerce removes items that can no longer be bought, such as a disabled or sold-out product, as it saves.
+        if (!$order->getLineItems()) {
+            $recoveries->recordVisit($recovery, $attempt, 'cartEmpty');
+
+            return $this->_page('cartEmpty');
+        }
+
         $recoveries->recordVisit($recovery, $attempt, 'restored');
         Craft::$app->getSession()->setNotice(Craft::t('abandoned-cart', 'Welcome back. Your cart is just as you left it.'));
 

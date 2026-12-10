@@ -22,7 +22,7 @@ A recovery link works until the cart's recovery period ends, seven days after it
 | --- | --- |
 | This link has expired | The cart's recovery period has ended. |
 | This order is already complete | The customer has already completed this cart. |
-| This cart is empty | The items have been removed from the cart since the email was sent. |
+| This cart is empty | The items have been removed from the cart since the email was sent, or none of them can still be bought. Commerce removes items that are disabled, no longer available for purchase or out of stock when the link applies a discount code or brings the cart up to date, and the link isn't counted as a click. |
 | This cart belongs to another account | The cart belongs to a customer account, and the visitor is signed in to a different one. |
 | This link isn't valid | The link is incomplete or altered, the cart no longer exists or its Commerce store has no site to open it on, or the site's security key has changed since the email was sent. |
 
