@@ -470,6 +470,7 @@ return [
   'Ordered before any email' => 'Ordered before any email',
   'Order saved. It applies to new carts straight away.' => 'Order saved. It applies to new carts straight away.',
   'Order {number} completed, credited to email {position}' => 'Order {number} completed, credited to email {position}',
+  'Order {number} completed with no email sent' => 'Order {number} completed with no email sent',
   'Order {number} on {date}.' => 'Order {number} on {date}.',
   'Orders customers place after a recovery email show here.' => 'Orders customers place after a recovery email show here.',
   'Outcome' => 'Outcome',

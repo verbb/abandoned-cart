@@ -560,6 +560,42 @@ it('imports a 4.x reminder that was marked but never sent as unsent', function()
     }
 });
 
+it('says no email was sent in the history of a 4.x recovered cart ordered before its first reminder', function() {
+    $orders = [];
+
+    try {
+        $orders['early'] = $this->createCart('early@example.test', idleMinutes: 180);
+        $orders['early'] = $this->completeOrder($orders['early']);
+
+        rebuildLegacyInstall([
+            'restoreExpiryHours' => 48,
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'recipientCooldownHours' => 24,
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        // 4.x queued reminder 1, then marked the cart recovered when the customer checked out before it went.
+        insertLegacyCart($orders['early'], ['isScheduled' => true, 'isRecovered' => true, 'dateCreated' => new DateTime('-3 hours'), 'recipientKey' => 'early@example.test']);
+
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $recovery = recoveryForOrder($orders['early']);
+        $recovered = array_values(array_filter($plugin->getActivities()->getActivitiesByRecoveryId($recovery->id), static fn(array $activity): bool => $activity['type'] === Activities::TYPE_RECOVERED));
+        $number = $orders['early']->reference ?: $orders['early']->getShortNumber();
+
+        // The 4.x import keeps the cart as recovered, with no email to credit.
+        expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+            ->and($recovery->creditedAttemptId)->toBeNull()
+            ->and($recovered)->toHaveCount(1)
+            ->and($plugin->getActivities()->describe($recovered[0]))->toBe("Order $number completed with no email sent");
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
 it('imports every marked 4.x reminder as sent when upgrading from a release before 4.x recorded sends', function() {
     $orders = [];
 
