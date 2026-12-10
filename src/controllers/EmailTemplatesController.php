@@ -68,7 +68,7 @@ class EmailTemplatesController extends BaseAdminController
         $template->htmlTemplate = trim((string)$this->request->getBodyParam('htmlTemplate')) ?: null;
         $template->textTemplate = trim((string)$this->request->getBodyParam('textTemplate')) ?: null;
         $template->isDefault = (bool)$this->request->getBodyParam('isDefault', $template->isDefault);
-        $copy = !$template->id && $template->htmlTemplate && $this->request->getBodyParam('copyTemplates');
+        $copy = !$template->id && ($template->htmlTemplate || $template->textTemplate) && $this->request->getBodyParam('copyTemplates');
 
         if (!$templates->saveTemplate($template)) {
             return $this->asModelFailure($template, Craft::t('abandoned-cart', 'Couldn’t save email template.'), 'template');

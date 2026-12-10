@@ -107,6 +107,7 @@
 - Fixed the View in Commerce, Customer page, View Order and Commerce Order links on customer and cart pages showing for staff without the Commerce and user permissions to open them, which led to a 403 page.
 - Fixed the history of a cart imported from 4.x as recovered before any reminder was sent reading “credited to email” with no email number. It now says the order was completed with no email sent.
 - Fixed saving General Settings copying settings from `config/abandoned-cart.php` into project config, so a value meant for one environment, such as pausing sending on a development site, was deployed to the others. Those fields are now disabled.
+- Fixed an email template with a Plain Text Template but no HTML Template sending the bundled plain text version instead of its own, and Copy Templates not copying the bundled plain text template to its path. These templates now send the bundled design’s HTML with your plain text version, or the bundled plain text version while that file can’t be found.
 
 ## 5.0.2 - 2026-11-29
 

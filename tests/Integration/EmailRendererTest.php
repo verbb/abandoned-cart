@@ -378,3 +378,80 @@ it('keeps the resolved language when a site request renders the email', function
         ->and($rendered->html)->toContain('<html lang="de">')
         ->and(Craft::$app->language)->toBe($language);
 });
+
+it('sends a template’s own plain text version with the bundled HTML when its HTML Template is blank', function() {
+    $directory = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/plain-text-only';
+    @mkdir($directory, 0775, true);
+    file_put_contents($directory . '/text.twig', '{% autoescape false %}CUSTOM TEXT {{ heading }}{% endautoescape %}');
+
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'Plain Text Only', 'handle' => 'plainTextOnly', 'textTemplate' => '_emails/plain-text-only/text']);
+
+    expect($templates->saveTemplate($template))->toBeTrue();
+
+    try {
+        $rendered = renderEmail(['emailTemplateId' => $template->id]);
+
+        expect($template->getUsesBundledDesign())->toBeTrue()
+            ->and($rendered->text)->toBe('CUSTOM TEXT You left something behind')
+            ->and($rendered->html)->toContain('Leather Card Wallet')
+            ->and($rendered->html)->toContain('https://shop.test/recover/abc');
+
+        // Send Test renders the same way.
+        $email = new Email([
+            'sequenceId' => AbandonedCart::$plugin->getSequences()->getFallbackSequence()->id,
+            'subject' => 'Your cart is saved',
+            'heading' => 'You left something behind',
+            'emailTemplateId' => $template->id,
+        ]);
+        $mailFolder = Craft::$app->getPath()->getRuntimePath() . '/mail';
+        $before = glob($mailFolder . '/*.eml') ?: [];
+
+        expect(AbandonedCart::$plugin->getAttempts()->sendTest($email, 'plain-text-only@example.test'))->toBeTrue();
+
+        $sent = array_values(array_diff(glob($mailFolder . '/*.eml') ?: [], $before));
+
+        expect($sent)->toHaveCount(1)
+            ->and(file_get_contents($sent[0]))->toContain('CUSTOM TEXT You left something behind');
+    } finally {
+        if ($saved = $templates->getTemplateByHandle('plainTextOnly')) {
+            $templates->deleteTemplate($saved);
+        }
+
+        @unlink($directory . '/text.twig');
+        @rmdir($directory);
+    }
+});
+
+it('sends the bundled plain text version when a template’s plain text file can’t be found and its HTML Template is blank', function() {
+    $directory = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/plain-text-missing';
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'Plain Text Missing', 'handle' => 'plainTextMissing', 'textTemplate' => '_emails/plain-text-missing/text']);
+
+    expect($templates->saveTemplate($template))->toBeTrue();
+
+    try {
+        // Before the plain text path was used with the bundled design, these templates sent the bundled plain text
+        // version whether or not the file existed, so a missing file keeps doing that rather than failing the email.
+        $bundled = renderEmail([]);
+        $rendered = renderEmail(['emailTemplateId' => $template->id]);
+
+        expect($rendered->text)->toBe($bundled->text)
+            ->and($rendered->text)->toContain('Return to your cart: https://shop.test/recover/abc')
+            ->and($rendered->html)->toBe($bundled->html)
+            ->and($rendered->html)->toContain('Leather Card Wallet');
+
+        // A file that exists but can't render still fails, as a site HTML template does.
+        @mkdir($directory, 0775, true);
+        file_put_contents($directory . '/text.twig', '{% include "_emails/plain-text-missing/partial" %}');
+
+        expect(fn() => renderEmail(['emailTemplateId' => $template->id]))->toThrow(Twig\Error\Error::class);
+    } finally {
+        if ($saved = $templates->getTemplateByHandle('plainTextMissing')) {
+            $templates->deleteTemplate($saved);
+        }
+
+        @unlink($directory . '/text.twig');
+        @rmdir($directory);
+    }
+});

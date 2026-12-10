@@ -21,7 +21,7 @@ class EmailTemplate extends Model
     public ?string $name = null;
     public ?string $handle = null;
 
-    // Site template paths. A blank HTML template uses the bundled design.
+    // Site template paths. A blank HTML template uses the bundled design, with the plain text template when there is one.
     public ?string $htmlTemplate = null;
     public ?string $textTemplate = null;
 

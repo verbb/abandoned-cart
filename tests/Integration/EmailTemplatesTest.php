@@ -304,3 +304,83 @@ it('copies templates where a site that leaves out .twig can find them', function
         FileHelper::removeDirectory($dir);
     }
 });
+
+it('copies the bundled plain text template for a new template with only a plain text path', function() {
+    [$folder, $dir] = copyTestFolder();
+    $app = Craft::$app;
+    $request = new craft\web\Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setBodyParams([
+        'name' => 'Plain Text Only',
+        'handle' => 'plainTextOnly',
+        'htmlTemplate' => '',
+        'textTemplate' => $folder . '/text',
+        'copyTemplates' => '1',
+    ]);
+    $request->getHeaders()->set('Accept', 'application/json')->set('X-Http-Method-Override', 'POST');
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+
+    try {
+        $app->set('request', $request);
+        $app->set('response', new craft\web\Response());
+        // A JSON request, because the console test app has no session for the flash message.
+        $response = (new EmailTemplatesController('email-templates', AbandonedCart::$plugin))->actionSave();
+
+        expect($response->statusCode)->toBe(200)
+            ->and(AbandonedCart::$plugin->getEmailTemplates()->getTemplateByHandle('plainTextOnly')?->getUsesBundledDesign())->toBeTrue()
+            ->and(is_file($dir . '/text.twig'))->toBeTrue()
+            ->and(file_get_contents($dir . '/text.twig'))->toBe(file_get_contents(Craft::getAlias('@verbb/abandonedcart/templates/_special/email/text.twig')));
+    } finally {
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+        FileHelper::removeDirectory($dir);
+        restoreDefaultTemplate();
+    }
+});
+
+it('shows a template’s plain text path next to the bundled design in the Email Templates list', function() {
+    $app = Craft::$app;
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $template = new EmailTemplate(['name' => 'Plain Text Only', 'handle' => 'plainTextOnly', 'textTemplate' => '_emails/plain-text-only/text']);
+
+    expect($templates->saveTemplate($template))->toBeTrue();
+
+    $user = new craft\elements\User(['username' => 'templates-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+    $originalController = $app->controller;
+    $view = $app->getView();
+    $originalMode = $view->getTemplateMode();
+
+    try {
+        $app->set('request', new craft\web\Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+        $app->set('response', new craft\web\Response());
+        $app->getUser()->setIdentity($user);
+        // The template's `{% requireAdmin %}` tag checks the current controller.
+        $app->controller = new EmailTemplatesController('email-templates', AbandonedCart::$plugin);
+        $response = $app->controller->actionIndex();
+        $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+        $page = $response->getBehavior(craft\web\TemplateResponseBehavior::NAME);
+        // A console request can't render the full control panel layout, so the page renders inside a bare one.
+        $layout = $view->getTwig()->createTemplate('{% block content %}{% endblock %}');
+        $html = $view->renderTemplate($page->template, ['parentLayout' => $layout, 'currentUser' => $user] + $page->variables);
+
+        expect(preg_match('/<tr data-id="' . $template->id . '".*?<\/tr>/s', $html, $row))->toBe(1)
+            ->and($row[0])->toContain('Bundled design with plain text from <code>_emails/plain-text-only/text</code>')
+            ->and(preg_match('/<tr data-id="' . $templates->getTemplateByHandle('default')->id . '".*?<\/tr>/s', $html, $defaultRow))->toBe(1)
+            ->and($defaultRow[0])->toContain('Bundled design</span>')
+            ->and($defaultRow[0])->not->toContain('plain text from');
+    } finally {
+        $view->setTemplateMode($originalMode);
+        $app->controller = $originalController;
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+        $app->getElements()->deleteElement($user, true);
+        restoreDefaultTemplate();
+    }
+});

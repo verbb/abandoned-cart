@@ -33,7 +33,7 @@
                         {% if template.isDefault %}<pk-status-label status="active" class="ac-inline-label">{{ 'Default' | t('abandoned-cart') }}</pk-status-label>{% endif %}
                     </th>
                     <td><code>{{ template.handle }}</code></td>
-                    <td>{% if template.usesBundledDesign %}<span class="light">{{ 'Bundled design' | t('abandoned-cart') }}</span>{% else %}<code>{{ template.htmlTemplate }}</code>{% endif %}</td>
+                    <td>{% if template.usesBundledDesign and template.textTemplate %}<span class="light">{{ 'Bundled design with plain text from {path}' | t('abandoned-cart', { path: tag('code', { text: template.textTemplate }) }) | raw }}</span>{% elseif template.usesBundledDesign %}<span class="light">{{ 'Bundled design' | t('abandoned-cart') }}</span>{% else %}<code>{{ template.htmlTemplate }}</code>{% endif %}</td>
                     <td class="thin nowrap">{{ '{count, plural, =1{1 email} other{# emails}}' | t('abandoned-cart', { count: count }) }}</td>
                     {% if not readOnly %}
                         <td class="thin">

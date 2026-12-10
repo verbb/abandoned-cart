@@ -75,7 +75,7 @@ Choose **New Email Template** and fill in these fields:
 
 - **Name** is what the template is called in the control panel, and **Handle** is how code refers to it.
 - **HTML Template** is the path to a template in your site's templates folder, such as `_emails/abandoned-cart/html`. Leave it empty to use the bundled design.
-- **Plain Text Template** is an optional path to a plain text version. When it's empty, the plain text version is made from the HTML.
+- **Plain Text Template** is an optional path to a plain text version. When it's empty, the plain text version is made from the HTML. When **HTML Template** is empty, emails use the bundled design's HTML with your plain text version, or the bundled plain text version if that file can't be found.
 - **Copy Templates** copies the bundled design to the paths you entered, so you start from a working template. It's on by default, it never overwrites existing files, and it's only offered when you create a template.
 - **Default Template** makes this template the one used by emails that don't choose a template.
 

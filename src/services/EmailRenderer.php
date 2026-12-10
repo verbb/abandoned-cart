@@ -78,12 +78,29 @@ class EmailRenderer extends Component
             $previewText = $this->_renderText((string)$email->previewText, $tokens, $order);
             $variables = $this->_getVariables($email, $cart, $order, $urls, $tokens, $isTest, $subject, $previewText);
             $template = $email->getEmailTemplate();
+            $usesBundledDesign = !$template || $template->getUsesBundledDesign();
+            $textTemplate = $template?->textTemplate;
 
-            if (!$template || $template->getUsesBundledDesign()) {
+            // The bundled design used to ignore the plain text path, so a template saved with a path whose file was
+            // never created sent the bundled plain text version. Keep sending it rather than failing every email.
+            // Checked with the cart's site current, so site-specific template folders resolve as they will for the
+            // render. A file that exists but can't render still fails, and System Status reports the missing file.
+            if ($usesBundledDesign && $textTemplate && !$view->doesTemplateExist($textTemplate, View::TEMPLATE_MODE_SITE)) {
+                Craft::warning('Abandoned Cart couldn’t find the plain text template “' . $textTemplate . '”, so the bundled one was used.', __METHOD__);
+                $textTemplate = null;
+            }
+
+            if ($usesBundledDesign) {
                 $view->setTemplateMode(View::TEMPLATE_MODE_CP);
                 $html = $view->renderTemplate(self::BUNDLED_HTML_TEMPLATE, $variables);
-                $text = $view->renderTemplate(self::BUNDLED_TEXT_TEMPLATE, $variables);
-            } else {
+
+                // A template with only a plain text path sends the bundled HTML with its own plain text version.
+                if (!$textTemplate) {
+                    $text = $view->renderTemplate(self::BUNDLED_TEXT_TEMPLATE, $variables);
+                }
+            }
+
+            if (!$usesBundledDesign || $textTemplate) {
                 $view->setTemplateMode(View::TEMPLATE_MODE_SITE);
 
                 // Twig works out globals such as `siteUrl`, `siteName` and global sets once per environment, so the
@@ -94,8 +111,11 @@ class EmailRenderer extends Component
                     $view->setTwig($view->createTwig());
                 }
 
-                $html = $view->renderTemplate($template->htmlTemplate, $variables);
-                $text = $template->textTemplate ? $view->renderTemplate($template->textTemplate, $variables) : $this->htmlToText($html);
+                if (!$usesBundledDesign) {
+                    $html = $view->renderTemplate($template->htmlTemplate, $variables);
+                }
+
+                $text = $textTemplate ? $view->renderTemplate($textTemplate, $variables) : $this->htmlToText($html);
             }
         } finally {
             // `setTwig()` replaces the environment for the current mode, so put the site one back in site mode.

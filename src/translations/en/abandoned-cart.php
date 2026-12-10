@@ -93,6 +93,7 @@ return [
   'Bought without clicking' => 'Bought without clicking',
   'Bought without clicking an email' => 'Bought without clicking an email',
   'Bundled design' => 'Bundled design',
+  'Bundled design with plain text from {path}' => 'Bundled design with plain text from {path}',
   'Button Label' => 'Button Label',
   'Can be emailed' => 'Can be emailed',
   'Cancel' => 'Cancel',
