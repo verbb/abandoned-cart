@@ -81,6 +81,8 @@ Choose **New Email Template** and fill in these fields:
 
 [Custom Email Templates](../template-guides/custom-email-templates.md) explains what your template files receive and walks through building one.
 
+Template paths are found in your site's `templates` folder. Craft's per-site template folders, such as `templates/de/_emails/abandoned-cart/html.twig` for a site with the handle `de`, aren't supported for recovery emails. Craft remembers which file it found for a path for the rest of a background run, so when carts from more than one site are emailed in the same run, they all get the file found for the first one. To give each site its own design, create an email template for each site's files and a sequence for each site, limited to it with [**Sites**](sequences.md#audiences).
+
 ### The Default Template
 
 There's always exactly one default template. Making another template the default switches it off for the previous one, and you'll need to make another template the default before you can delete the current one.
