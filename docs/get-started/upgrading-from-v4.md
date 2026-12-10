@@ -127,6 +127,8 @@ With the 4.x defaults of 1 and 12 hours:
 
 A cart counts as abandoned after an hour without changes, as in 4.x, so email 1 arrives about two hours after the customer last touched their cart. Some 4.x sites saw the second reminder arrive later than its setting suggested, because it waited for a separate scheduling pass. If customers were used to that later timing, increase email 2's delay on the All Other Carts page.
 
+The recovery period also needs to cover email 2. The 4.x `restoreExpiryHours` setting, which set how long a link lasted after the reminder that carried it, becomes **Recovery Ends After**, which counts from when the cart is abandoned. An email that falls after the recovery period ends is cancelled. For example, with a second reminder delay of 72 hours and a `restoreExpiryHours` of 48, every recovery ends 48 hours after the cart is abandoned, so email 2 is never sent. After upgrading, check that **Recovery Ends After** in **Abandoned Carts → Settings → General Settings**, or `recoveryWindowMinutes` in your configuration file, is longer than email 2's time after the cart is abandoned, and raise it if it isn't. The 4.x defaults, a 12-hour second reminder and 48-hour links, already fit.
+
 Abandoned Cart 4 used Commerce's `activeCartDuration` setting to decide when a cart was abandoned, and Abandoned Cart 5 uses its own **Abandoned After** setting, which defaults to an hour. If you changed `activeCartDuration` in `config/commerce.php`, set **Abandoned After** in **Abandoned Carts → Settings → General Settings** to match.
 
 ### Email Templates
@@ -391,7 +393,7 @@ The 4.x dashboard is replaced by the Overview and Carts screens, at `abandoned-c
 After upgrading, work through these checks:
 
 1. Update your cron job to `abandoned-cart/recoveries/run`. Once every environment has upgraded, update your configuration file if you have one.
-2. Open **Abandoned Carts → Sequences → All Other Carts** on each environment. Read each email, check its delay and discount code, and send yourself a test.
+2. Open **Abandoned Carts → Sequences → All Other Carts** on each environment. Read each email, check its delay and discount code, and send yourself a test. Check that **Recovery Ends After** covers the last email, as [Reminder Timing](#reminder-timing) explains.
 3. If you had custom templates, preview an email that uses one with a real cart, add the unsubscribe link, and replace `checkoutLink`, `discount` and `currentSite` with the new variables.
 4. Open **Abandoned Carts → Settings → System Status** and check that the background run has happened and every email template can be found.
 5. Check **Abandoned Carts → Customers → Do not email** on each environment for the addresses from your 4.x blocklist.
