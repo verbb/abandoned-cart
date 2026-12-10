@@ -80,6 +80,13 @@ class SequencesController extends BaseCpController
         $condition = $plugin->getAudiences()->createOrderCondition($sequence->audienceSettings['condition'] ?? []);
         $products = $this->_chosenProducts($sequence);
 
+        // A failed save shows the posted Recovery Ends After again, and one under a minute would flag every email. A Return
+        // Page error fails the save before the period is validated, so this checks the value rather than its error.
+        $emailsAfterRecoveryEnds = $sequence->hasErrors() && ($sequence->recoveryWindowMinutes ?? 1) < 1 ? [] : $sequence->getEmailsAfterRecoveryEnds();
+
+        // "Straight away" doesn't read as a length inside the warning, so 0 (or less, from a config file) is given in minutes.
+        $length = static fn(int $minutes): string => $minutes > 0 ? Duration::humanize($minutes) : Craft::t('abandoned-cart', '{count, plural, =1{1 minute} other{# minutes}}', ['count' => $minutes]);
+
         return $this->renderTemplate('abandoned-cart/sequences/_edit', [
             'sequence' => $sequence,
             'emails' => $emails,
@@ -87,6 +94,8 @@ class SequencesController extends BaseCpController
             'sentEmailIds' => $sentEmailIds,
             'sequenceStats' => $sequenceStats,
             'schedule' => $this->_schedule($sequence),
+            'emailsAfterRecoveryEnds' => array_map(static fn(array $late): array => $late + ['due' => $length($late['dueMinutes'])], $emailsAfterRecoveryEnds),
+            'recoveryEnds' => $length($sequence->getRecoveryWindowMinutes()),
             'audiences' => $plugin->getAudiences()->getAllAudiences(),
             'audienceDescription' => $plugin->getAudiences()->describe($sequence),
             'conditionHtml' => $condition->getBuilderHtml(),

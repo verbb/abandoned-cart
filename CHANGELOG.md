@@ -8,6 +8,7 @@
 - Fixed a recovery link showing “Welcome back. Your cart is just as you left it.” on an empty cart, and counting as a click, when none of the cart’s items could still be bought and Commerce removed them as the link restored the cart. The link now shows the “This cart is empty” page.
 - Fixed a cart’s value staying at what it was when it entered recovery after the customer changed the cart, so Value in Recovery, the funnel, the Carts screen and the cart’s page showed an out-of-date total.
 - Fixed recovery emails and test emails not using the sender and Reply-To address set for the cart’s site under Site Overrides in Craft’s email settings.
+- Fixed the sequence page and System Status not warning about an email that’s due when its sequence’s recovery period ends, or later, which is never sent. The sequence page now names each one and how long the recovery period needs to be, and System Status’s Sequences check needs attention while a sequence that’s on has one.
 - Fixed a cart with a Commerce custom line item stopping every scheduled run while a Products sequence was switched on, failing each of its recovery emails, and erroring on its Abandoned Carts page.
 - Fixed carts waiting for a slower sequence filling each run’s enrolment limit, which delayed carts ready for a faster sequence.
 - Fixed an unsubscribe made while a customer was on Do Not Email being lost, so removing them from Do Not Email made them emailable again.

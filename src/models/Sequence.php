@@ -97,6 +97,30 @@ class Sequence extends Model
         return $this->recoveryWindowMinutes ?? AbandonedCart::$plugin->getSettings()->recoveryWindowMinutes;
     }
 
+    /**
+     * The emails that are never sent because they're due when the recovery period ends or later, each with how many
+     * minutes after the cart is abandoned it's due. An email's due time and the end of the period are both counted
+     * from when the cart is abandoned, and a run ends a recovery that has reached its end before sending anything due
+     * at that moment.
+     */
+    public function getEmailsAfterRecoveryEnds(): array
+    {
+        $recoveryWindow = $this->getRecoveryWindowMinutes();
+        $due = 0;
+        $late = [];
+
+        foreach ($this->getEmails() as $email) {
+            // Counted as `Attempts::scheduleAttempts()` counts it.
+            $due += max(0, $email->delayMinutes);
+
+            if ($due >= $recoveryWindow) {
+                $late[] = ['email' => $email, 'dueMinutes' => $due];
+            }
+        }
+
+        return $late;
+    }
+
     public function getAttributionWindowMinutes(): int
     {
         return $this->attributionWindowMinutes ?? AbandonedCart::$plugin->getSettings()->attributionWindowMinutes;

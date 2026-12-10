@@ -70,7 +70,7 @@ An email is **Not sent** for one of these reasons:
 | Reason | What Happened |
 | --- | --- |
 | the cart had already left recovery | The recovery had already ended when this email came to be sent. |
-| the recovery period ended | The email fell after the end of the recovery period. |
+| the recovery period ended | The **Recovery Ends After** time had passed when this email came to be sent. |
 | the cart was deleted | The Commerce order was deleted. |
 | the cart is empty | The customer removed every item. |
 | the customer can't be emailed | The customer unsubscribed or was added to Do Not Email. |

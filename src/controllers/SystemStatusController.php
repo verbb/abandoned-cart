@@ -166,15 +166,23 @@ class SystemStatusController extends BaseCpController
         $canManageSequences = $user->checkPermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES) || $user->getIsAdmin();
         $checks = [];
 
-        // Sequences
+        // Sequences. One that's on with an email due when its recovery period ends or later never sends that email, so it
+        // needs attention. Sequences that are off send nothing, so only their own page warns.
         $enabled = $plugin->getSequences()->getEnabledSequences();
         $names = array_map(static fn($sequence): string => $sequence->name, $enabled);
+        $lateNames = array_map(static fn($sequence): string => $sequence->name, array_filter($enabled, static fn($sequence): bool => (bool)$sequence->getEmailsAfterRecoveryEnds()));
+        $late = $lateNames ? Craft::t('abandoned-cart', 'Some emails in {names} are due when their recovery period ends or later, so they’re never sent.', ['names' => $this->_list(array_values($lateNames))]) : null;
         $checks[] = [
             'label' => Craft::t('abandoned-cart', 'Sequences'),
-            'status' => $enabled ? self::STATUS_READY : self::STATUS_NOTICE,
+            'status' => match (true) {
+                $late !== null => self::STATUS_ATTENTION,
+                (bool)$enabled => self::STATUS_READY,
+                default => self::STATUS_NOTICE,
+            },
             'message' => $enabled
-                ? Craft::t('abandoned-cart', '{count, plural, =1{1 sequence is on} other{# sequences are on}}: {names}.', ['count' => count($enabled), 'names' => $this->_list($names)])
+                ? Craft::t('abandoned-cart', '{count, plural, =1{1 sequence is on} other{# sequences are on}}: {names}.', ['count' => count($enabled), 'names' => $this->_list($names)]) . ($late !== null ? ' ' . $late : '')
                 : Craft::t('abandoned-cart', 'No sequence is on, so no carts are being emailed.'),
+            'issue' => $late,
             'action' => $canManageSequences ? ['label' => Craft::t('abandoned-cart', 'Manage sequences'), 'url' => UrlHelper::cpUrl('abandoned-cart/sequences')] : null,
         ];
 

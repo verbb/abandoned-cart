@@ -85,7 +85,9 @@ Emails go out on the first background run after they're due, which is within fiv
 
 If the customer changes their cart while it's in recovery, such as by adding an item, its remaining emails move later by the time that has passed since the cart's previous change. They're still shopping, so the next reminder waits. A change to the cart's email address ends the recovery instead, with the reason **Email address changed**, and the cart is picked up again for the new address as a new abandonment, as [Why Recovery Ends](carts.md#why-recovery-ends) explains. Following a recovery link isn't a change, even when the link applies a discount code. Sending stops as soon as the customer completes any order, from this cart or another, or unsubscribes.
 
-The whole sequence must fit within the **Recovery Ends After** time, seven days after the cart is abandoned by default. Emails that would fall after it are cancelled. The end of the recovery period stays where it was when the cart entered the sequence, even when later changes move its emails, so a cart that keeps changing can push its last emails past the end and lose them.
+Every email must be due before the **Recovery Ends After** time, seven days after the cart is abandoned by default. An email due at that moment or later is cancelled, because the recovery period has already ended when it comes due. For example, with the default seven days, an email due seven days after the cart is abandoned is never sent. The sequence page warns you about any email like this, and System Status lists the sequence while it's on. The end of the recovery period stays where it was when the cart entered the sequence, even when later changes move its emails, so a cart that keeps changing can push its last emails past the end and lose them.
+
+Leave more time than the gap between background runs, so a run falls between the last email being due and the period ending. Otherwise an email due just before the end may not be sent.
 
 ## Overriding the Recovery Defaults
 

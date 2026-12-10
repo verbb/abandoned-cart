@@ -193,6 +193,20 @@
                 </div>
             </li>
         </ol>
+
+        {# The timeline only shows each email's wait, so say which emails are due too late to ever be sent. #}
+        {% for late in emailsAfterRecoveryEnds %}
+            <p class="warning has-icon mt-s">
+                <span class="icon" aria-hidden="true"></span>
+                <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                <span>{{ 'Email {position}, “{subject}”, will never be sent. It’s due {due} after the cart is abandoned, but this sequence’s recovery period ends after {end}. Shorten the delays, or make Recovery Ends After longer than {due}.' | t('abandoned-cart', {
+                    position: late.email.position,
+                    subject: late.email.subject ?: '(no subject)' | t('abandoned-cart'),
+                    due: late.due,
+                    end: recoveryEnds,
+                }) }}</span>
+            </p>
+        {% endfor %}
     </div>
 
     {{ tag('div', { hidden: true, data: { 'ac-sequence-editor': editorConfig } }) }}
