@@ -127,6 +127,7 @@ When a cart leaves recovery without being recovered, its page and the **Not reco
 | Emails finished | Every email in the sequence was sent, and the recovery period ended without an order. |
 | Recovery period ended | The recovery period ended before every email could be sent, including when an email failed to send. The Overview counts a cart whose email failed under **Email failed to send**. |
 | Started a newer cart | The customer abandoned another cart, which took over this cart's recovery and its remaining emails. A cart the customer left at or before their latest change to the cart in recovery, while that cart still has items and hasn't been deleted, also ends with this reason, without any emails. |
+| Email address changed | The cart's email address changed while it was in recovery, such as when the customer corrected it at checkout or signed in to an account with another address. Its remaining emails aren't sent to either address. Once the cart has been left for the **Abandoned After** time since the change, it's picked up again for the new address as a new abandonment, so Do Not Email, unsubscribes, Blocked Domains, consent and the Contact Limit apply to that address. If it enters a sequence, it starts again from email 1. If the cart later changes back to an address whose recovery ended this way, the emails that recovery sent count towards that address's Contact Limit. A signed-in customer who changes their account's email address doesn't change the cart, so the recovery ends when its next email falls due, and the cart is only picked up again once they change it. |
 | Unsubscribed | The customer unsubscribed from cart reminders. |
 | Added to Do Not Email | Staff added the customer to Do Not Email. |
 | Ordered before any email | The customer completed an order, from this cart or another, before the first email was sent. |
@@ -148,7 +149,7 @@ A skipped cart was abandoned but never entered a sequence. Its page explains the
 | Unsubscribed | The customer has unsubscribed from cart reminders. |
 | Blocked domain | The email address is at one of the Blocked Domains. |
 | Not a returning customer | **Only Returning Customers** is switched on, and the customer hasn't ordered before. |
-| Contacted recently | The customer's last recovery had ended, and they were sent an email about another cart within the Contact Limit. |
+| Contacted recently | The customer's last recovery had ended, and they were sent an email about another cart, or about this cart before its email address changed, within the Contact Limit. |
 | No sequence was on | No switched-on sequence matched the cart, usually because the default sequence is off. |
 | Excluded by a plugin | A plugin or module excluded the cart, sometimes with its own explanation. |
 

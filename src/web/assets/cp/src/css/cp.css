@@ -1585,6 +1585,7 @@ tr.ac-toggle-row-host:hover > * {
 
 .ac-reason--finished { background: #9fb4cb; }
 .ac-reason--newerCart { background: #5b8def; }
+.ac-reason--emailChanged { background: #9a7bd4; }
 .ac-reason--optedOut { background: #e0a33b; }
 .ac-reason--emptied { background: #c4cfdb; }
 .ac-reason--ordered { background: #6dbb98; }

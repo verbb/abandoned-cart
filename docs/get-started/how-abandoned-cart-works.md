@@ -34,14 +34,14 @@ Amelia's $238 cart matches no other sequence, so it gets the default sequence. [
 
 The time a cart spends in its sequence is its **recovery**, and the cart is shown as **In recovery**. Its emails go out on schedule, with email 1 timed from when the cart counted as abandoned and each later email timed from the one before. Each email's button is a **recovery link**, which puts the cart back in the customer's browser and takes them to your cart page. [Recovery Links](../feature-tour/recovery-links.md) explains what a link does and when it can't restore a cart.
 
-If Amelia changes her cart while it's in recovery, her remaining emails move later, because she's still shopping. If she leaves a newer cart while this one is in recovery, the newer cart takes over the recovery. It keeps the same sequence and email times, so she isn't emailed more often, and the emails still to come show what's in the newer cart.
+If Amelia changes her cart while it's in recovery, her remaining emails move later, because she's still shopping. Changing the cart's email address is different, such as correcting a typo at checkout or signing in to an account with another address. The recovery ends, and the new address isn't sent its remaining emails. Once the cart has been left for the **Abandoned After** time again, it's picked up for the new address as a new abandonment, with every check on that address. If she leaves a newer cart while this one is in recovery, the newer cart takes over the recovery. It keeps the same sequence and email times, so she isn't emailed more often, and the emails still to come show what's in the newer cart.
 
 A recovery lasts until one of these happens:
 
 - the **recovery period** ends, seven days after the cart was abandoned by default (the **Recovery Ends After** setting), which cancels any emails not sent yet
 - the customer completes any order, from this cart or another one
 - the customer unsubscribes, staff add them to Do Not Email, or their email domain is added to **Blocked Domains**
-- staff stop the emails, the cart is emptied or deleted, or a newer cart takes over
+- staff stop the emails, the cart is emptied or deleted, its email address changes, or a newer cart takes over
 
 [Carts](../feature-tour/carts.md#why-recovery-ends) lists every reason a recovery ends.
 

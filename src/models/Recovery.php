@@ -24,6 +24,7 @@ class Recovery extends Model
     public const END_FINISHED = 'finished';
     public const END_EXPIRED = 'expired';
     public const END_NEWER_CART = 'newerCart';
+    public const END_EMAIL_CHANGED = 'emailChanged';
     public const END_UNSUBSCRIBED = 'unsubscribed';
     public const END_DO_NOT_EMAIL = 'doNotEmail';
     public const END_COMPLETED_BEFORE_EMAIL = 'completedBeforeEmail';
@@ -74,6 +75,7 @@ class Recovery extends Model
             self::END_FINISHED => Craft::t('abandoned-cart', 'Emails finished'),
             self::END_EXPIRED => Craft::t('abandoned-cart', 'Recovery period ended'),
             self::END_NEWER_CART => Craft::t('abandoned-cart', 'Started a newer cart'),
+            self::END_EMAIL_CHANGED => Craft::t('abandoned-cart', 'Email address changed'),
             self::END_UNSUBSCRIBED => Craft::t('abandoned-cart', 'Unsubscribed'),
             self::END_DO_NOT_EMAIL => Craft::t('abandoned-cart', 'Added to Do Not Email'),
             self::END_COMPLETED_BEFORE_EMAIL => Craft::t('abandoned-cart', 'Ordered before any email'),

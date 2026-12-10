@@ -239,7 +239,8 @@ class Recoveries extends Component
 
     /**
      * Carts that have been idle long enough for at least one switched-on sequence and haven't been handled for this
-     * abandonment yet. Carts that changed while in recovery move their remaining emails later instead. `$after` holds
+     * abandonment yet. Carts that changed while in recovery move their remaining emails later instead, unless their email address
+     * changed, which ends the recovery so the cart is picked up again for the new address. `$after` holds
      * the `dateUpdated` and `id` of the last cart an earlier run looked at, to carry on from there.
      *
      * @return Order[]
@@ -657,11 +658,12 @@ class Recoveries extends Component
 
     /**
      * When a cart in recovery changes, its next emails move later by the same amount: the customer is still shopping.
+     * A cart whose email address changed ends its recovery instead, so the cart is picked up again for the new address.
      */
     public function rescheduleChangedCarts(): void
     {
         $rows = (new Query())
-            ->select(['r.id', 'r.abandonedAt', 'elements.dateUpdated'])
+            ->select(['r.id', 'r.orderId', 'r.abandonedAt', 'elements.dateUpdated'])
             ->from(['r' => Table::RECOVERIES])
             ->innerJoin(['elements' => '{{%elements}}'], '[[elements.id]] = [[r.orderId]]')
             ->innerJoin(['o' => '{{%commerce_orders}}'], '[[o.id]] = [[r.orderId]]')
@@ -672,6 +674,20 @@ class Recoveries extends Component
             ->all();
 
         foreach ($rows as $row) {
+            // The recovery follows the customer whose address the cart had when it was abandoned. Its emails would
+            // otherwise go to the new address without that address's own checks, carrying this customer's
+            // unsubscribe link. The recovery keeps its time, which is before the change, so once the cart has been
+            // left for long enough it's picked up again for the new address as a new abandonment. Only carts that
+            // changed are loaded, once for each change.
+            $recovery = $this->getRecoveryById((int)$row['id']);
+            $order = Order::find()->id((int)$row['orderId'])->status(null)->one();
+
+            if ($recovery && $order && $this->hasCartEmailChanged($recovery, $order)) {
+                $this->endRecovery($recovery, Recovery::END_EMAIL_CHANGED);
+
+                continue;
+            }
+
             $from = DateTimeHelper::toDateTime($row['abandonedAt']);
             $to = DateTimeHelper::toDateTime($row['dateUpdated']);
             $seconds = $to->getTimestamp() - $from->getTimestamp();
@@ -685,6 +701,21 @@ class Recoveries extends Component
 
             AbandonedCart::$plugin->getActivities()->log((int)$row['id'], Activities::TYPE_RESCHEDULED);
         }
+    }
+
+    /**
+     * Whether the cart's email address now belongs to another customer than the one the recovery follows, or to no
+     * customer yet. It's matched the way enrolment finds a cart's customer, so an address the customer lookup treats
+     * as the same one, such as a different letter case, a punycode domain or a form the database's collation matches,
+     * isn't a change.
+     */
+    public function hasCartEmailChanged(Recovery $recovery, Order $order): bool
+    {
+        if (!$recovery->customerId) {
+            return false;
+        }
+
+        return AbandonedCart::$plugin->getCustomers()->getCustomerByEmail((string)$order->getEmail())?->id !== $recovery->customerId;
     }
 
     public function getUrls(Recovery $recovery, ?Attempt $attempt = null): array
@@ -1170,7 +1201,9 @@ class Recoveries extends Component
             ->from(['a' => Table::ATTEMPTS])
             ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
             ->where(['r.customerId' => $customer->id, 'a.status' => Attempt::STATUS_SENT])
-            ->andWhere(['or', ['r.orderId' => null], ['not', ['r.orderId' => $order->id]]])
+            // This cart's own recovery for the customer counts too once it ended because the cart's email address
+            // changed, so a cart switched back to this address doesn't send them its first emails again.
+            ->andWhere(['or', ['r.orderId' => null], ['not', ['r.orderId' => $order->id]], ['r.endReason' => Recovery::END_EMAIL_CHANGED]])
             ->andWhere(['>=', 'a.sentAt', Db::prepareDateForDb($since)])
             ->exists();
     }

@@ -297,6 +297,7 @@ class OverviewController extends BaseCpController
         $groups = [
             'finished' => [Craft::t('abandoned-cart', 'Sequence finished without a purchase'), max(0, $sum(Recovery::END_FINISHED, Recovery::END_EXPIRED) - $failed)],
             'newerCart' => [Craft::t('abandoned-cart', 'Customer started a newer cart'), $sum(Recovery::END_NEWER_CART)],
+            'emailChanged' => [Craft::t('abandoned-cart', 'Cart’s email address changed'), $sum(Recovery::END_EMAIL_CHANGED)],
             'optedOut' => [Craft::t('abandoned-cart', 'Unsubscribed or on Do Not Email'), $sum(Recovery::END_UNSUBSCRIBED, Recovery::END_DO_NOT_EMAIL)],
             'emptied' => [Craft::t('abandoned-cart', 'Cart emptied or deleted'), $sum(Recovery::END_CART_EMPTIED, Recovery::END_ORDER_REMOVED)],
             'ordered' => [Craft::t('abandoned-cart', 'Ordered, but not from an email'), $sum(Recovery::END_COMPLETED_BEFORE_EMAIL, Recovery::END_COMPLETED_OUTSIDE_WINDOW)],

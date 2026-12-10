@@ -205,6 +205,16 @@ class Attempts extends Component
 
         $customer = $recovery->getCustomer();
 
+        // The checks below, and the email's unsubscribe link, are for the recovery's customer. A cart whose email
+        // address has changed since the last run, or while its sequence is off, would send to someone those checks
+        // don't cover, so the recovery ends as the next run would end it.
+        if ($customer && $recoveries->hasCartEmailChanged($recovery, $order)) {
+            $this->_cancel($attempt, mb_strtolower(Recovery::endReasonLabels()[Recovery::END_EMAIL_CHANGED]));
+            $recoveries->endRecovery($recovery, Recovery::END_EMAIL_CHANGED);
+
+            return 'cancelled';
+        }
+
         if (!$customer || !$customer->getIsEmailable()) {
             $this->_cancel($attempt, Craft::t('abandoned-cart', 'the customer can’t be emailed'));
             $recoveries->endRecovery($recovery, $customer?->status === Customer::STATUS_UNSUBSCRIBED ? Recovery::END_UNSUBSCRIBED : Recovery::END_DO_NOT_EMAIL);
