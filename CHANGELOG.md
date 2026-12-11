@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.1.0 - 2026-12-11
 
 ### Fixed
 - Fixed a Custom Rules sequence taking every abandoned cart, or more carts than its rules allow, ahead of the sequences below it, once one of its rules could no longer be loaded, such as after its order field was deleted or taken off the order field layout, or the plugin it came from was turned off. The sequence now matches no carts until the rule loads again, its page, Try It and System Status say why, and saving its page keeps the rule.
