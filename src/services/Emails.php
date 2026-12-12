@@ -33,7 +33,12 @@ class Emails extends Component
 
     public function getEmailsBySequenceId(int $sequenceId): array
     {
-        $rows = $this->_createEmailQuery()->where(['sequenceId' => $sequenceId])->all();
+        return $this->getEmailsBySequenceIds([$sequenceId]);
+    }
+
+    public function getEmailsBySequenceIds(array $sequenceIds): array
+    {
+        $rows = $this->_createEmailQuery()->where(['sequenceId' => $sequenceIds])->all();
 
         return array_map(static fn(array $row): Email => new Email($row), $rows);
     }

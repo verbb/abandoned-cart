@@ -499,3 +499,54 @@ it('shows the order’s email on the page of a cart whose customer a module refu
         ->and($html)->toContain('<h1>refused.page@example.test</h1>')
         ->and($html)->toContain('refused.page@<wbr>example.test');
 });
+
+it('shows each email’s results on the Overview without more queries for more sequences', function() {
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $this->turnOn($sequences->getFallbackSequence());
+    $this->createCart('overview.emails@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    $overview = function(): array {
+        $app = Craft::$app;
+        [$request, $response] = [$app->get('request'), $app->get('response')];
+        $app->set('request', new craft\web\Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+        $app->set('response', new craft\web\Response());
+
+        try {
+            $result = (new verbb\abandonedcart\controllers\OverviewController('overview', AbandonedCart::$plugin))->actionIndex();
+
+            return $result->variables['sequences'];
+        } finally {
+            $app->set('request', $request);
+            $app->set('response', $response);
+        }
+    };
+    $one = count(reportStatements($overview));
+
+    foreach (['Second', 'Third', 'Fourth'] as $i => $name) {
+        $sequence = new verbb\abandonedcart\models\Sequence(['name' => $name, 'handle' => strtolower($name)]);
+        expect($sequences->saveSequence($sequence))->toBeTrue();
+
+        for ($position = 1; $position <= $i + 1; $position++) {
+            expect(AbandonedCart::$plugin->getEmails()->saveEmail(new verbb\abandonedcart\models\Email(['sequenceId' => $sequence->id, 'position' => $position, 'delayMinutes' => 60 * $position, 'subject' => "{$name} {$position}"])))->toBeTrue();
+        }
+    }
+
+    $shown = [];
+    $four = count(reportStatements(function() use ($overview, &$shown) {
+        $shown = $overview();
+    }));
+    $since = (new DateTime('tomorrow'))->sub(new DateInterval('P30D'));
+
+    foreach ($shown as $item) {
+        $emails = $item['sequence']->getEmails();
+
+        // The first step is the cart being abandoned, and each email follows in order.
+        expect(array_column(array_slice($item['emails'], 1), 'subject'))->toBe(array_map(fn($email) => $email->subject, $emails))
+            ->and($item['emailStats'])->toEqual(AbandonedCart::$plugin->getReports()->getEmailStats($emails, $since));
+    }
+
+    expect(count($shown))->toBeGreaterThanOrEqual(4)
+        ->and($four)->toBe($one)
+        ->and(array_sum(array_map(fn($item) => array_sum(array_column($item['emailStats'], 'sent')), $shown)))->toBe(1);
+});

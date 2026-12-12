@@ -71,6 +71,15 @@ class OverviewController extends BaseCpController
         $reasons = $reports->getOutcomeReasons($start, $end);
         $allSequences = $sequences->getAllSequences();
         $sequenceStats = $reports->getSequenceStats($start);
+        $emails = $plugin->getEmails()->getEmailsBySequenceIds(array_column($allSequences, 'id'));
+        $emailStats = $reports->getEmailStats($emails, $start);
+        $emailsBySequence = [];
+        $statsBySequence = [];
+
+        foreach ($emails as $email) {
+            $emailsBySequence[$email->sequenceId][] = $email;
+            $statsBySequence[$email->sequenceId][$email->id] = $emailStats[$email->id];
+        }
 
         return $this->renderTemplate('abandoned-cart/overview/index', [
             'range' => $days,
@@ -108,8 +117,8 @@ class OverviewController extends BaseCpController
             'sequences' => array_map(fn($sequence): array => [
                 'sequence' => $sequence,
                 'stats' => $sequenceStats[$sequence->id] ?? null,
-                'emails' => array_map(static fn($step): array => $step, $this->_schedule($sequence)),
-                'emailStats' => $reports->getEmailStats($sequence->getEmails(), $start),
+                'emails' => $this->_schedule($sequence, $emailsBySequence[$sequence->id] ?? []),
+                'emailStats' => $statsBySequence[$sequence->id] ?? [],
             ], $allSequences),
             'recent' => $reports->getRecentRecoveries(),
             'frequent' => $reports->countFrequentAbandoners(new DateTime('-30 days')),
@@ -147,7 +156,7 @@ class OverviewController extends BaseCpController
     // Private Methods
     // =========================================================================
 
-    private function _schedule(?\verbb\abandonedcart\models\Sequence $sequence): array
+    private function _schedule(?\verbb\abandonedcart\models\Sequence $sequence, ?array $emails = null): array
     {
         if (!$sequence) {
             return [];
@@ -155,8 +164,9 @@ class OverviewController extends BaseCpController
 
         $steps = [['label' => Craft::t('abandoned-cart', 'Cart abandoned'), 'detail' => Craft::t('abandoned-cart', '{time} without changes', ['time' => Duration::humanize($sequence->getAbandonedAfterMinutes())])]];
 
-        foreach ($sequence->getEmails() as $email) {
+        foreach ($emails ?? $sequence->getEmails() as $email) {
             $steps[] = [
+                'emailId' => $email->id,
                 'label' => Craft::t('abandoned-cart', 'Email {position}', ['position' => $email->position]),
                 'detail' => $email->delayMinutes ? Craft::t('abandoned-cart', '{time} later', ['time' => Duration::humanize($email->delayMinutes)]) : Craft::t('abandoned-cart', 'Straight away'),
                 'subject' => $email->subject,

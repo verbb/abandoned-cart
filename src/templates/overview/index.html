@@ -130,8 +130,7 @@
                         <td class="ac-num">{{ formatter.asCurrency(item.stats.revenue ?? 0, currency) }}</td>
                     </tr>
                     {% for step in item.emails | slice(1) %}
-                        {% set email = item.sequence.emails[loop.index0] ?? null %}
-                        {% set stats = email ? item.emailStats[email.id] ?? null : null %}
+                        {% set stats = item.emailStats[step.emailId] ?? null %}
                         <tr class="ac-performance__email" data-ac-row-group="ac-seq-{{ item.sequence.id }}" hidden>
                             <td>{{ loop.index }} · {{ step.subject }} <span class="light">· {{ step.detail | lower }}</span></td>
                             <td></td>
