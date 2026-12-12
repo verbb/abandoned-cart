@@ -111,6 +111,16 @@ function bindSources(onSelect: (params: { status?: string; sequenceId?: string |
     }
 }
 
+function updateCustomerCounts(counts: Record<string, string>): void {
+    for (const link of Array.from(document.querySelectorAll<HTMLElement>('#sidebar a[data-ac-source]'))) {
+        const { status } = JSON.parse(link.dataset.acSource ?? '{}');
+        const badge = link.querySelector('.ac-source-count');
+        if (badge && counts[status] !== undefined) {
+            badge.textContent = counts[status];
+        }
+    }
+}
+
 function addAddressButton(table: PkDataTable): HTMLElement {
     const button = document.createElement('pk-button');
     button.slot = 'toolbar-end';
@@ -123,7 +133,8 @@ function addAddressButton(table: PkDataTable): HTMLElement {
         }
 
         try {
-            const response = await Craft.sendActionRequest('POST', 'abandoned-cart/customers/add-address', { data: { email } });
+            const response = await Craft.sendActionRequest<{sourceCounts: Record<string, string>}>('POST', 'abandoned-cart/customers/add-address', { data: { email } });
+            updateCustomerCounts(response.data.sourceCounts);
             Craft.cp.displaySuccess(response.data.message);
             await table.refresh();
         } catch (error) {
@@ -203,7 +214,8 @@ function mount(container: HTMLElement): void {
             }
 
             try {
-                const response = await Craft.sendActionRequest('POST', 'abandoned-cart/customers/do-not-email', { data: { ids } });
+                const response = await Craft.sendActionRequest<{sourceCounts: Record<string, string>}>('POST', 'abandoned-cart/customers/do-not-email', { data: { ids } });
+                updateCustomerCounts(response.data.sourceCounts);
                 Craft.cp.displaySuccess(response.data.message);
                 await table.refresh();
             } catch (error) {

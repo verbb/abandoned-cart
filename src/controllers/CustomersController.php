@@ -144,7 +144,7 @@ class CustomersController extends BaseCpController
         ];
     }
 
-    public function actionDoNotEmail(): Response
+    public function actionDoNotEmail(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_DO_NOT_EMAIL);
@@ -162,10 +162,10 @@ class CustomersController extends BaseCpController
             }
         }
 
-        return $this->asSuccess(Craft::t('abandoned-cart', '{count, plural, =1{1 customer} other{# customers}} added to Do Not Email.', ['count' => $changed]));
+        return $this->_customerListSuccess(Craft::t('abandoned-cart', '{count, plural, =1{1 customer} other{# customers}} added to Do Not Email.', ['count' => $changed]));
     }
 
-    public function actionAddAddress(): Response
+    public function actionAddAddress(): ?Response
     {
         $this->requirePostRequest();
         $this->requirePermission(AbandonedCart::PERMISSION_MANAGE_DO_NOT_EMAIL);
@@ -182,12 +182,12 @@ class CustomersController extends BaseCpController
         // Adding the address again would replace the entry's note, and who added it and when, so leave it as it is,
         // as Add to Do Not Email does.
         if ($customer->status === Customer::STATUS_DO_NOT_EMAIL) {
-            return $this->asSuccess(Craft::t('abandoned-cart', '{email} is already on Do Not Email.', ['email' => $customer->email]));
+            return $this->_customerListSuccess(Craft::t('abandoned-cart', '{email} is already on Do Not Email.', ['email' => $customer->email]));
         }
 
         $customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, trim((string)$this->request->getBodyParam('note')) ?: null);
 
-        return $this->asSuccess(Craft::t('abandoned-cart', '{email} won’t be emailed.', ['email' => $customer->email]));
+        return $this->_customerListSuccess(Craft::t('abandoned-cart', '{email} won’t be emailed.', ['email' => $customer->email]));
     }
 
     public function actionRemoveDoNotEmail(): Response
@@ -255,6 +255,14 @@ class CustomersController extends BaseCpController
 
     // Private Methods
     // =========================================================================
+
+    private function _customerListSuccess(string $message): ?Response
+    {
+        $counts = AbandonedCart::$plugin->getReports()->getCustomerCounts();
+        $formatter = Craft::$app->getFormatter();
+
+        return $this->asSuccess($message, ['sourceCounts' => array_map(fn(int $count): string => $formatter->asInteger($count), $counts)]);
+    }
 
     private static function _nextSequenceAt(Customer $customer): ?DateTime
     {

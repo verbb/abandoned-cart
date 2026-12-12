@@ -123,3 +123,11 @@ it('adds a new address, or one that can be emailed, to Do Not Email', function()
         ->and($saved->statusChangedById)->toBe($staff->id)
         ->and($saved->previousStatus['status'])->toBe(Customer::STATUS_ACTIVE);
 });
+
+it('returns the new sidebar counts when an address is added to Do Not Email', function() {
+    $before = AbandonedCart::$plugin->getReports()->getCustomerCounts()['doNotEmail'];
+
+    [, $data] = postAddAddress(addAddressStaff(), 'sidebar.count@example.test');
+
+    expect($data['sourceCounts']['doNotEmail'] ?? null)->toBe((string)($before + 1));
+});
