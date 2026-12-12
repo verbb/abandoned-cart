@@ -62,8 +62,10 @@ class SequencesController extends BaseCpController
             }
         }
 
+        $canManage = Craft::$app->getUser()->checkPermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES);
+
         // Opening the default sequence ticks the Overview's "Review your emails" step, which an unchanged sequence can't show otherwise.
-        if ($sequence->isFallback && Craft::$app->getUser()->checkPermission(AbandonedCart::PERMISSION_MANAGE_SEQUENCES) && !$plugin->getState()->get(State::EMAILS_REVIEWED_AT)) {
+        if ($sequence->isFallback && $canManage && !$plugin->getState()->get(State::EMAILS_REVIEWED_AT)) {
             $plugin->getState()->set(State::EMAILS_REVIEWED_AT, (new DateTime())->format(DATE_ATOM));
         }
 
@@ -87,6 +89,24 @@ class SequencesController extends BaseCpController
         // "Straight away" doesn't read as a length inside the warning, so 0 (or less, from a config file) is given in minutes.
         $length = static fn(int $minutes): string => $minutes > 0 ? Duration::humanize($minutes) : Craft::t('abandoned-cart', '{count, plural, =1{1 minute} other{# minutes}}', ['count' => $minutes]);
 
+        $editorConfig = [
+            'sequenceId' => $sequence->id,
+            'isFallback' => $sequence->isFallback,
+            'maxEmails' => Email::MAX_PER_SEQUENCE,
+            'tokens' => $plugin->getEmailRenderer()::tokenLabels(),
+            'abandonedAfter' => Duration::humanize($sequence->getAbandonedAfterMinutes()),
+        ];
+
+        // The page prints these settings, so only staff who can open the email editor get the rest of what it uses.
+        if ($canManage) {
+            $editorConfig += [
+                'testEmail' => Craft::$app->getUser()->getIdentity()?->email,
+                'starts' => $this->_starts(),
+                'templates' => array_map(static fn($template): array => ['id' => $template->id, 'name' => $template->name, 'isDefault' => $template->isDefault], $plugin->getEmailTemplates()->getAllTemplates()),
+                'discountCodes' => $this->_discountCodes($emails),
+            ];
+        }
+
         return $this->renderTemplate('abandoned-cart/sequences/_edit', [
             'sequence' => $sequence,
             'emails' => $emails,
@@ -105,17 +125,7 @@ class SequencesController extends BaseCpController
             'inRecovery' => $plugin->getReports()->countActiveRecoveries($sequence->id),
             'settings' => $settings,
             'emailTemplates' => $plugin->getEmailTemplates()->getAllTemplates(),
-            'editorConfig' => [
-                'sequenceId' => $sequence->id,
-                'isFallback' => $sequence->isFallback,
-                'maxEmails' => Email::MAX_PER_SEQUENCE,
-                'testEmail' => Craft::$app->getUser()->getIdentity()?->email,
-                'tokens' => $plugin->getEmailRenderer()::tokenLabels(),
-                'starts' => $this->_starts(),
-                'templates' => array_map(static fn($template): array => ['id' => $template->id, 'name' => $template->name, 'isDefault' => $template->isDefault], $plugin->getEmailTemplates()->getAllTemplates()),
-                'abandonedAfter' => Duration::humanize($sequence->getAbandonedAfterMinutes()),
-                'discountCodes' => $this->_discountCodes($emails),
-            ],
+            'editorConfig' => $editorConfig,
             'isSiteMulti' => Craft::$app->getIsMultiSite(),
             'deletedSites' => $this->_deletedSites($sequence),
         ]);

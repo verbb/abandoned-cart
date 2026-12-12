@@ -91,12 +91,13 @@ function postSequenceForm(Sequence $sequence, array $body, bool $admin = false):
 }
 
 /**
- * Renders a sequence's edit page as an admin, as the control panel shows it after a failed save.
+ * Renders a sequence's edit page, as the control panel shows it after a failed save. Anyone but an admin is a user
+ * without the Manage sequences permission.
  */
-function renderSequenceEditPage(Sequence $sequence): string
+function renderSequenceEditPage(Sequence $sequence, bool $admin = true): string
 {
     $app = Craft::$app;
-    $user = new User(['username' => 'sequences-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+    $user = new User(['username' => 'sequences-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => $admin]);
 
     expect($app->getElements()->saveElement($user, false))->toBeTrue();
 
@@ -731,25 +732,45 @@ it('lets sequence managers keep, replace or clear a return page an admin set to 
 });
 
 /**
+ * The settings a sequence's page hands to the email editor.
+ */
+function sequenceEditorConfig(string $page): array
+{
+    $document = new DOMDocument();
+    $document->loadHTML('<?xml encoding="utf-8"?>' . $page, LIBXML_NOERROR);
+
+    return json_decode((new DOMXPath($document))->evaluate('string(//@data-ac-sequence-editor)'), true, 512, JSON_THROW_ON_ERROR);
+}
+
+/**
  * The Discount Code menu's options, as the sequence page hands them to the email editor.
  */
 function editorDiscountCodes(Sequence $sequence): array
 {
-    $app = Craft::$app;
-    $originalRequest = $app->get('request');
-    $originalResponse = $app->get('response');
-    $app->set('request', new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
-    $app->set('response', new Response());
-
-    try {
-        $response = (new SequencesController('sequences', AbandonedCart::$plugin))->actionEdit($sequence->id);
-    } finally {
-        $app->set('request', $originalRequest);
-        $app->set('response', $originalResponse);
-    }
-
-    return $response->getBehavior(craft\web\TemplateResponseBehavior::NAME)->variables['editorConfig']['discountCodes'];
+    return sequenceEditorConfig(renderSequenceEditPage($sequence))['discountCodes'];
 }
+
+it('only hands the email editor’s preset wording and discount codes to staff who can manage sequences', function() {
+    $this->saveCouponDiscount('Staff Only', ['PRIVATE50']);
+
+    $sequence = saveSequence();
+    $preset = AbandonedCart::$plugin->getPresets()->getAllPresets()[0];
+    $managerPage = renderSequenceEditPage($sequence);
+    $readOnlyPage = renderSequenceEditPage($sequence, false);
+    $managerConfig = sequenceEditorConfig($managerPage);
+
+    expect(array_column($managerConfig['discountCodes'], 'code'))->toContain('PRIVATE50')
+        ->and($managerConfig['starts'])->toHaveKeys(['blank', $preset->handle . ':0'])
+        ->and($managerConfig)->toHaveKeys(['testEmail', 'templates'])
+        // The page still needs its editor element, which Try It With a Real Cart starts from.
+        ->and(sequenceEditorConfig($readOnlyPage))->toHaveKeys(['sequenceId', 'maxEmails', 'abandonedAfter'])
+        ->not->toHaveKey('starts')
+        ->not->toHaveKey('discountCodes')
+        ->not->toHaveKey('templates')
+        ->not->toHaveKey('testEmail')
+        ->and($readOnlyPage)->toContain('data-ac-cart-tester')
+        ->not->toContain('PRIVATE50');
+});
 
 it('shows each email’s saved Commerce code with its discount when it’s past the first 500 codes or in different letter case', function() {
     // A generated batch that sorts first fills the menu up to `SAVE10`, so `COMEBACK10` is the 501st code.
