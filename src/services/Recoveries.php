@@ -601,8 +601,13 @@ class Recoveries extends Component
         // as one that started after this cart's recovery ended, the cart that was bought keeps the credit.
         $credited = $row && $this->_settleRecovery(new Recovery($row), $order);
 
-        // The customer's account may have its own customer record, under the email it had when the cart was left.
-        $customerIds = array_filter([$customer?->id, $order->getCustomerId() ? $this->_getCustomerIdByUserId($order->getCustomerId()) : null]);
+        // Each email address used by the account can have a recovery within the attribution window.
+        $userId = $order->getCustomerId();
+        $customerIds = $userId ? (new Query())->select(['id'])->from([Table::CUSTOMERS])->where(['userId' => $userId])->column() : [];
+
+        if ($customer) {
+            $customerIds[] = $customer->id;
+        }
 
         // When the order can only credit one of these, the newest cart takes it, whichever of the customer's records
         // it's under. They come newest first.
@@ -1245,13 +1250,6 @@ class Recoveries extends Component
         }
 
         return true;
-    }
-
-    private function _getCustomerIdByUserId(int $userId): ?int
-    {
-        $id = (new Query())->select(['id'])->from([Table::CUSTOMERS])->where(['userId' => $userId])->scalar();
-
-        return $id ? (int)$id : null;
     }
 
     private function _wasContactedRecently(Customer $customer, Sequence $sequence, DateTime $now, Order $order): bool

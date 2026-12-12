@@ -863,6 +863,28 @@ it('credits an order to one recovery when it falls within two carts’ attributi
         ->and(attemptStatuses($second))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_CANCELLED, Attempt::STATUS_CANCELLED]);
 });
 
+it('credits the most recent recovery across all the addresses used by the account', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $user = Craft::$app->getUsers()->ensureUserByEmail('first.address@example.test');
+    $customers->getOrCreateCustomer($user->email, $user->id);
+    $user->email = 'middle.address@example.test';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $this->createCart($user->email, idleMinutes: 120);
+    engine()->run();
+    $middle = $customers->getCustomerByEmail($user->email);
+    $recovery = engine()->getRecoveriesByCustomerId($middle->id)[0];
+    expect(attemptStatuses($recovery)[0])->toBe(Attempt::STATUS_SENT);
+
+    $user->email = 'latest.address@example.test';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+    $order = $this->completeOrder($this->createCart($user->email, idleMinutes: 0));
+    $recovery = engine()->getRecoveryById($recovery->id);
+    expect($recovery->status)->toBe(Recovery::STATUS_RECOVERED)
+        ->and($recovery->recoveredOrderId)->toBe($order->id);
+});
+
 it('credits an order from a new cart to one recovery when the customer has two records in recovery', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('old.address@example.test', $this->createVariant(100), idleMinutes: 90);

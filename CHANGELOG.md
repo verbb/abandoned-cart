@@ -4,6 +4,7 @@
 
 ### Fixed
 - Fixed the upgrade from 4.x stopping, and leaving the site unavailable, when a reminder’s subject was longer than 255 characters. An upgrade that has already stopped for this reason finishes when it’s run again. Email subjects can now be any length.
+- Fixed an order not recovering a cart left under an earlier email address of the same account, when the customer had changed their account’s email address more than once.
 
 ## 5.1.0 - 2026-12-11
 
