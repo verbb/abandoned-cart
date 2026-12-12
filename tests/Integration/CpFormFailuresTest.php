@@ -3,14 +3,20 @@
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\CartsController;
 use verbb\abandonedcart\controllers\CustomersController;
+use verbb\abandonedcart\controllers\EmailsController;
 use verbb\abandonedcart\controllers\EmailTemplatesController;
 use verbb\abandonedcart\controllers\OverviewController;
 use verbb\abandonedcart\controllers\SequencesController;
 use verbb\abandonedcart\controllers\SystemStatusController;
 use verbb\abandonedcart\events\CustomerEvent;
+use verbb\abandonedcart\events\EmailEvent;
+use verbb\abandonedcart\events\EmailTemplateEvent;
 use verbb\abandonedcart\events\SequenceEvent;
 use verbb\abandonedcart\models\Attempt;
+use verbb\abandonedcart\models\EmailTemplate;
 use verbb\abandonedcart\services\Customers;
+use verbb\abandonedcart\services\Emails;
+use verbb\abandonedcart\services\EmailTemplates;
 use verbb\abandonedcart\services\Sequences;
 
 use craft\elements\User;
@@ -190,4 +196,39 @@ it('says Run Now was skipped while Commerce is disabled', function() {
     }
 
     expect($run)->toBe([null, 'Commerce isn’t enabled, so the run was skipped.']);
+});
+
+it('says an email wasn’t deleted, and a template isn’t the new default, when a handler stops the change', function() {
+    $emails = AbandonedCart::$plugin->getEmails();
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $email = AbandonedCart::$plugin->getSequences()->getFallbackSequence()->getEmails()[0];
+    $default = $templates->getDefaultTemplate();
+    $other = new EmailTemplate(['name' => 'Second Template', 'handle' => 'secondTemplate']);
+    expect($templates->saveTemplate($other))->toBeTrue();
+
+    $stopDelete = function(EmailEvent $event) {
+        $event->isValid = false;
+    };
+    $stopSave = function(EmailTemplateEvent $event) {
+        $event->isValid = false;
+    };
+    $emails->on(Emails::EVENT_BEFORE_DELETE_EMAIL, $stopDelete);
+    $templates->on(EmailTemplates::EVENT_BEFORE_SAVE_EMAIL_TEMPLATE, $stopSave);
+
+    try {
+        $delete = postPlainCpForm(fn() => new class('emails', AbandonedCart::$plugin) extends EmailsController {
+            use RecordsFailFlash;
+        }, 'actionDelete', ['id' => $email->id]);
+        $makeDefault = postPlainCpForm(fn() => new class('email-templates', AbandonedCart::$plugin) extends EmailTemplatesController {
+            use RecordsFailFlash;
+        }, 'actionMakeDefault', ['id' => $other->id]);
+    } finally {
+        $emails->off(Emails::EVENT_BEFORE_DELETE_EMAIL, $stopDelete);
+        $templates->off(EmailTemplates::EVENT_BEFORE_SAVE_EMAIL_TEMPLATE, $stopSave);
+    }
+
+    expect($delete)->toBe([null, 'Couldn’t delete email.'])
+        ->and($emails->getEmailById($email->id))->not->toBeNull()
+        ->and($makeDefault)->toBe([null, 'Couldn’t save email template.'])
+        ->and($templates->getDefaultTemplate()->id)->toBe($default->id);
 });

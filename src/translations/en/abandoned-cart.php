@@ -164,6 +164,7 @@ return [
   'Copy {label}' => 'Copy {label}',
   'Couldn’t create the sequence: {error}' => 'Couldn’t create the sequence: {error}',
   'Couldn’t delete customer.' => 'Couldn’t delete customer.',
+  'Couldn’t delete email.' => 'Couldn’t delete email.',
   'Couldn’t delete email template.' => 'Couldn’t delete email template.',
   'Couldn’t delete preset.' => 'Couldn’t delete preset.',
   'Couldn’t delete sequence.' => 'Couldn’t delete sequence.',

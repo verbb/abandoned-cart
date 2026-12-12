@@ -81,7 +81,7 @@ class EmailTemplatesController extends BaseAdminController
         return $this->asModelSuccess($template, Craft::t('abandoned-cart', 'Email template saved.'), 'template');
     }
 
-    public function actionMakeDefault(): Response
+    public function actionMakeDefault(): ?Response
     {
         $this->requirePostRequest();
 
@@ -93,7 +93,10 @@ class EmailTemplatesController extends BaseAdminController
         }
 
         $template->isDefault = true;
-        $templates->saveTemplate($template);
+
+        if (!$templates->saveTemplate($template)) {
+            return $this->asFailure($template->getFirstError('isDefault') ?? Craft::t('abandoned-cart', 'Couldn’t save email template.'));
+        }
 
         return $this->asSuccess(Craft::t('abandoned-cart', '“{name}” is now the default template.', ['name' => $template->name]));
     }

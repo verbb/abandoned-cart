@@ -61,12 +61,15 @@ class EmailsController extends BaseCpController
         return $this->asSuccess(Craft::t('abandoned-cart', 'Email saved.'), ['email' => $this->_serialize($email)]);
     }
 
-    public function actionDelete(): Response
+    public function actionDelete(): ?Response
     {
         $this->requirePostRequest();
 
         $email = $this->_getEmail((int)$this->request->getRequiredBodyParam('id'));
-        AbandonedCart::$plugin->getEmails()->deleteEmail($email);
+
+        if (!AbandonedCart::$plugin->getEmails()->deleteEmail($email)) {
+            return $this->asFailure(Craft::t('abandoned-cart', 'Couldn’t delete email.'));
+        }
 
         return $this->asSuccess(Craft::t('abandoned-cart', 'Email deleted.'));
     }
