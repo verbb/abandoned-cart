@@ -91,6 +91,16 @@ class Preset extends Model
             if (trim((string)($email['subject'] ?? '')) === '') {
                 $this->addError($attribute, Craft::t('abandoned-cart', 'Email {number} needs a subject.', ['number' => $index + 1]));
             }
+
+            // The copy has to fit an email too, or no sequence can be created from the preset.
+            $copy = new Email();
+            $copy->setAttributes($email);
+
+            if (!$copy->validate(['previewText', 'heading', 'buttonLabel', 'discountCode'])) {
+                foreach ($copy->getFirstErrors() as $error) {
+                    $this->addError($attribute, Craft::t('abandoned-cart', 'Email {number}: {error}', ['number' => $index + 1, 'error' => $error]));
+                }
+            }
         }
     }
 

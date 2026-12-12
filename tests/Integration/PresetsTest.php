@@ -141,3 +141,26 @@ it('says the discount preset’s code is applied when the customer returns', fun
         ->and($last['previewText'])->not->toContain('at checkout')
         ->and($last['message'])->toContain('applied');
 });
+
+it('doesn’t save a preset with email copy too long for a sequence, but still lists one already saved', function() {
+    $presets = AbandonedCart::$plugin->getPresets();
+    $preset = new Preset(['name' => 'Long Copy', 'handle' => 'longCopy', 'emails' => [
+        ['subject' => 'Your cart is saved', 'heading' => str_repeat('a', 255)],
+        ['subject' => str_repeat('Your cart is saved. ', 20), 'previewText' => str_repeat('a', 256)],
+    ]]);
+
+    expect($presets->savePreset($preset))->toBeFalse()
+        ->and($preset->getErrors('emails'))->toBe(['Email 2: Preview Text should contain at most 255 characters.']);
+
+    $listed = new Presets();
+    $listed->on(Presets::EVENT_REGISTER_PRESETS, function(RegisterPresetsEvent $event) use ($preset) {
+        $event->presets[] = $preset->getConfig();
+    });
+
+    expect(array_map(fn(Preset $item) => $item->handle, $listed->getAllPresets()))->toContain('longCopy');
+
+    $emails = $preset->emails;
+    $emails[1]['previewText'] = str_repeat('a', 255);
+    $preset->emails = $emails;
+    expect($presets->savePreset($preset))->toBeTrue();
+});

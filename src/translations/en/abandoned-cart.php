@@ -266,6 +266,7 @@ return [
   'Email Templates' => 'Email Templates',
   'Email template saved.' => 'Email template saved.',
   'Email {number}' => 'Email {number}',
+  'Email {number}: {error}' => 'Email {number}: {error}',
   'Email {number} needs a subject.' => 'Email {number} needs a subject.',
   'Email {number} uses the default template, because there’s no “{handle}” template.' => 'Email {number} uses the default template, because there’s no “{handle}” template.',
   'Email {position}' => 'Email {position}',
