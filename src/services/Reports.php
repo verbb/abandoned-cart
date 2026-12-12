@@ -685,14 +685,6 @@ class Reports extends Component
      */
     public function getDailyRevenue(DateTime $start, DateTime $end): array
     {
-        $rows = (new Query())
-            ->select(['recoveredAt', 'orderTotal'])
-            ->from([Table::RECOVERIES])
-            ->where(['status' => Recovery::STATUS_RECOVERED])
-            ->andWhere(['>=', 'recoveredAt', Db::prepareDateForDb($start)])
-            ->andWhere(['<', 'recoveredAt', Db::prepareDateForDb($end)])
-            ->all();
-
         $timezone = new \DateTimeZone(\Craft::$app->getTimeZone());
         $days = [];
 
@@ -700,11 +692,32 @@ class Reports extends Component
             $days[$day->format('Y-m-d')] = 0.0;
         }
 
-        foreach ($rows as $row) {
-            $key = \craft\helpers\DateTimeHelper::toDateTime($row['recoveredAt'])->setTimezone($timezone)->format('Y-m-d');
+        if ($start >= $end) {
+            return $days;
+        }
 
-            if (isset($days[$key])) {
-                $days[$key] += (float)$row['orderTotal'];
+        // Group by local day using the PHP timezone offsets, including clock changes on servers without SQL timezone tables.
+        $until = $end->getTimestamp();
+        $segments = $timezone->getTransitions($start->getTimestamp(), $until) ?: [
+            ['ts' => $start->getTimestamp(), 'offset' => $timezone->getOffset($start)],
+        ];
+
+        foreach ($segments as $index => $segment) {
+            $offset = (int)$segment['offset'];
+            $dayExpression = new Expression("DATE([[recoveredAt]] + INTERVAL '$offset' SECOND)");
+            $totals = (new Query())
+                ->select(['day' => $dayExpression, 'total' => 'SUM([[orderTotal]])'])
+                ->from([Table::RECOVERIES])
+                ->where(['status' => Recovery::STATUS_RECOVERED])
+                ->andWhere(['>=', 'recoveredAt', gmdate('Y-m-d H:i:s', $segment['ts'])])
+                ->andWhere(['<', 'recoveredAt', gmdate('Y-m-d H:i:s', $segments[$index + 1]['ts'] ?? $until)])
+                ->groupBy([$dayExpression])
+                ->pairs();
+
+            foreach ($totals as $date => $total) {
+                if (isset($days[$date])) {
+                    $days[$date] += (float)$total;
+                }
             }
         }
 

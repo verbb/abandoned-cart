@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- Improved how quickly the Overview loads on stores with many sequences.
+- Improved how quickly the Overview loads on stores with many sequences, or a long history of recovered carts.
 
 ### Fixed
 - Fixed the upgrade from 4.x stopping, and leaving the site unavailable, when a reminder’s subject was longer than 255 characters. An upgrade that has already stopped for this reason finishes when it’s run again. Email subjects can now be any length.

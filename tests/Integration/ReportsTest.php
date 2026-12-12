@@ -500,6 +500,54 @@ it('shows the order’s email on the page of a cart whose customer a module refu
         ->and($html)->toContain('refused.page@<wbr>example.test');
 });
 
+it('totals each local day of recovered revenue as adding up the orders does, across clock changes', function(string $timezone, string $from, string $to) {
+    $app = Craft::$app;
+    $db = $app->getDb();
+    $original = $app->getTimeZone();
+    $app->setTimeZone($timezone);
+
+    try {
+        $db->createCommand()->insert(verbb\abandonedcart\db\Table::CUSTOMERS, ['email' => 'daily.revenue@example.test', 'status' => 'active'])->execute();
+        $customerId = (int)$db->getLastInsertID();
+        $zone = new DateTimeZone($timezone);
+        $start = new DateTime($from, $zone);
+        $end = new DateTime($to, $zone);
+        $expected = [];
+
+        for ($day = clone $start; $day < $end; $day->modify('+1 day')) {
+            $expected[$day->format('Y-m-d')] = 0.0;
+        }
+
+        // An order every 25 minutes, from just before the period to just after it.
+        for ($time = $start->getTimestamp() - 3600, $i = 1; $time < $end->getTimestamp() + 3600; $time += 1500, $i++) {
+            $total = $i + 0.25;
+            $rows[] = [$customerId, Recovery::STATUS_RECOVERED, $total, 'USD', 60, $at = gmdate('Y-m-d H:i:s', $time), $at, $at];
+
+            if ($time >= $start->getTimestamp() && $time < $end->getTimestamp()) {
+                $expected[(new DateTime('@' . $time))->setTimezone($zone)->format('Y-m-d')] += $total;
+            }
+        }
+
+        $db->createCommand()->batchInsert(verbb\abandonedcart\db\Table::RECOVERIES, ['customerId', 'status', 'orderTotal', 'currency', 'attributionWindowMinutes', 'abandonedAt', 'recoveredAt', 'expiresAt'], $rows)->execute();
+        $daily = null;
+        $statements = reportStatements(function() use (&$daily, $start, $end) {
+            $daily = AbandonedCart::$plugin->getReports()->getDailyRevenue($start, $end);
+        });
+    } finally {
+        $app->setTimeZone($original);
+    }
+
+    expect($daily)->toEqual($expected)
+        ->and(array_keys($daily))->toBe(array_keys($expected))
+        ->and(implode(' ', $statements))->toContain('SUM(');
+})->with([
+    'no clock changes, with a half-hour offset' => ['Asia/Kolkata', '2026-03-01', '2026-03-05'],
+    'clocks go back' => ['Australia/Melbourne', '2026-04-03', '2026-04-07'],
+    'clocks go forward' => ['America/New_York', '2026-03-06', '2026-03-10'],
+    'clocks change by half an hour' => ['Australia/Lord_Howe', '2026-10-02', '2026-10-06'],
+    'UTC' => ['UTC', '2026-06-01', '2026-06-03'],
+]);
+
 it('shows each email’s results on the Overview without more queries for more sequences', function() {
     $sequences = AbandonedCart::$plugin->getSequences();
     $this->turnOn($sequences->getFallbackSequence());
