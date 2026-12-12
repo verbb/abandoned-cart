@@ -277,7 +277,7 @@ class SequencesController extends BaseCpController
 
         $plugin = AbandonedCart::$plugin;
         $sequence = $plugin->getSequences()->getSequenceById((int)$this->request->getRequiredParam('sequenceId'));
-        $order = Order::find()->id((int)$this->request->getRequiredParam('orderId'))->status(null)->one();
+        $order = $this->findPickableCarts()->id((int)$this->request->getRequiredParam('orderId'))->one();
 
         if (!$sequence || !$order) {
             throw new NotFoundHttpException('Sequence or cart not found');
@@ -323,17 +323,13 @@ class SequencesController extends BaseCpController
         $this->requireAcceptsJson();
 
         $search = trim((string)$this->request->getParam('search', ''));
-        $query = Order::find()
-            ->isCompleted(false)
-            ->hasLineItems(true)
-            ->email(':notempty:')
-            ->status(null)
+        $query = $this->findPickableCarts()
             ->orderBy(['elements.dateUpdated' => SORT_DESC])
             ->limit(25);
 
         // The real-cart pickers search as the user types, so any incomplete cart can be found, not just the 25 most
         // recently changed. A search matches part of the customer's email or the start of the order number, which is
-        // how the control panel shows a cart (its short number). `email()` above already joins the users table.
+        // how the control panel shows a cart (its short number). The query's `email()` already joins the users table.
         if ($search !== '') {
             $condition = ['or', Db::parseParam('users.email', '*' . Db::escapeParam($search) . '*', '=', true)];
 

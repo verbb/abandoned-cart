@@ -110,8 +110,10 @@ class EmailsController extends BaseCpController
             return $this->asFailure(Craft::t('abandoned-cart', 'Enter a valid email address to send the test to.'));
         }
 
+        $order = $this->_getOrder();
+
         try {
-            $sent = AbandonedCart::$plugin->getAttempts()->sendTest($email, $to, $this->_getOrder());
+            $sent = AbandonedCart::$plugin->getAttempts()->sendTest($email, $to, $order);
         } catch (Throwable $e) {
             return $this->asFailure(Craft::t('abandoned-cart', 'The test couldn’t be sent: {error}', ['error' => $e->getMessage()]));
         }
@@ -166,7 +168,17 @@ class EmailsController extends BaseCpController
     {
         $orderId = (int)$this->request->getBodyParam('orderId');
 
-        return $orderId ? Order::find()->id($orderId)->status(null)->one() : null;
+        if (!$orderId) {
+            return null;
+        }
+
+        $order = $this->findPickableCarts()->id($orderId)->one();
+
+        if (!$order) {
+            throw new NotFoundHttpException('Cart not found');
+        }
+
+        return $order;
     }
 
     private function _serialize(Email $email): array

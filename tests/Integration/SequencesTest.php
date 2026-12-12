@@ -36,6 +36,8 @@ use craft\commerce\models\ProductType;
 use craft\commerce\models\ProductTypeSite;
 use craft\commerce\Plugin as Commerce;
 
+use yii\web\NotFoundHttpException;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 function saveSequence(array $attributes = []): Sequence
@@ -246,6 +248,17 @@ function versionCount(Sequence $sequence): int
 {
     return (int)(new Query())->from(Table::SEQUENCE_VERSIONS)->where(['sequenceId' => $sequence->id])->count();
 }
+
+it('only tries a sequence with a cart the picker offers', function() {
+    $sequence = saveSequence();
+    $cart = $this->createCart('browsing@example.test');
+
+    expect(tryRealCart($sequence, $cart))->toHaveKey('matches');
+
+    $completed = $this->completeOrder($cart);
+
+    expect(fn() => tryRealCart($sequence, $completed))->toThrow(NotFoundHttpException::class);
+});
 
 it('generates a unique hidden handle and places new sequences above the default sequence', function() {
     $first = saveSequence();

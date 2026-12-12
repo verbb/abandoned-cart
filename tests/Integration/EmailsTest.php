@@ -17,6 +17,8 @@ use craft\web\Response;
 use craft\web\View;
 use craft\web\TemplateResponseBehavior;
 
+use yii\web\NotFoundHttpException;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 function sequenceWithEmails(array $subjects): Sequence
@@ -209,4 +211,30 @@ it('only offers to add emails between others while a sequence has room', functio
     // Three between buttons and the end button, then four between buttons and the end button.
     expect($four)->toBe([false, false, false, false])
         ->and($five)->toBe([true, true, true, true, true]);
+});
+
+it('previews and tests an email with any cart the picker offers, and no other order', function() {
+    $email = sequenceWithEmails(['{email}'])->getEmails()[0];
+    $controller = fn() => new EmailsController('emails', AbandonedCart::$plugin);
+    $preview = fn(?int $orderId) => asSequenceEditor(fn() => $controller()->actionPreview(), ['id' => $email->id, 'orderId' => $orderId]);
+    $sendTest = fn(?int $orderId) => asSequenceEditor(fn() => $controller()->actionSendTest(), ['id' => $email->id, 'orderId' => $orderId, 'to' => 'staff@example.test']);
+
+    $cart = $this->createCart('browsing@example.test');
+    $completed = $this->completeOrder($this->createCart('bought@example.test'));
+    $empty = $this->createCart('empty@example.test');
+    $empty->setLineItems([]);
+
+    expect(Craft::$app->getElements()->saveElement($empty, false))->toBeTrue()
+        ->and($preview($cart->id)->data['subject'])->toBe('browsing@example.test')
+        ->and($preview(null)->data['subject'])->not->toBe('browsing@example.test')
+        ->and($sendTest($cart->id)->getStatusCode())->toBe(200);
+
+    $sent = $this->sentMailCount();
+
+    foreach ([$completed->id, $empty->id, 999999999] as $orderId) {
+        expect(fn() => $preview($orderId))->toThrow(NotFoundHttpException::class, 'Cart not found')
+            ->and(fn() => $sendTest($orderId))->toThrow(NotFoundHttpException::class, 'Cart not found');
+    }
+
+    expect($this->sentMailCount())->toBe($sent);
 });
