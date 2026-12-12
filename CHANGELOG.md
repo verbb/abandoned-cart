@@ -11,6 +11,7 @@
 - Fixed a customer being emailed about another cart before their Contact Limit had passed, when Keep History For was shorter than the Contact Limit and had removed the record of their last email. A recovery that sent an email is now kept until the longest Contact Limit has passed.
 - Fixed sequence presets saving with preview text, a heading, a button label or a discount code too long for an email, which stopped a sequence being created from the preset.
 - Fixed deleting an email, and Make Default for an email template, reporting success when a plugin or module had stopped the change.
+- Fixed a JavaScript error when opening a sequence preset where admin changes are off.
 
 ## 5.1.0 - 2026-12-11
 

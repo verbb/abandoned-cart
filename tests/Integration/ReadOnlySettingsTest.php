@@ -89,10 +89,15 @@ it('shows the Email Templates and Sequence Presets editors read-only, without a 
 
     expect($pages['email template'])->toContain($template->name)
         ->and($pages['preset'])->toContain('Read Only Preset')
-        ->and($pages['preset'])->toContain('Still thinking it over?');
+        ->and($pages['preset'])->toContain('Still thinking it over?')
+        // The page's script only looks for the add and remove buttons in an editor it can edit.
+        ->and($pages['preset'])->not->toContain('data-ac-preset-emails');
 
     // Where admin changes are allowed, both editors still save as before.
-    foreach ($render(true) as $html) {
+    $editable = $render(true);
+    expect($editable['preset'])->toContain('data-ac-preset-emails');
+
+    foreach ($editable as $html) {
         expect($html)->toContain('id="main-form"')
             ->and($html)->toContain('name="action"')
             ->and($html)->not->toContain('Changes to these settings aren’t permitted in this environment.');

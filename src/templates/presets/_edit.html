@@ -151,7 +151,7 @@
         {% endif %}
     </div>
 
-    <div class="ac-preset-emails" data-ac-preset-emails data-max="{{ maxEmails }}">
+    <div class="ac-preset-emails"{% if not readOnly %} data-ac-preset-emails data-max="{{ maxEmails }}"{% endif %}>
         {% for email in preset.emails %}
             {{ _self.emailBlock(loop.index0, email, loop.index, templateOptions, readOnly) }}
         {% endfor %}
