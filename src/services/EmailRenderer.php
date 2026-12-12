@@ -332,11 +332,20 @@ class EmailRenderer extends Component
 
     private function _renderText(string $text, array $tokens, ?Order $order): string
     {
-        $text = AbandonedCart::$plugin->getTemplates()->renderTokens($text, $tokens);
+        $templates = AbandonedCart::$plugin->getTemplates();
 
-        // Subjects carried over from 4.x can contain Twig, which renders sandboxed.
+        // Subjects carried over from 4.x can contain Twig, which renders sandboxed. Check the text as written, and pass
+        // token values to Twig as variables, so only the text staff wrote is ever rendered.
         if (str_contains($text, '{{') || str_contains($text, '{%')) {
-            $text = AbandonedCart::$plugin->getTemplates()->renderSandboxedString($text, ['order' => $order]);
+            $references = [];
+
+            foreach (array_keys($tokens) as $token) {
+                $references[$token] = '{{ _tokens.' . $token . ' }}';
+            }
+
+            $text = $templates->renderSandboxedString($templates->renderTokens($text, $references), ['order' => $order, '_tokens' => $tokens]);
+        } else {
+            $text = $templates->renderTokens($text, $tokens);
         }
 
         return trim(StringHelper::collapseWhitespace($text));

@@ -93,7 +93,7 @@ Deleting any other template is safe. The emails that used it fall back to the de
 
 ## Twig in Subjects and Preview Text
 
-This section is for developers. A subject or preview text that contains `{{` or `{%` is also rendered as Twig, in a restricted sandbox, with the Commerce order available as `order`. Tokens are replaced first. This is mainly useful for translating a subject on a store that sells in several languages:
+This section is for developers. A subject or preview text that contains `{{` or `{%` is also rendered as Twig, in a restricted sandbox, with the Commerce order available as `order`. Tokens work alongside Twig, but not inside a Twig tag. This is mainly useful for translating a subject on a store that sells in several languages:
 
 ```twig
 {{ 'Your cart is waiting' | t('site') }}

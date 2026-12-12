@@ -192,6 +192,32 @@ it('renders Twig carried over in 4.x subjects inside the sandbox', function() {
     expect($rendered->subject)->toBe('Still deciding, FRIEND?');
 });
 
+it('keeps Twig in a customer’s name as text in the subject and preview text', function(string $text, string $expected) {
+    $cart = CartSummary::sample();
+    $cart->firstName = '{{ "marker" | upper }}';
+    $cart->lastName = '{% if true %}marker{% endif %}';
+
+    $rendered = renderEmail(['subject' => $text, 'previewText' => $text], $cart);
+
+    expect($rendered->subject)->toBe($expected)
+        ->and($rendered->previewText)->toBe($expected);
+})->with([
+    'tokens only' => ['{firstName} {lastName}, your cart is saved', '{{ "marker" | upper }} {% if true %}marker{% endif %}, your cart is saved'],
+    'tokens beside Twig' => ['{{ "still" | upper }} deciding, {firstName}?', 'STILL deciding, {{ "marker" | upper }}?'],
+    'tokens inside a Twig block' => ['{% if true %}Hi {firstName}{% endif %}', 'Hi {{ "marker" | upper }}'],
+]);
+
+it('replaces tokens beside and between Twig tags, and leaves token-like text inside a tag as written', function() {
+    $rendered = renderEmail([
+        'subject' => '{% set greeting %}Hi {firstName}{% endset %}{{ greeting | upper }}, {itemCount} items{unknown}',
+        'previewText' => '{{ "For {firstName}" }} at {storeName}',
+    ]);
+
+    expect($rendered->subject)->toBe('HI AMELIA, 3 items')
+        ->and($rendered->previewText)->toStartWith('For {firstName} at ')
+        ->and($rendered->previewText)->not->toContain('{storeName}');
+});
+
 it('keeps a plain message with a "<" as plain text, with its paragraphs', function() {
     $rendered = renderEmail(['message' => "We <3 our customers, {firstName}.\n\nOrders <\$50 ship free.\n\nQuestions? Email <help@shop.test>.\nThanks"]);
 
