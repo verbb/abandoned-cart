@@ -222,6 +222,15 @@ it('renders a message that holds markup as HTML', function() {
     expect($rendered->html)->toContain("<p>Hi Amelia,</p>\n<p>Your <strong>cart</strong> is still waiting.<br>See you soon.</p>");
 });
 
+it('keeps the destination of an image button in plain text', function() {
+    $renderer = AbandonedCart::$plugin->getEmailRenderer();
+    $url = 'https://shop.test/recover/abc';
+    expect($renderer->htmlToText('<a href="' . $url . '"><img src="button.png" alt="Return to cart"></a>'))->toBe($url)
+        ->and($renderer->htmlToText('<a href="' . $url . '"><img src="button.png"></a>'))->toBe($url)
+        ->and($renderer->htmlToText('<a href="#top"><img src="up.png" alt="Top"></a>'))->toBe('')
+        ->and($renderer->htmlToText('<a href="' . $url . '">Return to cart</a>'))->toBe('Return to cart (' . $url . ')');
+});
+
 it('keeps text after a "<" when converting HTML to plain text', function() {
     $path = Craft::$app->getPath()->getSiteTemplatesPath() . '/_emails/html-only.twig';
     @mkdir(dirname($path), 0775, true);

@@ -238,6 +238,11 @@ class EmailRenderer extends Component
             $label = trim(strip_tags($match[3]));
             $url = html_entity_decode($match[2]);
 
+            // An image button has no text after its markup is stripped. Keep its destination in the plain text email.
+            if ($label === '' && !str_starts_with($url, '#') && preg_match('/<img\b/i', $match[3])) {
+                return $url;
+            }
+
             return $label && $label !== $url && !str_starts_with($url, '#') ? "{$label} ({$url})" : $label;
         }, $html) ?? $html;
         $html = preg_replace('#<br\s*/?>#i', "\n", $html) ?? $html;
