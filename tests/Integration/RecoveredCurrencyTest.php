@@ -96,4 +96,9 @@ it('shows a recovered amount in the currency of the order that recovered the car
         ->and($cartPage)->toContain($formatter->asCurrency(158, 'USD'))
         ->and($recent[0] ?? '')->toContain($euros)
         ->and($recent[0] ?? '')->not->toContain($dollars);
+
+    expect(Craft::$app->getElements()->deleteElement($euroOrder))->toBeTrue();
+    $cartPage = recoveredCurrencyPage($admin, fn() => (new CartsController('carts', AbandonedCart::$plugin))->actionView($recovery->id));
+    expect($cartPage)->toContain('Recovered ' . $euros)
+        ->and($cartPage)->not->toContain('View Order');
 });

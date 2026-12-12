@@ -11,6 +11,7 @@ use verbb\abandonedcart\services\Activities;
 use verbb\abandonedcart\services\Runs;
 
 use Craft;
+use craft\db\Query;
 use craft\helpers\AdminTable;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\UrlHelper;
@@ -25,6 +26,7 @@ use yii\web\Response;
 use DateInterval;
 use DateTime;
 
+use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\elements\Order;
 
 class CartsController extends BaseCpController
@@ -173,6 +175,14 @@ class CartsController extends BaseCpController
         }
 
         $order = $recovery->getOrder();
+        $recoveredOrder = $recovery->recoveredOrderId === $recovery->orderId ? $order : $recovery->getRecoveredOrder();
+        $orderCurrency = $recoveredOrder?->currency;
+
+        // A trashed order retains its currency in Commerce even though its control panel link is gone.
+        if (!$recoveredOrder && $recovery->recoveredOrderId) {
+            $orderCurrency = (new Query())->select(['currency'])->from([CommerceTable::ORDERS])->where(['id' => $recovery->recoveredOrderId])->scalar() ?: null;
+        }
+
         $attempts = $recovery->getAttempts();
         $activities = $plugin->getActivities()->getActivitiesByRecoveryId($recovery->id);
         $customer = $recovery->getCustomer();
@@ -197,7 +207,8 @@ class CartsController extends BaseCpController
         return $this->renderTemplate('abandoned-cart/carts/_view', [
             'recovery' => $recovery,
             'order' => $order,
-            'recoveredOrder' => $recovery->recoveredOrderId === $recovery->orderId ? $order : $recovery->getRecoveredOrder(),
+            'recoveredOrder' => $recoveredOrder,
+            'orderCurrency' => $orderCurrency,
             'cart' => $order ? CartSummary::fromOrder($order) : null,
             'attempts' => $attempts,
             'nextAttempt' => $nextAttempt,
