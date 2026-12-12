@@ -441,6 +441,38 @@ it('applies the contact limit to a new cart after the emailed cart was permanent
         ->and($nextSequenceAt)->toBeInstanceOf(DateTime::class);
 });
 
+it('keeps an old recovery while its delivery still counts towards another cart’s contact limit', function() {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $settings->historyRetentionDays = 30;
+    $settings->contactLimitMinutes = 7 * 1440;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $sequence = $this->turnOn($sequences->getFallbackSequence(), '-70 days');
+    $sequence->contactLimitMinutes = 60 * 1440;
+    $sequence->recoveryWindowMinutes = 35 * 1440;
+    $sequences->saveSequence($sequence);
+
+    // The scheduler caught up on a cart left 61 days ago and delivered its first email 31 days ago.
+    $order = $this->createCart('history.contact@example.test', idleMinutes: 61 * 1440);
+    engine()->run(new DateTime('-31 days'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('history.contact@example.test');
+    $first = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    expect($first->getAttempts()[0]->status)->toBe(Attempt::STATUS_SENT);
+    Craft::$app->getElements()->deleteElement($order, true);
+    engine()->run(new DateTime('-20 days'));
+
+    engine()->purgeHistory();
+    $second = $this->createCart('history.contact@example.test');
+    $summary = engine()->run();
+    $skip = (new craft\db\Query())->select(['reason'])->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $second->id])->scalar();
+    expect($summary['sent'])->toBe(0)->and($skip)->toBe(SkippedCart::REASON_CONTACT_LIMIT);
+
+    // Once every configured limit has elapsed, the normal purge removes the old recovery.
+    $sequence->contactLimitMinutes = 20 * 1440;
+    $sequences->saveSequence($sequence);
+    engine()->purgeHistory();
+    expect(engine()->getRecoveryById($first->id))->toBeNull();
+});
+
 it('ends recoveries once their recovery period is over', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-30 days');
     $sequence->recoveryWindowMinutes = 120;

@@ -890,10 +890,20 @@ class Recoveries extends Component
 
         // discover() only knows a cart was stopped, skipped or taken over while its record exists, so records are kept
         // while an unchanged cart is still within a sequence's reach. Switched-off sequences count, as they can be switched back on.
-        $reach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), AbandonedCart::$plugin->getSequences()->getAllSequences()) ?: [0]);
+        $sequences = AbandonedCart::$plugin->getSequences()->getAllSequences();
+        $reach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), $sequences) ?: [0]);
         $cutoff = Db::prepareDateForDb(min($cutoff, (clone $now)->sub(new DateInterval('PT' . $reach . 'M'))));
 
-        Db::delete(Table::RECOVERIES, ['and', ['not', ['status' => Recovery::STATUS_ACTIVE]], ['<', 'abandonedAt', $cutoff]]);
+        // Deleting a recovery also deletes its sent attempts. A new cart can enter a different sequence, so a
+        // delivery still within any configured Contact Limit must survive even when its cart no longer exists.
+        $contactMinutes = max([AbandonedCart::$plugin->getSettings()->contactLimitMinutes, ...array_map(static fn(Sequence $sequence): int => $sequence->getContactLimitMinutes(), $sequences)]);
+        $recentlySent = (new Query())
+            ->select(['recoveryId'])
+            ->from(Table::ATTEMPTS)
+            ->where(['status' => Attempt::STATUS_SENT])
+            ->andWhere(['>=', 'sentAt', Db::prepareDateForDb((clone $now)->sub(new DateInterval('PT' . $contactMinutes . 'M')))]);
+
+        Db::delete(Table::RECOVERIES, ['and', ['not', ['status' => Recovery::STATUS_ACTIVE]], ['<', 'abandonedAt', $cutoff], ['not in', 'id', $recentlySent]]);
         Db::delete(Table::SKIPPED_CARTS, ['<', 'abandonedAt', $cutoff]);
         AbandonedCart::$plugin->getRuns()->purge();
     }

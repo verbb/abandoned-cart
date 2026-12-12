@@ -8,6 +8,7 @@
 - Fixed a recovered cart’s page showing the order’s amount in the wrong currency, when the order was in another currency and had since been deleted from Commerce’s Orders screen.
 - Fixed the Abandoned Carts tab on a user’s account showing the status and carts for their old email address after they changed it.
 - Fixed the plain text version of a recovery email leaving out the link of an image button, which could leave it with no link back to the cart.
+- Fixed a customer being emailed about another cart before their Contact Limit had passed, when Keep History For was shorter than the Contact Limit and had removed the record of their last email. A recovery that sent an email is now kept until the longest Contact Limit has passed.
 
 ## 5.1.0 - 2026-12-11
 
