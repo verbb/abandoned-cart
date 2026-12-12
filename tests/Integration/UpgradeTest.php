@@ -812,7 +812,16 @@ it('imports the 4.x history once when the upgrade is run again after stopping pa
         $projectConfig->set('plugins.abandoned-cart.settings', $legacySettings);
         $projectConfig->muteEvents = false;
 
+        $sequenceAlreadyConverted = $db->tableExists(Table::SEQUENCES) && AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+        $savesOnRetry = 0;
+        AbandonedCart::$plugin->getEmails()->on(verbb\abandonedcart\services\Emails::EVENT_BEFORE_SAVE_EMAIL, function() use (&$savesOnRetry) {
+            $savesOnRetry++;
+        });
         upgradeToFive();
+
+        if ($sequenceAlreadyConverted) {
+            expect($savesOnRetry)->toBe(0);
+        }
 
         $recoveries = (new Query())->select(['orderId', 'count' => 'COUNT(*)'])->from(Table::RECOVERIES)->groupBy(['orderId'])->pairs();
         $templateUids = (new Query())->select(['uid'])->from(Table::EMAIL_TEMPLATES)->column();
@@ -1108,6 +1117,75 @@ it('links the 4.x reminder templates on an environment that receives the upgrade
             ->and($plugin->getEmailTemplates()->getAllTemplates())->toHaveCount(2);
     } finally {
         $setIncomingConfig(null);
+        restoreFreshInstall([]);
+    }
+});
+
+it('preserves and delivers long 4.x reminder subjects, including their Twig', function() {
+    $orders = [];
+    $firstPrefix = str_repeat('Your first cart reminder. ', 12);
+    $secondPrefix = str_repeat('Your final cart reminder. ', 12);
+    $subjects = [$firstPrefix . 'Order {{ order.id }}', $secondPrefix . 'Order {{ order.id }}'];
+
+    try {
+        rebuildLegacyInstall([
+            'firstReminderSubject' => $subjects[0],
+            'secondReminderSubject' => $subjects[1],
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 2,
+        ], true);
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $sequence = $this->turnOn($plugin->getSequences()->getFallbackSequence());
+        expect(array_map(fn($email) => $email->subject, $sequence->getEmails()))->toBe($subjects);
+
+        $orders[] = $order = $this->createCart('long.subject@example.test', idleMinutes: 90);
+        $before = $this->sentMailCount();
+        $plugin->getRecoveries()->run();
+        $plugin->getRecoveries()->run(new DateTime('+2 hours'));
+        $attempts = recoveryForOrder($order)->getAttempts();
+        expect($this->sentMailCount())->toBe($before + 2)
+            ->and(array_map(fn($attempt) => $attempt->status, $attempts))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT])
+            ->and(array_map(fn($attempt) => $attempt->subject, $attempts))->toBe([$firstPrefix . 'Order ' . $order->id, $secondPrefix . 'Order ' . $order->id]);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
+it('rolls back the first email when a listener stops the second during conversion', function() {
+    $plugin = AbandonedCart::$plugin;
+    $first = str_repeat('Your first cart reminder. ', 12) . 'Order {{ order.id }}';
+    $second = str_repeat('Your last cart reminder. ', 12) . 'Order {{ order.id }}';
+    $footer = ' [module footer]';
+    $firstTransaction = null;
+    $interrupt = true;
+    rebuildLegacyInstall(['firstReminderSubject' => $first, 'secondReminderSubject' => $second], true);
+    $handler = function($event) use ($first, $second, $footer, &$firstTransaction, &$interrupt) {
+        if ($event->email->subject === $first) {
+            $firstTransaction ??= Craft::$app->getDb()->getMasterPdo()->inTransaction();
+            $event->email->message .= $footer;
+        }
+        if ($event->email->subject === $second && $interrupt) {
+            throw new RuntimeException('Simulated module interruption at email two');
+        }
+    };
+    $class = verbb\abandonedcart\services\Emails::class;
+    $name = $class::EVENT_BEFORE_SAVE_EMAIL;
+    Event::on($class, $name, $handler);
+    try {
+        expect(fn() => upgradeToFive())->toThrow(MigrationException::class);
+        startRequestAfterFailedUpdate();
+        $existing = Craft::$app->getDb()->tableExists(Table::SEQUENCES) ? $plugin->getSequences()->getFallbackSequence() : null;
+        $footersAfterFailure = $existing ? substr_count((string)$existing->getEmails()[0]->message, $footer) : 0;
+        $interrupt = false;
+        upgradeToFive();
+        $emails = $plugin->getSequences()->getFallbackSequence()->getEmails();
+        $footersAfterRetry = substr_count((string)$emails[0]->message, $footer);
+        $subjectsMatch = array_map(fn($email) => $email->subject, $emails) === [$first, $second];
+        expect($firstTransaction)->toBeTrue()->and($footersAfterFailure)->toBe(0)->and($footersAfterRetry)->toBe(1)->and($subjectsMatch)->toBeTrue();
+    } finally {
+        Event::off($class, $name, $handler);
         restoreFreshInstall([]);
     }
 });

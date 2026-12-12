@@ -525,7 +525,7 @@ class Attempts extends Component
             Db::update(Table::ATTEMPTS, [
                 'status' => Attempt::STATUS_SENT,
                 'sentAt' => Db::prepareDateForDb($now),
-                'subject' => mb_substr((string)$rendered?->subject, 0, 255),
+                'subject' => $rendered->subject,
                 // What the email showed, so its link applies the same code after the email changes.
                 'discountCode' => $email->discountCode ?: null,
                 'tries' => $attempt->tries + 1,

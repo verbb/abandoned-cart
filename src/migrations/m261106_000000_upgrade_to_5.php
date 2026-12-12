@@ -26,6 +26,7 @@ use craft\helpers\StringHelper;
 use DateTime;
 use DateTimeZone;
 use RuntimeException;
+use Throwable;
 
 use craft\commerce\db\Table as CommerceTable;
 
@@ -42,6 +43,8 @@ class m261106_000000_upgrade_to_5 extends Migration
 
     public const BUNDLED_FIRST_TEMPLATE = 'abandoned-cart/emails/first';
     public const BUNDLED_SECOND_TEMPLATE = 'abandoned-cart/emails/second';
+
+    private const RESUME_REMINDER = 'upgradeResumeReminder';
 
     // 4.x defaults, used where a 4.x setting was never saved.
     private const LEGACY_DEFAULTS = [
@@ -102,6 +105,30 @@ class m261106_000000_upgrade_to_5 extends Migration
             $install->createTables();
             $install->createIndexes();
             $install->addForeignKeys();
+        } else {
+            // MySQL keeps tables and preset emails when an old update fails at the 255-character limit. Remember
+            // the unfinished reminder before widening the columns, so even another interrupted retry can resume it.
+            $existing = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
+
+            if ($existing && $this->db->getTableSchema(Table::EMAILS)->getColumn('subject')->size === 255) {
+                $lastPosition = $this->_legacyBool('disableSecondReminder') ? 1 : 2;
+
+                foreach ($existing->getEmails() as $email) {
+                    if ($email->position > $lastPosition) {
+                        continue;
+                    }
+
+                    $key = $email->position === 1 ? 'firstReminderSubject' : 'secondReminderSubject';
+
+                    if (mb_strlen($this->_legacyEnvString($key) ?? '') > 255) {
+                        AbandonedCart::$plugin->getState()->set(self::RESUME_REMINDER, $email->position);
+
+                        break;
+                    }
+                }
+            }
+
+            (new m261211_000000_reminder_subjects(['db' => $this->db]))->safeUp();
         }
 
         // Project config changes are only made once: where the incoming config already has 5.0, it brings the
@@ -123,7 +150,7 @@ class m261106_000000_upgrade_to_5 extends Migration
             $this->_saveSettings();
         }
 
-        $sequence = $this->_createSequence();
+        $sequence = $this->_convertSequence();
         $this->_convertBlocklist();
 
         if ($this->db->tableExists(Table::CARTS)) {
@@ -404,17 +431,46 @@ class m261106_000000_upgrade_to_5 extends Migration
         }
     }
 
+    private function _convertSequence(): Sequence
+    {
+        $pdo = $this->db->getMasterPdo();
+
+        if (!$this->db->getTransaction() || $pdo->inTransaction()) {
+            return $this->db->transaction(fn() => $this->_createSequence());
+        }
+
+        // MySQL committed the migration’s outer transaction when it created or widened the tables. Yii still sees
+        // that transaction, so a nested Yii transaction cannot start one. Keep the email saves and retry marker atomic.
+        $pdo->beginTransaction();
+
+        try {
+            $sequence = $this->_createSequence();
+            $pdo->commit();
+
+            return $sequence;
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
     private function _createSequence(): Sequence
     {
         $plugin = AbandonedCart::$plugin;
         $sequences = $plugin->getSequences();
         $emails = $plugin->getEmails();
 
-        if ($existing = $sequences->getFallbackSequence()) {
-            return $existing;
+        $sequence = $sequences->getFallbackSequence();
+        $resumeAt = $plugin->getState()->get(self::RESUME_REMINDER);
+
+        if ($sequence && $resumeAt === null) {
+            return $sequence;
         }
 
-        $sequence = $sequences->createFallbackSequence();
+        $sequence ??= $sequences->createFallbackSequence();
         [$firstDelay, $secondDelay] = $this->_delays();
         $discount = $this->_legacyEnvString('discountCode');
         $positions = $this->_legacyBool('disableSecondReminder') ? 1 : 2;
@@ -431,6 +487,10 @@ class m261106_000000_upgrade_to_5 extends Migration
         }
 
         foreach ($emails->getEmailsBySequenceId($sequence->id) as $email) {
+            if ($resumeAt !== null && $email->position < $resumeAt) {
+                continue;
+            }
+
             $config = $settings[$email->position];
             $email->delayMinutes = $config['delay'];
             $email->subject = $config['subject'] ?? $email->subject;
@@ -450,6 +510,10 @@ class m261106_000000_upgrade_to_5 extends Migration
             if (!$sequences->saveSequence($sequence)) {
                 throw new RuntimeException('Unable to turn on the default sequence: ' . implode(' ', $sequence->getFirstErrors()));
             }
+        }
+
+        if ($resumeAt !== null) {
+            Db::delete(Table::STATE, ['name' => self::RESUME_REMINDER]);
         }
 
         return $sequences->getSequenceById($sequence->id);

@@ -62,7 +62,8 @@ class Email extends Model
         $rules = parent::defineRules();
 
         $rules[] = [['sequenceId', 'subject'], 'required'];
-        $rules[] = [['subject', 'previewText', 'heading', 'buttonLabel', 'discountCode'], 'string', 'max' => 255];
+        $rules[] = [['subject'], 'string'];
+        $rules[] = [['previewText', 'heading', 'buttonLabel', 'discountCode'], 'string', 'max' => 255];
         $rules[] = [['position'], 'integer', 'min' => 1, 'max' => self::MAX_PER_SEQUENCE];
         $rules[] = [['delayMinutes'], 'integer', 'min' => 0];
 
