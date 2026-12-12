@@ -485,9 +485,11 @@ it('keeps listing customers once Keep History For removes their carts', function
     $purged = $customers->getCustomerByEmail('purged.guest@example.test');
     $customers->changeStatus($purged, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
 
-    // Age the unsubscribed customer's cart past Keep History For, then purge it as garbage collection does.
+    // Age the unsubscribed customer's cart and its email past Keep History For, then purge it as garbage collection does.
     $aged = craft\helpers\Db::prepareDateForDb(new DateTime('-400 days'));
     craft\helpers\Db::update(verbb\abandonedcart\db\Table::RECOVERIES, ['abandonedAt' => $aged], ['customerId' => $purged->id], [], false);
+    $purgedIds = (new craft\db\Query())->select(['id'])->from(verbb\abandonedcart\db\Table::RECOVERIES)->where(['customerId' => $purged->id]);
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['sentAt' => $aged], ['recoveryId' => $purgedIds, 'status' => 'sent'], [], false);
     AbandonedCart::$plugin->getRecoveries()->purgeHistory();
 
     // An address blocked before it ever had a cart still only shows under Do Not Email.
