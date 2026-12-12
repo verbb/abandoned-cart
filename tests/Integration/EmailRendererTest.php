@@ -218,6 +218,17 @@ it('replaces tokens beside and between Twig tags, and leaves token-like text ins
         ->and($rendered->previewText)->not->toContain('{storeName}');
 });
 
+it('encodes token values in a message that contains HTML', function() {
+    $cart = CartSummary::sample();
+    $cart->firstName = 'Siobhán <b>marker</b>';
+    $cart->lastName = 'O’Neil & O\'Brien';
+
+    $rendered = renderEmail(['message' => '<p>Hi <em>{firstName}</em> {lastName}, use {discountCode}.</p>', 'discountCode' => 'SAVE10'], $cart);
+
+    expect($rendered->html)->toContain('<p>Hi <em>Siobhán &lt;b&gt;marker&lt;/b&gt;</em> O’Neil &amp; O&#039;Brien, use SAVE10.</p>')
+        ->and($rendered->text)->toContain('Hi Siobhán <b>marker</b> O’Neil & O\'Brien, use SAVE10.');
+});
+
 it('keeps a plain message with a "<" as plain text, with its paragraphs', function() {
     $rendered = renderEmail(['message' => "We <3 our customers, {firstName}.\n\nOrders <\$50 ship free.\n\nQuestions? Email <help@shop.test>.\nThanks"]);
 

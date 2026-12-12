@@ -261,13 +261,16 @@ class EmailRenderer extends Component
     private function _getVariables(Email $email, CartSummary $cart, ?Order $order, array $urls, array $tokens, bool $isTest, string $subject, string $previewText): array
     {
         $templates = AbandonedCart::$plugin->getTemplates();
-        $message = $templates->renderTokens((string)$email->message, $tokens);
+        $hasMarkup = $this->_hasMarkup((string)$email->message);
+
+        // Token values are plain text, so encode them for a message written as HTML. A plain message is encoded below.
+        $message = $templates->renderTokens((string)$email->message, $hasMarkup ? array_map(static fn(string $value): string => Html::encode($value), $tokens) : $tokens);
 
         // A message without markup is plain text from the editor or the 4.x upgrade, so keep its paragraphs. Check the
         // message as written, before tokens are replaced, so a customer's name or another value can't change how it
         // renders. Plain text templates get `messageText` as well, because Twig can strip the HTML version's tags but
         // can't decode the entities that encoding leaves, such as `&#039;` for an apostrophe.
-        if ($message !== '' && !$this->_hasMarkup((string)$email->message)) {
+        if ($message !== '' && !$hasMarkup) {
             $paragraphs = array_map('trim', preg_split('/\n\s*\n/', trim(str_replace(["\r\n", "\r"], "\n", $message))) ?: []);
             $messageText = implode("\n\n", $paragraphs);
             $message = implode('', array_map(static fn(string $paragraph): string => '<p>' . nl2br(Html::encode($paragraph)) . '</p>', $paragraphs));
