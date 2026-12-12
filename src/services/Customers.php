@@ -54,10 +54,10 @@ class Customers extends Component
 
     public function getCustomerByUser(\craft\elements\User $user): ?Customer
     {
-        $row = $this->_createCustomerQuery()->where(['userId' => $user->id])->one();
+        $row = $user->email ? $this->_getCustomerRowByEmail($user->email) : null;
 
-        if (!$row && $user->email) {
-            $row = $this->_getCustomerRowByEmail($user->email);
+        if (!$row) {
+            $row = $this->_createCustomerQuery()->where(['userId' => $user->id])->one();
         }
 
         return $row ? new Customer($row) : null;

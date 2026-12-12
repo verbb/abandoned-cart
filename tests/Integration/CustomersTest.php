@@ -197,6 +197,18 @@ it('finds a customer from their user account, by user or by email', function() {
 });
 
 
+it('prefers the current address on an account and keeps its linked record as a fallback', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $user = Craft::$app->getUsers()->ensureUserByEmail('former.address@example.test');
+    $former = $customers->getOrCreateCustomer($user->email, $user->id);
+    $user->email = 'current.address@example.test';
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue()
+        ->and($customers->getCustomerByUser($user)?->id)->toBe($former->id);
+
+    $current = $customers->getOrCreateCustomer($user->email, $user->id);
+    expect($customers->getCustomerByUser($user)?->id)->toBe($current->id);
+});
+
 it('finds or creates a customer for an account with an internationalised address', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     $user = new User(['email' => 'Jörg@Example.de', 'username' => 'jörg@example.de']);

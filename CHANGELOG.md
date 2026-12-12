@@ -6,6 +6,7 @@
 - Fixed the upgrade from 4.x stopping, and leaving the site unavailable, when a reminder’s subject was longer than 255 characters. An upgrade that has already stopped for this reason finishes when it’s run again. Email subjects can now be any length.
 - Fixed an order not recovering a cart left under an earlier email address of the same account, when the customer had changed their account’s email address more than once.
 - Fixed a recovered cart’s page showing the order’s amount in the wrong currency, when the order was in another currency and had since been deleted from Commerce’s Orders screen.
+- Fixed the Abandoned Carts tab on a user’s account showing the status and carts for their old email address after they changed it.
 
 ## 5.1.0 - 2026-12-11
 
