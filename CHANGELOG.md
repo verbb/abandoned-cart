@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.2.0 - 2026-12-19
 
 ### Changed
 - Email previews, test emails and **Try It With a Real Cart** now only accept the incomplete carts their menus offer. Custom code that sends any other order gets a “not found” response.
