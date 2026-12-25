@@ -1,6 +1,6 @@
 # Restored Cart Notice
 
-When a customer follows a recovery link, Abandoned Cart restores their cart and sends them to your cart page with a short notice: "Welcome back. Your cart is just as you left it." A visible welcome reassures the customer that they've arrived in the right place. The notice doesn't mention discounts, so if the email carried a discount code, you can also show the code that's been applied. Both go in your cart template.
+When a customer follows a recovery link, Abandoned Cart restores their cart and sends them to your cart page with a short notice: "Welcome back. Your cart is just as you left it." If opening the link changed an item, its quantity or its price, the notice is "Welcome back. Some items or prices in your cart have changed since you left." A visible welcome reassures the customer that they've arrived in the right place. The notice doesn't mention discounts, so if the email carried a discount code, you can also show the code that's been applied. Both go in your cart template.
 
 ## Check the Return Page
 
@@ -21,6 +21,29 @@ Some layouts already print flash messages, often by looping over `craft.app.sess
 ```
 
 Reading the message with `getFlash()` doesn't remove it until the next request, so every place that reads it during the same page shows it. Add the snippet only when your layout doesn't already show the `notice` key, or the customer sees the notice twice.
+
+## Show What Changed
+
+The notice doesn't say which items or prices changed. Commerce records that on the cart as notices of its own, such as "Silk Scarf is no longer available." or "Limited Belt only has 1 in stock." The layout in Commerce's example templates already prints them. If yours doesn't, add them to your cart template:
+
+```twig
+{% set cart = craft.commerce.carts.cart %}
+
+{% if cart.hasNotices() %}
+    {% for notice in cart.getNotices() %}
+        <p role="status">{{ notice }}</p>
+    {% endfor %}
+
+    <form method="post">
+        {{ csrfInput() }}
+        {{ actionInput('commerce/cart/update-cart') }}
+        {{ hiddenInput('clearNotices', '1') }}
+        <button type="submit">{{ 'Dismiss' | t }}</button>
+    </form>
+{% endif %}
+```
+
+These notices stay on the cart until the customer dismisses them or places the order, so include the form. They also cover changes that Commerce made before the link was followed, such as while the customer was signing in, which Abandoned Cart's notice doesn't.
 
 ## Show the Applied Discount
 
@@ -54,12 +77,13 @@ If your customers have accounts, try this with a cart you abandoned while signed
 
 ## Change the Notice Wording
 
-The notice comes from Abandoned Cart's translations. To change it, create a site translation file for your language, such as `translations/en/abandoned-cart.php`, and return the original text with your replacement:
+The notice comes from Abandoned Cart's translations. It has one text for a cart that's unchanged and another for a cart that has changed. To reword them, create a site translation file for your language, such as `translations/en/abandoned-cart.php`, and return each original text with your replacement:
 
 ```php
 <?php
 
 return [
     'Welcome back. Your cart is just as you left it.' => 'Welcome back. We kept your cart for you.',
+    'Welcome back. Some items or prices in your cart have changed since you left.' => 'Welcome back. We kept your cart, but some of it has changed.',
 ];
 ```

@@ -390,7 +390,7 @@ An order counts as recovered when the customer completes it within the attributi
 
 A customer follows one cart at a time. When they abandon a second cart while an earlier one is in recovery, the newer cart takes over the earlier cart's recovery, keeping its sequence and the times of its remaining emails, and the earlier cart ends with the reason **Started a newer cart**. [Sequences](../feature-tour/sequences.md#when-a-customer-leaves-a-newer-cart) explains the takeover. Once a recovery has ended, the **Contact Limit** decides when another cart can start a new sequence, and only emails that were actually sent count towards it.
 
-A cart that belongs to a customer who can sign in to their account only restores for that customer, after signing in. Expired and invalid links show a page explaining what happened, instead of redirecting with an error message. The restored notice reads "Welcome back. Your cart is just as you left it."
+A cart that belongs to a customer who can sign in to their account only restores for that customer, after signing in. Expired and invalid links show a page explaining what happened, instead of redirecting with an error message. The restored notice reads "Welcome back. Your cart is just as you left it.", or "Welcome back. Some items or prices in your cart have changed since you left." when opening the link changed them.
 
 Every email carries one-click unsubscribe headers, and the bundled design includes an unsubscribe link. Customers who unsubscribe are skipped from then on.
 

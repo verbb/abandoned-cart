@@ -35,6 +35,7 @@
 - Fixed saving General Settings clearing a setting in project config when `config/abandoned-cart.php` sets it to `null` for that environment, so turning off consent on a development site could also turn it off on the live site. A setting that was already cleared stays cleared, so check General Settings on your live site, starting with Consent Field.
 - Fixed an error when deploying project config changes where one email template takes over a handle that another one gives up.
 - Fixed a customer being unsubscribed without confirming, when another form in the Page Template’s layout, such as a login form, failed on the unsubscribe page.
+- Fixed a recovery link showing “Welcome back. Your cart is just as you left it.” when opening it had removed an item, lowered a quantity or changed a price. The notice now says that some items or prices have changed. If you’ve translated or reworded the notice, add the new text to your translation file.
 - Fixed recovery links in emails sent by 4.x showing a “This link isn’t valid” page once the customer had signed in, on Craft Commerce 5.7.10 and later.
 - Fixed customer pages not using the Page Template on sites that leave `twig` out of Craft’s `defaultTemplateExtensions` config setting.
 - Fixed the `{fullName}` token, and `cart.fullName` in custom email templates, leaving out middle names and other parts of a customer’s name, or combining the names on their address and account.

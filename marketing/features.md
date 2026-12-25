@@ -5,7 +5,7 @@ Abandoned Cart wins back Craft Commerce sales by emailing customers about the ca
 <!-- feature-section media-size="large" -->
 ## Recover abandoned carts
 
-A customer fills a cart, gets distracted and wanders off. Abandoned Cart follows up with a short series of reminders, each with a button that puts the cart back exactly as they left it. The emails stop as soon as they order or unsubscribe, so nobody is chased about something they've already bought.
+A customer fills a cart, gets distracted and wanders off. Abandoned Cart follows up with a short series of reminders, each with a button that brings their cart back. The emails stop as soon as they order or unsubscribe, so nobody is chased about something they've already bought.
 
 There's nothing to build first. A three-email sequence comes ready to go, and the Overview walks you through a test send before you switch it on. Only carts abandoned from then on are emailed, so old carts are left alone.
 

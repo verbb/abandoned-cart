@@ -206,6 +206,7 @@ class RecoveryController extends Controller
             return $this->redirect(UrlHelper::siteUrl(Craft::$app->getConfig()->getGeneral()->getLoginPath() ?: 'login'));
         }
 
+        $itemsBefore = $this->_getCartItems($order);
         $recoveries->reopenCart($order, $couponCode);
 
         // Reopening saves the cart when it applies the discount code or brings the cart up to date for this visitor,
@@ -217,11 +218,36 @@ class RecoveryController extends Controller
         }
 
         $recoveries->recordVisit($recovery, $attempt, 'restored');
-        Craft::$app->getSession()->setNotice(Craft::t('abandoned-cart', 'Welcome back. Your cart is just as you left it.'));
+
+        // Commerce also lowers quantities to what's in stock and updates prices as it saves, so the customer is only told
+        // that nothing changed when the items, quantities and prices are the same. Commerce's own notices can't answer
+        // this, because they stay on the cart until they're dismissed and may be about an earlier change.
+        $notice = $this->_getCartItems($order) == $itemsBefore
+            ? Craft::t('abandoned-cart', 'Welcome back. Your cart is just as you left it.')
+            : Craft::t('abandoned-cart', 'Welcome back. Some items or prices in your cart have changed since you left.');
+        Craft::$app->getSession()->setNotice($notice);
 
         $returnUrl = $recovery->getSequence()?->getReturnUrl() ?? AbandonedCart::$plugin->getSettings()->getReturnUrl() ?? '';
 
         return $this->redirect(UrlHelper::isFullUrl($returnUrl) ? $returnUrl : UrlHelper::siteUrl($returnUrl));
+    }
+
+    /**
+     * How many of each item the cart has at each price, to tell whether Commerce changed them. Discounts, shipping and
+     * tax aren't included, because Commerce adds them to the order as adjustments. Options aren't compared, because only
+     * a plugin changes them when a cart is saved, which can also make Commerce merge two lines of the same item.
+     */
+    private function _getCartItems(Order $order): array
+    {
+        $items = [];
+
+        foreach ($order->getLineItems() as $lineItem) {
+            // Custom line items have no purchasable.
+            $key = implode('|', [$lineItem->purchasableId ?? $lineItem->getSku(), $lineItem->getSalePrice()]);
+            $items[$key] = ($items[$key] ?? 0) + $lineItem->qty;
+        }
+
+        return $items;
     }
 
     private function _findRecoveryForOrder(Order $order): ?Recovery

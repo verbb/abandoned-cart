@@ -720,6 +720,7 @@ return [
   'View your cart' => 'View your cart',
   'vs previous {count} days' => 'vs previous {count} days',
   'Warning:' => 'Warning:',
+  'Welcome back. Some items or prices in your cart have changed since you left.' => 'Welcome back. Some items or prices in your cart have changed since you left.',
   'Welcome back. Your cart is just as you left it.' => 'Welcome back. Your cart is just as you left it.',
   'We won’t email you about carts you leave behind.' => 'We won’t email you about carts you leave behind.',
   'We won’t email {email} about carts left at {siteName} again. Order confirmations and receipts still arrive as normal.' => 'We won’t email {email} about carts left at {siteName} again. Order confirmations and receipts still arrive as normal.',
