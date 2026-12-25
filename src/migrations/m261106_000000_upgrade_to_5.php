@@ -423,7 +423,7 @@ class m261106_000000_upgrade_to_5 extends Migration
                 continue;
             }
 
-            $customer = $customers->getOrCreateCustomer($address);
+            $customer = $customers->getOrCreateCustomer($address, $customers->getUserIdByEmail($address));
 
             if ($customer->status !== Customer::STATUS_DO_NOT_EMAIL) {
                 $customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_UPGRADE, Craft::t('abandoned-cart', 'On the 4.x blocklist'));

@@ -21,6 +21,7 @@ use craft\helpers\Json;
 use DateTime;
 use Throwable;
 use yii\base\InvalidArgumentException;
+use yii\db\Expression;
 
 class Customers extends Component
 {
@@ -72,6 +73,43 @@ class Customers extends Component
         $rows = $this->_createCustomerQuery()->where(['userId' => $userId])->orderBy(['id' => SORT_ASC])->all();
 
         return array_map(fn(array $row): Customer => new Customer($row), $rows);
+    }
+
+    /**
+     * The ID of the Craft user account with an email address, for `getOrCreateCustomer()` when there's no order or
+     * logged-in user to take it from. The account can have any status, like the customer Commerce gives an order.
+     *
+     * A guest's inactive account can have the same address as the account they really use, so this puts them in the order
+     * that Craft's `Users::ensureUserByEmail()` does, which is where Commerce gets an order's customer.
+     */
+    public function getUserIdByEmail(string $email): ?int
+    {
+        $email = Customer::normalizeEmail($email);
+
+        // The 4.x upgrade also uses this, when other plugins may not have run their own migrations yet, so it reads the
+        // tables rather than running a user query that those plugins can change.
+        $users = (new Query())
+            ->select(['users.id', 'users.email'])
+            ->from(['users' => CraftTable::USERS])
+            ->innerJoin(['elements' => CraftTable::ELEMENTS], '[[elements.id]] = [[users.id]]')
+            ->where(['elements.dateDeleted' => null, 'elements.draftId' => null])
+            ->andWhere(Db::parseParam('users.email', Db::escapeParam($email), '=', true))
+            ->orderBy([
+                'users.active' => SORT_DESC,
+                'users.pending' => SORT_DESC,
+                new Expression('CASE WHEN [[users.username]] IS NULL THEN 1 ELSE 0 END ASC'),
+                'users.id' => SORT_ASC,
+            ])
+            ->all();
+
+        // MySQL's collation can also match an address that only differs by an accent, which is someone else's.
+        foreach ($users as $user) {
+            if (Customer::normalizeEmail($user['email']) === $email) {
+                return (int)$user['id'];
+            }
+        }
+
+        return null;
     }
 
     public function getOrCreateCustomer(string $email, ?int $userId = null): Customer

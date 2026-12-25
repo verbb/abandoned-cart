@@ -22,6 +22,7 @@
 - Fixed a discount code typed into an email’s **Discount Code** field not being saved, and a deleted one being kept, when **Save** or **Add Email** was clicked straight after typing.
 - Fixed recovery links in emails sent by 4.x showing a “This link isn’t valid” page once the customer had signed in, on Craft Commerce 5.7.10 and later.
 - Fixed the high-value carts guide setting up its discount with a condition on the order’s total, which made Commerce remove the code at checkout from carts just over the minimum. The guide now uses an Item Subtotal condition, so change yours if you followed it.
+- Fixed addresses added to Do Not Email with Add Address, or from the 4.x blocklist when upgrading, not being linked to the customer’s user account, so their record said Guest and couldn’t be found by name.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
 - Fixed the Overview’s Next 24 Hours count, and the Journey on a cart’s page, showing emails that had been deleted from their sequence as still scheduled.

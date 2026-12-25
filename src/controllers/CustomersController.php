@@ -180,7 +180,7 @@ class CustomersController extends BaseCpController
         $customers = AbandonedCart::$plugin->getCustomers();
 
         try {
-            $customer = $customers->getOrCreateCustomer($email);
+            $customer = $customers->getOrCreateCustomer($email, $customers->getUserIdByEmail($email));
         } catch (InvalidArgumentException) {
             // A plugin or module stopped the new customer being saved.
             return $this->asFailure(Craft::t('abandoned-cart', 'Couldn’t add {email} to Do Not Email.', ['email' => $email]));

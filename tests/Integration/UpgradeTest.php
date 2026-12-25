@@ -197,6 +197,8 @@ function expectCustomLegacySettingsConverted(): void
 
 it('upgrades a 4.x install on Craft 5', function() {
     $orders = [];
+    // One of the blocklist's addresses belongs to a user account.
+    $blockedUser = Craft::$app->getUsers()->ensureUserByEmail('blocked@example.test');
 
     try {
         $orders['recovered'] = $this->createCart('back.again@example.test', idleMinutes: 300);
@@ -266,7 +268,9 @@ it('upgrades a 4.x install on Craft 5', function() {
             ->and($emails[1]->emailTemplateId)->toBeNull()
             ->and($blocked?->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
             ->and($blocked?->statusSource)->toBe(Customer::SOURCE_UPGRADE)
+            ->and($blocked?->userId)->toBe($blockedUser->id)
             ->and($plugin->getCustomers()->getCustomerByEmail('jörg@example.de')?->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
+            ->and($plugin->getCustomers()->getCustomerByEmail('jörg@example.de')?->userId)->toBeNull()
             ->and(recoveryForOrder($orders['international'])?->endReason)->toBe(Recovery::END_FINISHED)
             ->and(recoveryForOrder($orders['recovered'])?->status)->toBe(Recovery::STATUS_RECOVERED)
             ->and(recoveryForOrder($orders['recovered'])?->clickedBeforeOrder)->toBeTrue()
@@ -278,6 +282,7 @@ it('upgrades a 4.x install on Craft 5', function() {
             ->and(abs($partWayAttempts[1]->dueAt->getTimestamp() - (new DateTime('+21 hours'))->getTimestamp()))->toBeLessThan(120);
     } finally {
         restoreFreshInstall($orders);
+        Craft::$app->getElements()->deleteElement($blockedUser, true);
     }
 });
 

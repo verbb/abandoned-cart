@@ -25,6 +25,18 @@ function addAddressStaff(): User
 }
 
 /**
+ * Saves a user account without validating it. It's inactive unless `$attributes` says otherwise.
+ */
+function addAddressAccount(string $email, array $attributes = []): User
+{
+    $user = new User($attributes + ['username' => $email, 'email' => $email]);
+
+    expect(Craft::$app->getElements()->saveElement($user, false))->toBeTrue();
+
+    return $user;
+}
+
+/**
  * Runs `$callback` with `$user` logged in, so status changes record them as the person who made them.
  */
 function asAddAddressStaff(User $user, callable $callback): mixed
@@ -123,6 +135,66 @@ it('adds a new address, or one that can be emailed, to Do Not Email', function()
         ->and($saved->status)->toBe(Customer::STATUS_DO_NOT_EMAIL)
         ->and($saved->statusChangedById)->toBe($staff->id)
         ->and($saved->previousStatus['status'])->toBe(Customer::STATUS_ACTIVE);
+});
+
+it('links an address added to Do Not Email to the user account that has it', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $staff = addAddressStaff();
+    $jane = addAddressAccount('Jane.B5@Example.test', ['fullName' => 'Jane Citizen', 'active' => true]);
+    // Commerce gives a guest's order an inactive account like this one, and a run links their record to it.
+    $inactive = addAddressAccount('inactive.b5@example.test');
+    // Added before the account existed, so the record isn't linked yet.
+    $earlier = $customers->getOrCreateCustomer('earlier.b5@example.test');
+    $customers->changeStatus($earlier, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, 'Asked by phone');
+    $registered = addAddressAccount('earlier.b5@example.test');
+    // These aren't the address's own account: one only has it as a username, one is in the trash, and one's address
+    // differs by an accent, which MySQL can treat as the same.
+    addAddressAccount('renamed.b5@example.test', ['username' => 'old.name.b5@example.test']);
+    Craft::$app->getElements()->deleteElement(addAddressAccount('trashed.b5@example.test'));
+    addAddressAccount('jörg.b5@example.test');
+
+    foreach (['jane.b5@example.TEST', 'inactive.b5@example.test', 'earlier.b5@example.test', 'old.name.b5@example.test', 'trashed.b5@example.test', 'jorg.b5@example.test'] as $email) {
+        expect(postAddAddress($staff, $email)[0])->toBe(200);
+    }
+
+    $userId = static fn(string $email): ?int => $customers->getCustomerByEmail($email)->userId;
+    $found = AbandonedCart::$plugin->getReports()->getCustomerList(['status' => 'doNotEmail', 'search' => 'Citizen'])['rows'];
+
+    expect($userId('jane.b5@example.test'))->toBe($jane->id)
+        ->and(array_column($found, 'email'))->toBe(['jane.b5@example.test'])
+        ->and($userId('inactive.b5@example.test'))->toBe($inactive->id)
+        ->and($userId('earlier.b5@example.test'))->toBe($registered->id)
+        ->and($customers->getCustomerById($earlier->id)->statusNote)->toBe('Asked by phone')
+        ->and($userId('old.name.b5@example.test'))->toBeNull()
+        ->and($userId('trashed.b5@example.test'))->toBeNull()
+        ->and($userId('jorg.b5@example.test'))->toBeNull();
+});
+
+it('links an address added to Do Not Email to the account Commerce would use when a guest account has it too', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $staff = addAddressStaff();
+    $expected = [];
+
+    // Commerce made the guest's inactive account first, with no username. Staff created the other one later.
+    foreach (['active' => ['active' => true], 'pending' => ['pending' => true], 'not-activated' => []] as $name => $attributes) {
+        $email = "$name.b5@example.test";
+        addAddressAccount($email, ['username' => null]);
+        $expected[$email] = addAddressAccount($email, $attributes)->id;
+    }
+
+    // A run has already linked this one's record to the account they really use.
+    addAddressAccount('linked.b5@example.test', ['username' => null]);
+    $expected['linked.b5@example.test'] = addAddressAccount('linked.b5@example.test', ['active' => true])->id;
+    $customers->getOrCreateCustomer('linked.b5@example.test', $expected['linked.b5@example.test']);
+
+    $actual = [];
+
+    foreach (array_keys($expected) as $email) {
+        expect(postAddAddress($staff, $email)[0])->toBe(200);
+        $actual[$email] = $customers->getCustomerByEmail($email)->userId;
+    }
+
+    expect($actual)->toBe($expected);
 });
 
 it('returns the new sidebar counts when an address is added to Do Not Email', function() {
