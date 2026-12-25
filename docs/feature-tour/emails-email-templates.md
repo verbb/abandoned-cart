@@ -39,7 +39,7 @@ Tokens are placeholders that Abandoned Cart replaces with details from each cust
 | --- | --- |
 | `{firstName}` | The customer's first name, or "there" when it isn't known, so "Hi {firstName}" still reads naturally |
 | `{lastName}` | The customer's last name |
-| `{fullName}` | The customer's first and last names |
+| `{fullName}` | The customer's full name as it was entered, including any middle names |
 | `{email}` | The customer's email address |
 | `{storeName}` | The name of the Commerce store the cart belongs to |
 | `{siteName}` | The name of the site the cart belongs to |

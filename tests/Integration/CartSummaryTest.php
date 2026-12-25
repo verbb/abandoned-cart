@@ -239,3 +239,38 @@ it('names and links each cart’s items in the cart’s own site when one run ha
         $setMultiSite($wasMultiSite);
     }
 });
+
+it('gives an email the customer’s whole name, from either their address or their account', function(array $address, array $account, array $expected) {
+    $elements = Craft::$app->getElements();
+    $cart = $this->createCart('whole.name@example.test');
+
+    $user = $cart->getCustomer();
+    $user->setAttributes($account, false);
+    expect($elements->saveElement($user, false))->toBeTrue();
+
+    $cart->setBillingAddress($address + ['countryCode' => 'US', 'addressLine1' => '1 Main St']);
+    expect($elements->saveElement($cart, false))->toBeTrue();
+
+    $summary = CartSummary::fromOrder(Order::find()->id($cart->id)->status(null)->one());
+    $email = AbandonedCart::$plugin->getSequences()->getFallbackSequence()->getEmails()[0];
+
+    expect([$summary->firstName, $summary->lastName, $summary->getFullName()])->toBe($expected)
+        ->and(AbandonedCart::$plugin->getEmailRenderer()->getTokens($email, $summary)['fullName'])->toBe($expected[2])
+        ->and(Craft::$app->getView()->renderString('{{ cart.fullName }}', ['cart' => $summary]))->toBe($expected[2]);
+})->with([
+    'a Full Name on the address' => [['fullName' => 'Juan Carlos García López'], ['fullName' => 'Anna Smith'], ['Juan', 'López', 'Juan Carlos García López']],
+    'a first and last name on the address' => [['firstName' => 'Juan Carlos', 'lastName' => 'García López'], ['fullName' => 'Anna Smith'], ['Juan Carlos', 'García López', 'Juan Carlos García López']],
+    'one name on the address' => [['fullName' => 'Cher'], ['fullName' => 'Anna Smith'], ['Cher', 'Smith', 'Cher']],
+    'a Full Name on the account only' => [[], ['fullName' => 'Mary Jane Watson'], ['Mary', 'Watson', 'Mary Jane Watson']],
+    'no name' => [[], [], [null, null, '']],
+]);
+
+it('joins the first and last names of a cart without a full name', function() {
+    $sample = CartSummary::sample();
+    $sample->firstName = 'Ada';
+
+    expect($sample->getFullName())->toBe('Ada Hart')
+        ->and(Craft::$app->getView()->renderString('{{ cart.fullName }}', ['cart' => $sample]))->toBe('Ada Hart')
+        ->and((new CartSummary(['lastName' => 'Hart']))->getFullName())->toBe('Hart')
+        ->and((new CartSummary())->getFullName())->toBe('');
+});

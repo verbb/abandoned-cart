@@ -37,6 +37,8 @@ class CartSummary extends Model
 
     public bool $isSample = false;
 
+    private ?string $_fullName = null;
+
 
     // Public Methods
     // =========================================================================
@@ -50,6 +52,7 @@ class CartSummary extends Model
             'email' => $order->getEmail(),
             'firstName' => $address?->firstName ?: $customer?->firstName,
             'lastName' => $address?->lastName ?: $customer?->lastName,
+            'fullName' => $address?->fullName ?: $customer?->fullName,
             'number' => $order->number,
             'siteId' => $order->orderSiteId,
             'storeId' => $order->storeId,
@@ -124,9 +127,22 @@ class CartSummary extends Model
         return $html ?: null;
     }
 
+    /**
+     * The customer's name as it was entered. Craft leaves out parts such as middle names when it splits a Full Name into
+     * `firstName` and `lastName`, so they're only joined for a cart without a full name, such as the sample.
+     */
     public function getFullName(): string
     {
-        return trim($this->firstName . ' ' . $this->lastName);
+        return $this->_fullName ?: trim($this->firstName . ' ' . $this->lastName);
+    }
+
+    /**
+     * A setter rather than a public property, because Twig would read the property for `cart.fullName` and never reach
+     * the fallback above.
+     */
+    public function setFullName(?string $fullName): void
+    {
+        $this->_fullName = $fullName;
     }
 
     public function formatMoney(float $amount): string
