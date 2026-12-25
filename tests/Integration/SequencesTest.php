@@ -4,9 +4,11 @@ use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\SequencesController;
 use verbb\abandonedcart\controllers\SystemStatusController;
 use verbb\abandonedcart\db\Table;
+use verbb\abandonedcart\events\RegisterAudiencesEvent;
 use verbb\abandonedcart\events\SequenceEvent;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Sequence;
+use verbb\abandonedcart\services\Audiences;
 use verbb\abandonedcart\services\Presets;
 use verbb\abandonedcart\services\Sequences;
 
@@ -1279,4 +1281,42 @@ it('keeps a rule that can’t be loaded when a Custom Rules sequence is saved wi
     } finally {
         $this->forgetFieldLayouts();
     }
+});
+
+it('keeps the settings of an audience a module registers when the sequence page is saved', function() {
+    $audiences = new Audiences();
+    $audiences->on(Audiences::EVENT_REGISTER_AUDIENCES, function(RegisterAudiencesEvent $event) {
+        $event->audiences['userGroup'] = ['label' => 'User Group', 'description' => 'Customers in a group'];
+    });
+    $original = AbandonedCart::$plugin->getAudiences();
+    AbandonedCart::$plugin->set('audiences', $audiences);
+    $sequences = AbandonedCart::$plugin->getSequences();
+
+    try {
+        // As a preset would create it. The page posts the audience type but no settings for it.
+        $wholesale = saveSequence(['name' => 'Wholesale', 'audienceType' => 'userGroup', 'audienceSettings' => ['group' => 'wholesale']]);
+        $renamed = postSequenceForm($wholesale, ['name' => 'Wholesale Carts', 'enabled' => '1', 'audienceType' => 'userGroup']);
+        $kept = $sequences->getSequenceById($wholesale->id);
+
+        // Anything a plugin's own fields post goes over the saved settings.
+        $trade = saveSequence(['name' => 'Trade', 'audienceType' => 'userGroup', 'audienceSettings' => ['group' => 'wholesale', 'minSpend' => 100]]);
+        postSequenceForm($trade, ['audienceType' => 'userGroup', 'audienceSettings' => ['group' => 'trade']]);
+        $merged = $sequences->getSequenceById($trade->id);
+
+        // Choosing it in place of another audience doesn't carry the other audience's settings over.
+        $cartValue = saveSequence(['name' => 'Was Cart Value']);
+        $switched = postSequenceForm($cartValue, ['audienceType' => 'userGroup']);
+        $chosen = $sequences->getSequenceById($cartValue->id);
+    } finally {
+        AbandonedCart::$plugin->set('audiences', $original);
+    }
+
+    expect($renamed->getStatusCode())->toBe(200)
+        ->and($kept->name)->toBe('Wholesale Carts')
+        ->and($kept->enabled)->toBeTrue()
+        ->and($kept->audienceSettings)->toBe(['group' => 'wholesale'])
+        ->and($merged->audienceSettings)->toBe(['group' => 'trade', 'minSpend' => 100])
+        ->and($switched->getStatusCode())->toBe(200)
+        ->and($chosen->audienceType)->toBe('userGroup')
+        ->and($chosen->audienceSettings)->toBe([]);
 });

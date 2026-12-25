@@ -179,10 +179,17 @@ class SequencesController extends BaseCpController
             $audienceType = (string)$this->request->getBodyParam('audienceType');
             $audienceSettings = $this->_audienceSettings($audienceType, (array)$this->request->getBodyParam('audienceSettings', []));
 
+            // The page has no fields for an audience a plugin or module registers, so saving the page keeps the
+            // settings the sequence already has, such as from a preset. Anything a plugin's own fields post goes
+            // over them. Choosing it in place of another audience starts from what was posted, since `$sequence`
+            // still holds the saved audience here.
+            if (!in_array($audienceType, Sequence::audienceTypes(), true) && $audienceType === $sequence->audienceType) {
+                $audienceSettings = array_replace($sequence->audienceSettings, $audienceSettings);
+            }
+
             // The builder can't show saved rules that don't load, so the page never posts them, and dropping them would
             // widen the audience (to every cart when they were the only rules). They're kept with the posted rules until
             // they load again, when the builder shows them and they can be removed, or until another audience is chosen.
-            // `$sequence` still holds the saved audience here.
             if ($audienceType === Sequence::AUDIENCE_CUSTOM) {
                 $postedRules = $audienceSettings['condition']['conditionRules'] ?? [];
                 $postedUids = array_column($postedRules, 'uid');
@@ -424,7 +431,8 @@ class SequencesController extends BaseCpController
             ],
             Sequence::AUDIENCE_CUSTOM => ['condition' => AbandonedCart::$plugin->getAudiences()->createOrderCondition(is_array($posted['condition'] ?? null) ? $posted['condition'] : [])->getConfig()],
             Sequence::AUDIENCE_ALL, Sequence::AUDIENCE_FIRST_TIME => [],
-            // A registered audience keeps whatever settings its own fields post.
+            // A registered audience's posted settings are taken as they are. `actionSave()` lays them over the settings
+            // the sequence already has.
             default => $posted,
         };
     }
