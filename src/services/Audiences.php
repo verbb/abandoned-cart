@@ -8,14 +8,18 @@ use verbb\abandonedcart\models\Sequence;
 
 use Craft;
 use craft\base\Component;
+use craft\base\conditions\BaseElementSelectConditionRule;
+use craft\base\conditions\BaseMultiSelectConditionRule;
 use craft\base\conditions\ConditionRuleInterface;
 use craft\elements\conditions\ElementConditionInterface;
+use craft\elements\conditions\NotRelatedToConditionRule;
 
 use yii\base\InvalidConfigException;
 
 use DateTime;
 use Throwable;
 
+use craft\commerce\elements\conditions\orders\CustomerConditionRule;
 use craft\commerce\elements\conditions\orders\OrderCondition;
 use craft\commerce\elements\Order;
 use craft\commerce\elements\Product;
@@ -213,6 +217,35 @@ class Audiences extends Component
         return array_values(array_filter($stored, static fn($rule): bool => is_array($rule) && is_string($rule['uid'] ?? null) && !in_array($rule['uid'], $usableUids, true)));
     }
 
+    /**
+     * The saved rules of a Custom Rules sequence that were posted with nothing chosen, keyed by `uid`. Most rules with
+     * nothing chosen match every cart, and the edit page posts one that way when its choice has been deleted, so a save
+     * from the page keeps the saved rule. A choice that staff cleared looks the same.
+     */
+    public function getEmptiedRules(Sequence $sequence, array $postedRules): array
+    {
+        $posted = array_column($postedRules, null, 'uid');
+
+        return array_filter($this->_getRulesWithChoices($sequence), static function(ConditionRuleInterface $rule) use ($posted): bool {
+            $config = $posted[$rule->uid] ?? [];
+
+            // A rule switched to another type or field keeps its `uid`, and "has a value" and "is empty" need no choice.
+            return ($config['class'] ?? null) === $rule::class
+                && ($config['fieldUid'] ?? null) === ($rule->getConfig()['fieldUid'] ?? null)
+                && !($config['values'] ?? $config['elementIds'] ?? [])
+                && !in_array($config['operator'] ?? null, ['empty', 'notempty'], true);
+        });
+    }
+
+    /**
+     * The saved rules of a Custom Rules sequence whose choices have all been deleted or changed, for the edit page's
+     * warning. A rule whose choices can't be looked up is left out. Saving doesn't depend on this.
+     */
+    public function getRulesWithMissingChoices(Sequence $sequence): array
+    {
+        return array_filter($this->_getRulesWithChoices($sequence), fn(ConditionRuleInterface $rule): bool => $this->_isMissingChoices($rule));
+    }
+
     public function createOrderCondition(array $config = []): OrderCondition
     {
         $config['class'] = OrderCondition::class;
@@ -296,6 +329,64 @@ class Audiences extends Component
 
             return false;
         }
+    }
+
+    /**
+     * The saved rules that need one of their choices to match, keyed by `uid`. "Is not one of" and "Not Related To" are
+     * left out, because losing a choice doesn't stop them from working, and so are "has a value" and "is empty".
+     */
+    private function _getRulesWithChoices(Sequence $sequence): array
+    {
+        if ($sequence->audienceType !== Sequence::AUDIENCE_CUSTOM) {
+            return [];
+        }
+
+        $rules = [];
+
+        foreach ((array)($sequence->audienceSettings['condition']['conditionRules'] ?? []) as $stored) {
+            try {
+                // Loaded one at a time, so a rule that fails can't stop a save or leave the others out.
+                $rule = $this->createOrderCondition(['conditionRules' => [$stored]])->getConditionRules()[0] ?? null;
+
+                if (!$rule || $this->_isMisconfigured($rule) || $rule instanceof NotRelatedToConditionRule) {
+                    continue;
+                }
+
+                $config = $rule->getConfig();
+
+                if (($config['values'] ?? $config['elementIds'] ?? []) && !in_array($config['operator'] ?? null, ['ni', 'empty', 'notempty'], true)) {
+                    $rules[$rule->uid] = $rule;
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return $rules;
+    }
+
+    private function _isMissingChoices(ConditionRuleInterface $rule): bool
+    {
+        try {
+            // Commerce builds its Customer rule as a list, but the choices are elements.
+            if ($rule instanceof BaseElementSelectConditionRule || $rule instanceof CustomerConditionRule) {
+                $ids = $rule instanceof CustomerConditionRule ? $rule->getValues() : $rule->getElementIds(false);
+
+                return !array_filter($ids, static fn($id): bool => (bool)Craft::$app->getElements()->getElementById((int)$id, siteId: '*'));
+            }
+
+            if ($rule instanceof BaseMultiSelectConditionRule) {
+                // The options are protected. As in Craft, an option's value is its `value`, or its key if it has none.
+                $options = (fn(): array => $this->options())->call($rule);
+                $values = array_map(static fn($key, $option): string => (string)($option['value'] ?? $key), array_keys($options), $options);
+
+                return !array_intersect($rule->getValues(), $values);
+            }
+        } catch (Throwable) {
+            // Another plugin's rule may work differently, so say nothing rather than guess.
+        }
+
+        return false;
     }
 
     private function _countUnloadableRules(OrderCondition $condition, array $config): int

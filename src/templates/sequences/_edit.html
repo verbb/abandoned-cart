@@ -162,6 +162,18 @@
                         </span>
                     </p>
                 {% endif %}
+
+                {# A rule's field leaves out a choice that's gone, so the field would look as if nothing had been chosen. #}
+                {% for rule in rulesWithMissingChoices ?? [] %}
+                    <p class="warning has-icon mt-s">
+                        <span class="icon" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                        <span>
+                            {{ 'The {rule} rule looks for something that’s been deleted or changed, so its field is empty here and it may not match any carts.' | t('abandoned-cart', { rule: rule.label }) }}
+                            {% if canManage %}{{ 'Saving keeps the rule as it was until you choose something else for it or remove it.' | t('abandoned-cart') }}{% endif %}
+                        </span>
+                    </p>
+                {% endfor %}
             </div>
         {% endif %}
     </div>

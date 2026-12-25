@@ -12,30 +12,44 @@ use verbb\abandonedcart\services\Audiences;
 use verbb\abandonedcart\services\Presets;
 use verbb\abandonedcart\services\Sequences;
 
+use craft\base\Field;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
 use craft\enums\PropagationMethod;
 use craft\fieldlayoutelements\CustomField;
 use craft\fields\conditions\LightswitchFieldConditionRule;
+use craft\fields\conditions\OptionsFieldConditionRule;
+use craft\fields\conditions\RelationalFieldConditionRule;
+use craft\fields\Dropdown;
 use craft\fields\Lightswitch;
+use craft\fields\Users;
 use craft\helpers\App;
 use craft\helpers\Db;
+use craft\helpers\Json;
 use craft\helpers\StringHelper;
 use craft\models\FieldLayout;
 use craft\models\FieldLayoutTab;
+use craft\models\Site;
 use craft\web\Request;
 use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
 use craft\web\View;
 
+use craft\commerce\elements\conditions\orders\ContainsPurchasablesConditionRule;
+use craft\commerce\elements\conditions\orders\CustomerConditionRule;
+use craft\commerce\elements\conditions\orders\OrderSiteConditionRule;
+use craft\commerce\elements\conditions\orders\PaymentGatewayConditionRule;
+use craft\commerce\elements\conditions\orders\ShippingMethodConditionRule;
 use craft\commerce\elements\conditions\orders\TotalPriceConditionRule;
 use craft\commerce\elements\Order;
 
 use craft\commerce\elements\Product;
 use craft\commerce\elements\Variant;
+use craft\commerce\gateways\Dummy;
 use craft\commerce\models\ProductType;
 use craft\commerce\models\ProductTypeSite;
+use craft\commerce\models\ShippingMethod;
 use craft\commerce\Plugin as Commerce;
 
 use yii\web\NotFoundHttpException;
@@ -1374,6 +1388,255 @@ it('keeps Custom Rules sequences whose rules all load matching as before, with n
         $this->forgetFieldLayouts();
     }
 });
+
+/**
+ * A Custom Rules sequence with the given rules, stored as its page stores them.
+ */
+function choiceRulesSequence(array ...$rules): Sequence
+{
+    $condition = AbandonedCart::$plugin->getAudiences()->createOrderCondition([
+        'conditionRules' => array_map(static fn(array $rule): array => $rule + ['uid' => StringHelper::UUID()], $rules),
+    ]);
+
+    expect($condition->getConditionRules())->toHaveCount(count($rules));
+
+    $sequence = saveSequence(['name' => 'Trade Customers', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => $condition->getConfig()]]);
+
+    return AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id);
+}
+
+/**
+ * Saves a Custom Rules sequence with a new name, and returns the sequence as it's stored and the notice. `$fields` has
+ * each rule still on the page, by position, with the fields staff see in it. The rest of a rule is posted as the
+ * builder posts it, with the rule as it was in `type`. A field with nothing chosen posts an empty string.
+ */
+function renameWithRules(Sequence $sequence, array $fields): array
+{
+    $rules = $sequence->audienceSettings['condition']['conditionRules'];
+    $posted = [];
+
+    foreach ($fields as $index => $field) {
+        $rule = $rules[$index];
+        $posted[$index + 1] = $field + ['uid' => $rule['uid'], 'class' => $rule['class'], 'type' => Json::encode($rule), 'operator' => $rule['operator'] ?? ''];
+    }
+
+    $response = postSequenceForm($sequence, ['name' => 'Renamed', 'audienceType' => Sequence::AUDIENCE_CUSTOM, 'audienceSettings' => ['condition' => ['conditionRules' => $posted]]]);
+    $saved = AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id);
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and($saved->name)->toBe('Renamed');
+
+    return [$saved, $response->data['message']];
+}
+
+function customerRule(User $customer, string $operator = 'in'): array
+{
+    return ['class' => CustomerConditionRule::class, 'operator' => $operator, 'values' => [(string)$customer->id]];
+}
+
+/**
+ * Adds a field to the order field layout, and returns what a rule for it needs.
+ */
+function orderFieldForRule(Field $field): array
+{
+    expect(Craft::$app->getFields()->saveField($field))->toBeTrue(json_encode($field->getErrors()));
+
+    $layout = Craft::$app->getFields()->getLayoutByType(Order::class);
+    $element = new CustomField($field, ['uid' => StringHelper::UUID()]);
+    $layout->setTabs(array_merge($layout->getTabs(), [new FieldLayoutTab(['name' => 'Custom Rules', 'layout' => $layout, 'elements' => [$element]])]));
+
+    expect(Craft::$app->getFields()->saveLayout($layout, false))->toBeTrue();
+
+    return ['fieldUid' => $field->uid, 'layoutElementUid' => $element->uid];
+}
+
+it('keeps a Custom Rules rule whose choice is gone when the sequence is renamed, and says so', function(string $kind) {
+    $this->forgetFieldLayouts();
+    $commerce = Commerce::getInstance();
+    $elements = Craft::$app->getElements();
+    $suffix = strtolower(StringHelper::randomString(8));
+    $customer = Craft::$app->getUsers()->ensureUserByEmail($suffix . '@example.test');
+
+    // The Order Site rule lists Craft's sites, which reads this property in the control panel. The console test app's
+    // user doesn't have it.
+    $originalUser = Craft::$app->get('user');
+    Craft::$app->set('user', new class() extends craft\console\User {
+        public string $idParam = '__id';
+    });
+
+    try {
+        // Each has a rule, its label, and the housekeeping that takes its choice away.
+        [$rule, $label, $takeAway] = match ($kind) {
+            'customer' => [customerRule($customer), 'Customer', fn(): bool => $elements->deleteElement($customer)],
+            'deleted shipping method', 'shipping method with a new handle' => (function() use ($kind, $commerce, $suffix): array {
+                $method = new ShippingMethod(['name' => 'Courier', 'handle' => 'courier' . $suffix, 'enabled' => true, 'storeId' => $commerce->getStores()->getPrimaryStore()->id]);
+                expect($commerce->getShippingMethods()->saveShippingMethod($method))->toBeTrue(json_encode($method->getErrors()));
+
+                return [['class' => ShippingMethodConditionRule::class, 'operator' => 'in', 'values' => [$method->handle]], 'Shipping Method', function() use ($kind, $commerce, $method): bool {
+                    if ($kind === 'deleted shipping method') {
+                        return $commerce->getShippingMethods()->deleteShippingMethodById($method->id);
+                    }
+
+                    $method = $commerce->getShippingMethods()->getShippingMethodById($method->id);
+                    $method->handle .= 'New';
+
+                    return $commerce->getShippingMethods()->saveShippingMethod($method);
+                }];
+            })(),
+            'order site' => (function() use ($commerce, $suffix): array {
+                $site = new Site(['groupId' => Craft::$app->getSites()->getPrimarySite()->groupId, 'name' => 'Outlet', 'handle' => 'outlet' . $suffix, 'language' => 'en-US', 'primary' => false, 'hasUrls' => true, 'baseUrl' => 'https://outlet.example.test/']);
+                expect(Craft::$app->getSites()->saveSite($site))->toBeTrue(json_encode($site->getErrors()));
+
+                // Commerce remembers which sites have a store from before this one was added, and Commerce 5.0.0 can’t delete a site
+                // it doesn’t know.
+                (new ReflectionProperty($commerce->getStores(), '_allSiteStores'))->setValue($commerce->getStores(), null);
+
+                return [['class' => OrderSiteConditionRule::class, 'operator' => 'in', 'values' => [(string)$site->id]], 'Order Site', fn(): bool => Craft::$app->getSites()->deleteSiteById($site->id)];
+            })(),
+            'payment gateway' => (function() use ($commerce, $suffix): array {
+                // Commerce added this rule in 5.3, at first with a single menu, which posts another gateway instead.
+                if (!method_exists(PaymentGatewayConditionRule::class, 'getValues')) {
+                    $this->markTestSkipped('This Commerce version has no list of gateways to choose from.');
+                }
+
+                $gateways = $commerce->getGateways();
+                expect($gateways->saveGateway($gateways->createGateway(['type' => Dummy::class, 'name' => 'Invoice', 'handle' => 'invoice' . $suffix])))->toBeTrue();
+                $gateway = $gateways->getGatewayByHandle('invoice' . $suffix);
+
+                return [['class' => PaymentGatewayConditionRule::class, 'operator' => 'in', 'values' => [$gateway->uid]], 'Payment Gateway', fn(): bool => $gateways->archiveGatewayById($gateway->id)];
+            })(),
+            'contains all purchasables' => (function() use ($elements): array {
+                if (!class_exists(ContainsPurchasablesConditionRule::class)) {
+                    $this->markTestSkipped('This Commerce version doesn’t have the rule.');
+                }
+
+                $variant = $this->createVariant();
+
+                return [['class' => ContainsPurchasablesConditionRule::class, 'elementIds' => [$variant->id], 'purchasableType' => Variant::class, 'match' => 'all'], 'Contains Purchasables', fn(): bool => $elements->deleteElement(Product::find()->id($variant->getPrimaryOwnerId())->status(null)->one())];
+            })(),
+            'dropdown option' => (function() use ($suffix): array {
+                $retail = ['label' => 'Retail', 'value' => 'retail', 'default' => false];
+                $field = new Dropdown(['name' => 'Account Type', 'handle' => 'accountType' . $suffix, 'options' => [$retail, ['label' => 'Trade', 'value' => 'trade', 'default' => false]]]);
+
+                return [['class' => OptionsFieldConditionRule::class, 'operator' => 'in', 'values' => ['trade']] + orderFieldForRule($field), 'Account Type', function() use ($field, $retail): bool {
+                    $field = Craft::$app->getFields()->getFieldById($field->id);
+                    $field->options = [$retail];
+                    $saved = Craft::$app->getFields()->saveField($field);
+                    $this->forgetFieldLayouts();
+
+                    return $saved;
+                }];
+            })(),
+            'related element' => [['class' => RelationalFieldConditionRule::class, 'operator' => 'relatedTo', 'elementIds' => [$customer->id]] + orderFieldForRule(new Users(['name' => 'Sales Rep', 'handle' => 'salesRep' . $suffix])), 'Sales Rep', fn(): bool => $elements->deleteElement($customer)],
+        };
+        $audiences = AbandonedCart::$plugin->getAudiences();
+        $sequence = choiceRulesSequence($rule);
+        $cart = $this->createCart('browsing@example.test');
+        $warning = 'The ' . $label . ' rule looks for something that’s been deleted or changed';
+
+        expect($audiences->matches($sequence, $cart))->toBeFalse()
+            ->and(renderSequenceEditPage($sequence))->not->toContain($warning)
+            ->and($takeAway())->toBeTrue();
+
+        [$saved, $message] = renameWithRules($sequence, [[isset($rule['values']) ? 'values' : 'elementIds' => '']]);
+
+        expect($audiences->matches($saved, Order::find()->id($cart->id)->status(null)->one()))->toBeFalse()
+            ->and($saved->audienceSettings)->toEqual($sequence->audienceSettings)
+            ->and($message)->toBe('Sequence saved. The ' . $label . ' rule was kept as it was, because nothing was chosen for it. Remove it if you don’t need it.')
+            ->and(renderSequenceEditPage($saved))->toContain($warning)->toContain('Saving keeps the rule as it was')
+            ->and(renderSequenceEditPage($saved, false))->toContain($warning)->not->toContain('Saving keeps the rule as it was');
+    } finally {
+        Craft::$app->set('user', $originalUser);
+        $this->forgetFieldLayouts();
+
+        // Craft and Commerce would still have these in memory after the rollback, so later tests would find them.
+        if ($site = Craft::$app->getSites()->getSiteByHandle('outlet' . $suffix, true)) {
+            Craft::$app->getSites()->deleteSiteById($site->id);
+        }
+
+        (new ReflectionProperty($commerce->getStores(), '_allSiteStores'))->setValue($commerce->getStores(), null);
+
+        if ($gateway = $commerce->getGateways()->getGatewayByHandle('invoice' . $suffix)) {
+            $commerce->getGateways()->archiveGatewayById($gateway->id);
+        }
+
+        foreach ($commerce->getShippingMethods()->getAllShippingMethods()->whereIn('handle', ['courier' . $suffix, 'courier' . $suffix . 'New']) as $method) {
+            $commerce->getShippingMethods()->deleteShippingMethodById($method->id);
+        }
+    }
+})->with(['customer', 'deleted shipping method', 'shipping method with a new handle', 'order site', 'payment gateway', 'contains all purchasables', 'dropdown option', 'related element']);
+
+it('keeps a Custom Rules rule whose choice staff cleared, along with a rule that can’t be loaded, and says so', function() {
+    $this->forgetFieldLayouts();
+
+    try {
+        [$trade] = orderLightswitchFields(['Trade Account']);
+        $sequence = choiceRulesSequence(
+            customerRule(Craft::$app->getUsers()->ensureUserByEmail('trade@example.test')),
+            ['class' => TotalPriceConditionRule::class, 'operator' => '>=', 'value' => '40'],
+            ['class' => LightswitchFieldConditionRule::class, 'value' => true, 'fieldUid' => $trade->uid],
+        );
+        $stored = $sequence->audienceSettings['condition']['conditionRules'];
+
+        removeFromOrderLayout($trade);
+        $this->forgetFieldLayouts();
+
+        // Changing "is one of" to "is not one of" as well still chooses nothing.
+        foreach (['in', 'ni'] as $operator) {
+            [$saved, $message] = renameWithRules($sequence, [['operator' => $operator, 'values' => ''], ['value' => '20']]);
+            $rules = $saved->audienceSettings['condition']['conditionRules'];
+
+            // The Total Price rule's change is still saved.
+            expect($rules)->toHaveCount(3)
+                ->and($rules[0])->toEqual($stored[0])
+                ->and((float)$rules[1]['value'])->toBe(20.0)
+                ->and($rules[2])->toEqual($stored[2])
+                ->and($message)->toBe('Sequence saved, keeping the rule that can’t be loaded. The Customer rule was kept as it was, because nothing was chosen for it. Remove it if you don’t need it.');
+        }
+    } finally {
+        $this->forgetFieldLayouts();
+    }
+});
+
+it('saves another choice for a Custom Rules rule, or its removal, once its choice is gone', function() {
+    $users = Craft::$app->getUsers();
+    $gone = $users->ensureUserByEmail('trade@example.test');
+    $other = $users->ensureUserByEmail('second@example.test');
+    $sequence = choiceRulesSequence(customerRule($gone));
+    Craft::$app->getElements()->deleteElement($gone);
+
+    [$changed, $message] = renameWithRules($sequence, [['values' => [(string)$other->id]]]);
+
+    expect($changed->audienceSettings['condition']['conditionRules'][0]['values'])->toBe([(string)$other->id])
+        ->and($message)->toBe('Sequence saved.');
+
+    // Switching the rule to another type keeps its `uid`, so it mustn't bring the old rule back.
+    [$switched, $message] = renameWithRules($sequence, [['type' => Json::encode(['class' => ShippingMethodConditionRule::class]), 'values' => '']]);
+
+    expect($switched->audienceSettings['condition']['conditionRules'][0]['class'])->toBe(ShippingMethodConditionRule::class)
+        ->and($message)->toBe('Sequence saved.');
+
+    [$removed, $message] = renameWithRules($sequence, []);
+
+    expect($removed->audienceSettings['condition']['conditionRules'])->toBe([])
+        ->and($message)->toBe('Sequence saved.');
+});
+
+it('leaves an “is not one of” rule and a rule with nothing chosen matching the same carts', function(string $operator) {
+    $gone = Craft::$app->getUsers()->ensureUserByEmail('trade@example.test');
+    $sequence = choiceRulesSequence($operator === 'ni' ? customerRule($gone, 'ni') : ['values' => []] + customerRule($gone));
+    $cart = $this->createCart('browsing@example.test');
+    Craft::$app->getElements()->deleteElement($gone);
+
+    expect(AbandonedCart::$plugin->getAudiences()->matches($sequence, $cart))->toBeTrue()
+        ->and(renderSequenceEditPage($sequence))->not->toContain('looks for something that’s been deleted or changed');
+
+    [$saved, $message] = renameWithRules($sequence, [['values' => '']]);
+
+    expect(AbandonedCart::$plugin->getAudiences()->matches($saved, $cart))->toBeTrue()
+        ->and($saved->audienceSettings['condition']['conditionRules'][0]['values'])->toBe([])
+        ->and($message)->toBe('Sequence saved.');
+})->with(['ni', 'in']);
 
 it('keeps the saved rules that can’t be loaded when a Custom Rules sequence is saved from its page, and saves everything else', function() {
     $this->forgetFieldLayouts();

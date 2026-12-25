@@ -129,6 +129,7 @@ class SequencesController extends BaseCpController
             'unloadableRuleCount' => $plugin->getAudiences()->countUnloadableRules($sequence),
             'products' => $products,
             'missingProductCount' => $this->_missingProductCount($sequence, $products),
+            'rulesWithMissingChoices' => $plugin->getAudiences()->getRulesWithMissingChoices($sequence),
             'inRecovery' => $plugin->getReports()->countActiveRecoveries($sequence->id),
             'settings' => $settings,
             'emailTemplates' => $plugin->getEmailTemplates()->getAllTemplates(),
@@ -181,6 +182,7 @@ class SequencesController extends BaseCpController
         $sequence->name = (string)$this->request->getBodyParam('name', $sequence->name);
         $sequence->enabled = (bool)$this->request->getBodyParam('enabled', $sequence->enabled);
         $keptRuleCount = 0;
+        $emptiedRules = [];
 
         if (!$sequence->isFallback && $this->request->getBodyParam('audienceType') !== null) {
             $audienceType = (string)$this->request->getBodyParam('audienceType');
@@ -200,6 +202,13 @@ class SequencesController extends BaseCpController
             if ($audienceType === Sequence::AUDIENCE_CUSTOM) {
                 $postedRules = $audienceSettings['condition']['conditionRules'] ?? [];
                 $postedUids = array_column($postedRules, 'uid');
+
+                // A rule posted with nothing chosen would match every cart, and the builder posts one like that when its
+                // choice has been deleted, so the saved rule is kept in its place.
+                $emptiedRules = AbandonedCart::$plugin->getAudiences()->getEmptiedRules($sequence, $postedRules);
+                $postedRules = array_map(static fn(array $rule): array => isset($emptiedRules[$rule['uid'] ?? '']) ? $emptiedRules[$rule['uid']]->getConfig() : $rule, $postedRules);
+                $audienceSettings['condition']['conditionRules'] = $postedRules;
+
                 $keptRules = array_values(array_filter(AbandonedCart::$plugin->getAudiences()->getUnloadableRuleConfigs($sequence), static fn(array $rule): bool => !in_array($rule['uid'], $postedUids, true)));
                 $keptRuleCount = count($keptRules);
 
@@ -241,9 +250,15 @@ class SequencesController extends BaseCpController
             return $this->asModelFailure($sequence, Craft::t('abandoned-cart', 'Couldn’t save sequence.'), 'sequence');
         }
 
-        return $this->asModelSuccess($sequence, $keptRuleCount
+        $message = $keptRuleCount
             ? Craft::t('abandoned-cart', '{count, plural, =1{Sequence saved, keeping the rule that can’t be loaded.} other{Sequence saved, keeping the # rules that can’t be loaded.}}', ['count' => $keptRuleCount])
-            : Craft::t('abandoned-cart', 'Sequence saved.'), 'sequence');
+            : Craft::t('abandoned-cart', 'Sequence saved.');
+
+        foreach ($emptiedRules as $rule) {
+            $message .= ' ' . Craft::t('abandoned-cart', 'The {rule} rule was kept as it was, because nothing was chosen for it. Remove it if you don’t need it.', ['rule' => $rule->getLabel()]);
+        }
+
+        return $this->asModelSuccess($sequence, $message, 'sequence');
     }
 
     public function actionToggle(): Response
