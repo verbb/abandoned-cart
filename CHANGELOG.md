@@ -5,6 +5,7 @@
 ### Fixed
 - Fixed a cart’s remaining emails moving an hour too early or too late, when the cart changed or an email was sent with Send Now and the move crossed a daylight saving change.
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.
+- Fixed the drag handles on the Sequences page, and the “Recovery is off” icon on System Status, not showing on Craft 5.6 and 5.7.
 
 ## 5.2.0 - 2026-12-19
 
