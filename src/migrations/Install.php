@@ -238,12 +238,16 @@ class Install extends Migration
         $this->createIndex(null, Table::CUSTOMERS, ['email'], true);
         $this->createIndex(null, Table::CUSTOMERS, ['userId']);
         $this->createIndex(null, Table::CUSTOMERS, ['status']);
+        // An unsubscribe link finds its customer by `uid`.
+        $this->createIndex(null, Table::CUSTOMERS, ['uid']);
         $this->createIndex(null, Table::RECOVERIES, ['orderId']);
         $this->createIndex(null, Table::RECOVERIES, ['recoveredOrderId']);
         $this->createIndex(null, Table::RECOVERIES, ['customerId']);
         $this->createIndex(null, Table::RECOVERIES, ['sequenceId']);
         $this->createIndex(null, Table::RECOVERIES, ['status', 'expiresAt']);
         $this->createIndex(null, Table::RECOVERIES, ['abandonedAt']);
+        // A recovery link finds its recovery by `uid`.
+        $this->createIndex(null, Table::RECOVERIES, ['uid']);
         $this->createIndex(null, Table::ATTEMPTS, ['recoveryId', 'position'], true);
         $this->createIndex(null, Table::ATTEMPTS, ['status', 'dueAt']);
         $this->createIndex(null, Table::ATTEMPTS, ['emailId']);
