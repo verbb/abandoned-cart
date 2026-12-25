@@ -474,6 +474,84 @@ it('resolves 4.x environment variables in settings that 5.0 stores as plain text
     }
 });
 
+it('converts 4.x numbers that point at environment variables', function(array $env, array $expected) {
+    $names = ['restoreExpiryHours' => 'AC_EXPIRY', 'recipientCooldownHours' => 'AC_COOLDOWN', 'staleRecordRetentionDays' => 'AC_KEEP', 'maxEnrollmentsPerRun' => 'AC_MAX', 'firstReminderDelay' => 'AC_FIRST', 'secondReminderDelay' => 'AC_SECOND'];
+    $env = array_combine($names, $env);
+
+    foreach ($env as $name => $value) {
+        if ($value !== null) {
+            putenv("$name=$value");
+            $_SERVER[$name] = $_ENV[$name] = $value;
+        }
+    }
+
+    try {
+        rebuildLegacyInstall([
+            'pluginName' => 'Abandoned Carts',
+            'recoveryUrl' => 'shop/cart',
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+            ...array_map(fn(string $name) => "$$name", $names),
+        ], true);
+
+        upgradeToFive();
+
+        $plugin = AbandonedCart::$plugin;
+        $stored = Craft::$app->getProjectConfig()->get('plugins.abandoned-cart.settings');
+        $emails = $plugin->getSequences()->getFallbackSequence()->getEmails();
+
+        // Project config takes these four to every other environment.
+        expect([$stored['recoveryWindowMinutes'], $stored['contactLimitMinutes'], $stored['historyRetentionDays'], $stored['maxEnrollmentsPerRun']])->toBe(array_slice($expected, 0, 4))
+            ->and(array_map(fn($email) => $email->delayMinutes, $emails))->toBe(array_slice($expected, 4));
+    } finally {
+        restoreFreshInstall([]);
+
+        foreach (array_keys($env) as $name) {
+            putenv($name);
+            unset($_SERVER[$name], $_ENV[$name]);
+        }
+    }
+})->with([
+    'set to numbers' => [['72', '48', '120', '250', '2', '6'], [4320, 2880, 120, 250, 120, 240]],
+    // The 4.x defaults, where the 90 days of history give way to 5.0's 365.
+    'not set' => [[null, null, null, null, '1', '12'], [2880, 1440, 365, 100, 60, 660]],
+    'empty' => [['', '', '', '', '1', '12'], [2880, 1440, 365, 100, 60, 660]],
+    'set to a word' => [['lots', 'lots', 'lots', 'lots', '1', '12'], [2880, 1440, 365, 100, 60, 660]],
+    'set to 0' => [['0', '0', '0', '0', '1', '12'], [2880, 1440, 365, 100, 60, 660]],
+    // 4.x sent without waiting for a delay of 0, or one whose variable wasn't set.
+    'delays of 0' => [['72', '48', '120', '250', '0', '0'], [4320, 2880, 120, 250, 0, 0]],
+    'delays not set' => [['72', '48', '120', '250', null, null], [4320, 2880, 120, 250, 0, 0]],
+]);
+
+it('keeps a part-way 4.x cart active when the recovery period comes from a variable with no value', function() {
+    $orders = [];
+
+    try {
+        $orders['partWay'] = $this->createCart('part.way@example.test', idleMinutes: 240);
+
+        rebuildLegacyInstall([
+            'restoreExpiryHours' => '$AC_EXPIRY',
+            'firstReminderDelay' => 1,
+            'secondReminderDelay' => 12,
+            'disableSecondReminder' => false,
+            'blacklist' => '',
+        ], true);
+
+        // 4.x sent reminder 1 two hours ago, and reminder 2 isn't due yet.
+        insertLegacyCart($orders['partWay'], ['firstReminder' => true, 'isSent' => true, 'isScheduled' => false, 'dateCreated' => new DateTime('-3 hours'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-2 hours')), 'recipientKey' => 'part.way@example.test']);
+
+        upgradeToFive();
+
+        $recovery = recoveryForOrder($orders['partWay']);
+
+        expect($recovery->status)->toBe(Recovery::STATUS_ACTIVE)
+            ->and(array_map(fn(Attempt $attempt) => $attempt->status, $recovery->getAttempts()))->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED])
+            ->and($recovery->expiresAt->getTimestamp() - $recovery->abandonedAt->getTimestamp())->toBe(48 * 3600);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
 it('keeps the discount code that emails sent before the upgrade apply, once the email changes', function() {
     $orders = [];
 

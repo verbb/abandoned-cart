@@ -53,6 +53,7 @@ class m261106_000000_upgrade_to_5 extends Migration
         'secondReminderDelay' => 12,
         'recipientCooldownHours' => 24,
         'staleRecordRetentionDays' => 90,
+        'maxEnrollmentsPerRun' => 100,
         'firstReminderTemplate' => self::BUNDLED_FIRST_TEMPLATE,
         'secondReminderTemplate' => self::BUNDLED_SECOND_TEMPLATE,
         'firstReminderSubject' => 'You‘ve left some items in your cart',
@@ -371,19 +372,18 @@ class m261106_000000_upgrade_to_5 extends Migration
         $settings = new Settings();
         $settings->pluginName = $this->_legacyString('pluginName') ?? $settings->pluginName;
         $settings->returnUrl = $this->_legacyString('recoveryUrl') ?? $settings->returnUrl;
-        $settings->recoveryWindowMinutes = max(60, $this->_legacyInt('restoreExpiryHours') * 60);
-        $settings->contactLimitMinutes = max(60, $this->_legacyInt('recipientCooldownHours') * 60);
+        // A variable that isn't set where the upgrade runs gives 0, and project config takes these to every environment.
+        $settings->recoveryWindowMinutes = ($this->_legacyInt('restoreExpiryHours') ?: self::LEGACY_DEFAULTS['restoreExpiryHours']) * 60;
+        $settings->contactLimitMinutes = ($this->_legacyInt('recipientCooldownHours') ?: self::LEGACY_DEFAULTS['recipientCooldownHours']) * 60;
         $settings->returningCustomersOnly = $this->_legacyBool('previousOrderRequired');
         $settings->passKey = $this->_legacyString('passKey');
         $settings->blockedDomains = $this->_blocklist()['domains'];
 
         // 4.x accepted any value in the configuration file and used at most 1000, which is also 5.0's maximum.
-        if (isset($this->_legacy['maxEnrollmentsPerRun'])) {
-            $settings->maxEnrollmentsPerRun = min(1000, max(1, $this->_legacyInt('maxEnrollmentsPerRun')));
-        }
+        $settings->maxEnrollmentsPerRun = min(1000, $this->_legacyInt('maxEnrollmentsPerRun') ?: self::LEGACY_DEFAULTS['maxEnrollmentsPerRun']);
 
         // 4.x kept unfinished carts for 90 days by default. A changed value carries over; the default gives way to 5.0's.
-        $retention = $this->_legacyInt('staleRecordRetentionDays');
+        $retention = $this->_legacyInt('staleRecordRetentionDays') ?: self::LEGACY_DEFAULTS['staleRecordRetentionDays'];
 
         if ($retention !== self::LEGACY_DEFAULTS['staleRecordRetentionDays']) {
             $settings->historyRetentionDays = max(Settings::MIN_HISTORY_RETENTION_DAYS, $retention);
