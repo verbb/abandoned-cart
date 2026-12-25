@@ -20,6 +20,16 @@
     {% elseif units | length %}
         {% set unit = units | last %}
     {% endif %}
+    {# A stored value that isn't a whole number of the offered units, such as 90 minutes, shows in minutes. Without the
+       option the browser picks the first unit, and the next save multiplies the value. Zero, or a blank override
+       under a default of zero, uses the field's first unit as before. #}
+    {% if unit not in units %}
+        {% if minutes > 0 %}
+            {% set units = [unit] | merge(units) %}
+        {% else %}
+            {% set unit = units | first %}
+        {% endif %}
+    {% endif %}
     {% set placeholder = config.placeholder ?? null %}
     {% if isBlank and config.defaultMinutes is defined %}
         {% set placeholder = value %}{% set value = null %}

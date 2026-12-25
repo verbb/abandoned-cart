@@ -7,6 +7,7 @@
 
 ### Fixed
 - Fixed a cart’s remaining emails moving an hour too early or too late, when the cart changed or an email was sent with Send Now and the move crossed a daylight saving change.
+- Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.
 - Fixed the drag handles on the Sequences page, and the “Recovery is off” icon on System Status, not showing on Craft 5.6 and 5.7.
