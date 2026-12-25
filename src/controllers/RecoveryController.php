@@ -103,8 +103,13 @@ class RecoveryController extends Controller
             return $this->_page('notFound', 404);
         }
 
+        // A form in the Page Template's layout, such as a login form, posts to this URL with its own `action` param. When
+        // that action fails, Craft carries on to this page with the same request, which isn't the customer confirming.
+        // The param is checked rather than `getIsActionRequest()`, which Craft's set password action turns off first.
+        $isOtherForm = $this->request->getParam('action') !== null;
+
         // Mail filters open every link in an email, so opening the link only asks; posting the form unsubscribes.
-        if (!$this->request->getIsPost()) {
+        if (!$this->request->getIsPost() || $isOtherForm) {
             // A customer on Do Not Email who has also unsubscribed sees the page they saw when they unsubscribed.
             $isUnsubscribedUnderDoNotEmail = $customer->status === Customer::STATUS_DO_NOT_EMAIL && ($customer->previousStatus['status'] ?? null) === Customer::STATUS_UNSUBSCRIBED;
 
