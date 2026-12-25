@@ -1,6 +1,30 @@
 import { errorMessage } from './craft.js';
 
 /**
+ * A row with no figures says something about its state instead, such as "Off". The template gives it the words for the
+ * other state too, and each call swaps the two. A row with figures has nothing to swap.
+ */
+function statusSwapper(row: Element | null): () => void {
+    const status = row?.querySelector<HTMLElement>('[data-ac-switched]');
+
+    if (!status) {
+        return () => {};
+    }
+
+    const other = document.createElement('span');
+    other.className = 'light';
+    other.textContent = status.dataset.acSwitched ?? '';
+
+    let shown: HTMLElement = status;
+    let hidden: HTMLElement = other;
+
+    return () => {
+        shown.replaceWith(hidden);
+        [shown, hidden] = [hidden, shown];
+    };
+}
+
+/**
  * The Sequences list: drag to change the match order, and switch sequences on or off in place.
  */
 export function mountSequenceList(): void {
@@ -13,19 +37,38 @@ export function mountSequenceList(): void {
     list.querySelectorAll<HTMLElement>('[data-ac-toggle]').forEach((container) => {
         const id = container.dataset.acToggle;
         const input = container.querySelector<HTMLInputElement>('input');
+        const swapStatus = statusSwapper(container.closest('.ac-seq'));
+        const isOn = (): boolean => container.classList.contains('on');
+        let saved = isOn();
+        let saving = false;
 
         // Craft's lightswitch fires a jQuery change event on its container when toggled.
         $(container).on('change', async () => {
-            const enabled = container.classList.contains('on');
-
-            try {
-                const response = await Craft.sendActionRequest('POST', 'abandoned-cart/sequences/toggle', { data: { id, enabled: enabled ? 1 : 0 } });
-                Craft.cp.displaySuccess(response.data.message);
-            } catch (error) {
-                Craft.cp.displayError(errorMessage(error));
+            // One save at a time, because two at once could finish in either order. A press made during a save is picked
+            // up by the loop, which stops once what's saved matches the switch.
+            if (saving) {
+                return;
             }
 
-            input?.setAttribute('aria-label', enabled ? 'on' : 'off');
+            saving = true;
+
+            while (isOn() !== saved) {
+                const enabled = isOn();
+
+                try {
+                    const response = await Craft.sendActionRequest('POST', 'abandoned-cart/sequences/toggle', { data: { id, enabled: enabled ? 1 : 0 } });
+                    saved = enabled;
+                    swapStatus();
+                    input?.setAttribute('aria-label', enabled ? 'on' : 'off');
+                    Craft.cp.displaySuccess(response.data.message);
+                } catch (error) {
+                    // Put the switch back first. When the connection is lost, Craft can't always show the message.
+                    $(container).data('lightswitch')[saved ? 'turnOn' : 'turnOff'](true);
+                    Craft.cp.displayError(errorMessage(error));
+                }
+            }
+
+            saving = false;
         });
     });
 

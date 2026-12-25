@@ -62,6 +62,8 @@
 - Fixed customers without carts being listed first on PostgreSQL when sorting Customers by Last Abandoned, newest first, and carts without an email address when sorting Carts by Customer, Z to A.
 - Fixed Custom Rules not offering the order’s custom fields on Commerce versions before 5.1.1. On those versions, multi-site stores are no longer offered Craft’s Site, Site Group and Language rules, which matched either every cart or none. A sequence that has one saved now matches no carts until you choose another audience for it. Use Commerce’s Order Site rule or the sequence’s Sites setting instead.
 - Fixed a sequence’s page not saying why it couldn’t be saved, or switched off, once the plugin or module that added its audience was gone.
+- Fixed a sequence’s switch in the Sequences list staying where it was moved when the change couldn’t be saved, so a sequence that was still on could look off.
+- Fixed the Sequences list saying “Off” beside a sequence that had just been switched on, until the page was reloaded.
 - Fixed changing the order of sequences setting a new **Last Changed** date on every sequence in the list, including those that hadn’t moved.
 - Fixed double-clicking a preset or **Blank Sequence** in the New Sequence dialog creating the sequence twice.
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.

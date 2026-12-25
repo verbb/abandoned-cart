@@ -200,9 +200,10 @@ function sequencePageEmailStats(Sequence $sequence): array
 }
 
 /**
- * Renders the Sequences list as an admin and returns what each sequence's figures say, keyed by sequence ID.
+ * Renders the Sequences list as an admin and returns what each sequence's figures say, keyed by sequence ID. With
+ * `$switched`, it returns what they'll say once the sequence's switch is changed there.
  */
-function sequenceListStats(): array
+function sequenceListStats(bool $switched = false): array
 {
     $app = Craft::$app;
     $user = new User(['username' => 'sequence-list-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
@@ -232,6 +233,11 @@ function sequenceListStats(): array
     $stats = [];
 
     foreach ($matches as [, $sequenceId, $figures]) {
+        if ($switched) {
+            preg_match('/data-ac-switched="([^"]*)"/', $figures, $match);
+            $figures = $match[1] ?? '';
+        }
+
         $stats[(int)$sequenceId] = trim(preg_replace('/\s+/', ' ', strip_tags($figures)));
     }
 
@@ -1189,6 +1195,15 @@ it('only says “No carts yet” in the Sequences list for a sequence that has n
         ->and($after[$quiet->id])->toBe('No carts in the last 30 days')
         ->and($after[$unused->id])->toBe('No carts yet')
         ->and($after[$off->id])->toBe('Off');
+
+    // Once it's off, the row still has to know about the older cart, for when it's switched on again in the list.
+    $quiet->enabled = false;
+    expect(AbandonedCart::$plugin->getSequences()->saveSequence($quiet))->toBeTrue();
+    $switched = sequenceListStats(true);
+
+    expect($switched[$quiet->id])->toBe('No carts in the last 30 days')
+        ->and($switched[$unused->id])->toBe('Off')
+        ->and($switched[$off->id])->toBe('No carts yet');
 });
 
 /**

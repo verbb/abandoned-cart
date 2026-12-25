@@ -38,7 +38,8 @@ class SequencesController extends BaseCpController
         $stats = $plugin->getReports()->getSequenceStats(new DateTime('-30 days'));
 
         // The list's figures only cover 30 days, so a sequence with no carts in that window may still have had some before it.
-        $quietSequences = array_filter($sequences, static fn(Sequence $sequence): bool => $sequence->enabled && !isset($stats[$sequence->id]));
+        // Those that are off are included, because their row says which it is as soon as one is switched on in the list.
+        $quietSequences = array_filter($sequences, static fn(Sequence $sequence): bool => !isset($stats[$sequence->id]));
         $usedSequenceIds = $plugin->getReports()->getUsedSequenceIds($quietSequences);
 
         $isFresh = count($sequences) === 1 && !$sequences[0]->enabled && !$plugin->getReports()->hasAnyRecoveries();

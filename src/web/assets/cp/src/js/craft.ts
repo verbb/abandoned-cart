@@ -20,7 +20,13 @@ export type CraftSlideout = {
     $container: JQuery;
 };
 
-type JQuery = { 0: HTMLElement; find(selector: string): JQuery; on(event: string, handler: (...args: unknown[]) => void): JQuery };
+export type CraftLightswitch = {
+    // Passing true changes the switch without firing its change event.
+    turnOn(muteEvent?: boolean): void;
+    turnOff(muteEvent?: boolean): void;
+};
+
+type JQuery = { 0: HTMLElement; find(selector: string): JQuery; on(event: string, handler: (...args: unknown[]) => void): JQuery; data(key: 'lightswitch'): CraftLightswitch };
 
 declare global {
     const Craft: CraftGlobal;

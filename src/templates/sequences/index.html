@@ -91,20 +91,20 @@
                         <span class="light">{{ 'No emails yet' | t('abandoned-cart') }}</span>
                     {% endfor %}
                 </div>
+                {# Without figures, the row describes its state. `data-ac-switched` is what it says once its switch is changed. #}
+                {% set quietLabel = sequence.id in usedSequenceIds ? 'No carts in the last 30 days' | t('abandoned-cart') : 'No carts yet' | t('abandoned-cart') %}
                 <div class="ac-seq__stats">
                     {% if stats and stats.entered %}
                         <strong>{{ formatter.asCurrency(stats.revenue, craft.abandonedCart.getCurrency()) }}</strong>
                         <span class="light">· {{ '{rate} recovered' | t('abandoned-cart', { rate: formatter.asPercent(stats.rate, 1) }) }}</span>
                     {% elseif not sequence.enabled %}
                         {% if isFresh %}
-                            <a href="{{ url('abandoned-cart') }}">{{ 'Finish setup' | t('abandoned-cart') }}</a>
+                            <a href="{{ url('abandoned-cart') }}" data-ac-switched="{{ quietLabel }}">{{ 'Finish setup' | t('abandoned-cart') }}</a>
                         {% else %}
-                            <span class="light">{{ 'Off' | t('abandoned-cart') }}</span>
+                            <span class="light" data-ac-switched="{{ quietLabel }}">{{ 'Off' | t('abandoned-cart') }}</span>
                         {% endif %}
-                    {% elseif sequence.id in usedSequenceIds %}
-                        <span class="light">{{ 'No carts in the last 30 days' | t('abandoned-cart') }}</span>
                     {% else %}
-                        <span class="light">{{ 'No carts yet' | t('abandoned-cart') }}</span>
+                        <span class="light" data-ac-switched="{{ 'Off' | t('abandoned-cart') }}">{{ quietLabel }}</span>
                     {% endif %}
                 </div>
                 {{ forms.lightswitch({
