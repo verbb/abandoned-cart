@@ -44,6 +44,7 @@
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed a cart’s page saying Commerce no longer has the cart when its items had all been removed.
 - Fixed a skipped cart’s page saying the consent field wasn’t switched on for the order, when the field is on the customer’s account.
+- Fixed the customer page showing the date of a customer’s first guest cart as the date their account began. It now only says whether they have an account.
 - Fixed the Sequences list showing “No carts yet” for a sequence that has had carts, but none in the last 30 days.
 - Fixed a sequence’s Emails Sent and Click Rate on the Overview leaving out emails that have since been deleted from the sequence.
 - Fixed the Table view of the Overview’s Recovered Revenue chart showing the current period’s dates beside the previous period’s revenue. The chart’s tooltip now shows the previous day’s date too.

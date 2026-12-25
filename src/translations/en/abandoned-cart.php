@@ -732,7 +732,6 @@ return [
   'Win Back Abandoned Carts' => 'Win Back Abandoned Carts',
   'With a discount code' => 'With a discount code',
   'Yes' => 'Yes',
-  'Yes, since {date}' => 'Yes, since {date}',
   'You left something behind' => 'You left something behind',
   'Your cart is saved, for now.' => 'Your cart is saved, for now.',
   'Your cart is saved for you.' => 'Your cart is saved for you.',

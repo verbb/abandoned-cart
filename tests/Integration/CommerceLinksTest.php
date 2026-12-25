@@ -132,3 +132,27 @@ it('shows the Commerce customer and order links only to staff who can open them'
     'access to Commerce, View users and Manage orders' => [['accessPlugin-abandoned-cart', 'accessPlugin-commerce', 'viewUsers', 'commerce-manageOrders'], false, false, true, true],
     'an admin' => [[], true, false, true, true],
 ]);
+
+it('says a customer who shopped as a guest first has an account, without giving a date', function() {
+    $email = 'guest.first@example.test';
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart($email);
+    AbandonedCart::$plugin->getRecoveries()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail($email);
+    $staff = commerceLinksStaff([], true);
+    $account = function() use ($staff, $customer): ?string {
+        $html = commerceLinksPage($staff, fn() => (new CustomersController('customers', AbandonedCart::$plugin))->actionView($customer->id));
+
+        return preg_match('#>Account</h5><div class="value">(.*?)</div>#', $html, $matches) ? $matches[1] : null;
+    };
+
+    // Commerce made this user for the guest's cart, 60 days ago.
+    Db::update(CraftTable::ELEMENTS, ['dateCreated' => Db::prepareDateForDb(new DateTime('-60 days'))], ['id' => $customer->userId], [], false);
+    expect($account())->toBe('Guest');
+
+    // Registering turns the same user into an account, and keeps its creation date.
+    $user = $customer->getUser();
+    $user->username = $email;
+    Craft::$app->getUsers()->activateUser($user);
+    expect($account())->toBe('Yes');
+});
