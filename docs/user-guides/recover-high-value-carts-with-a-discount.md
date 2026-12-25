@@ -43,9 +43,10 @@ The preset has two emails, sent straight away and a day later. Add a third for t
 2. In **Start From**, choose "Last chance for a discount on your cart", under **Reminders, Then a Discount**. This fills in wording that tells the customer the code is applied when they return.
 3. Change **Send** to `2` days, so the last email arrives two days after the second.
 4. In **Discount Code**, choose `COMEBACK10`.
-5. Select **Save**.
+5. Check the preview beside the fields, which now shows the code in a highlighted box.
+6. Select **Add Email**.
 
-The preview beside the fields now shows the code in a highlighted box. If you'd like to mention it in the wording too, add `{discountCode}` to the message, and it's replaced with the code in each email.
+If you'd like to mention it in the wording too, add `{discountCode}` to the email's message, and it's replaced with the code in each email.
 
 The discount goes in the last email on purpose. Customers who were coming back anyway usually return after the first or second email, so they don't learn to wait for a code.
 

@@ -20,13 +20,13 @@ Recovered revenue is the amount the customer paid, after any discount. Discounts
 
 ## Where Carts Drop Out
 
-**From Abandoned to Recovered** shows how far carts got, in four stages. Read the share under each stage, because each gap points to a different fix.
+**From Abandoned to Recovered** shows how far carts got, in four stages. The gaps between them point to different fixes.
 
 **Carts Abandoned** to **Emailed** shows how many carts could be emailed. A low share means many carts were skipped. Select the info icon beside the heading, then **See why**, to list the period's skipped carts with each one's reason. If most were skipped as **Didn't opt in**, your consent field is probably shown too late, at checkout, as [Consent](../feature-tour/customers.md#consent) explains. If most were **Contacted recently**, your **Contact Limit** may be longer than you need.
 
 **Emailed** to **Clicked Through** shows how many customers followed a link. A low share suggests the emails aren't persuading people to open them or come back. Try a clearer subject line, a shorter message, or a different first delay. Opens aren't tracked, so clicks are the measure.
 
-**Clicked Through** to **Recovered** shows how many customers who came back went on to buy. If plenty click but few buy, the problem is more likely on your site than in the email. Check that the **Return Page** lands on your cart, that the cart shows the restored items, and that any discount code is applying. The [Restored Cart Notice](../template-guides/restored-cart-notice.md) guide shows how to display the code in the cart.
+**Recovered** shows how many of the emailed carts were recovered, including those whose customer bought without clicking. The share under it is also of emailed carts, so compare its count with the one for **Clicked Through** to judge whether people who come back go on to buy. If plenty click but few buy, the problem is more likely on your site than in the email. Check that the **Return Page** lands on your cart, that the cart shows the restored items, and that any discount code is applying. The [Restored Cart Notice](../template-guides/restored-cart-notice.md) guide shows how to display the code in the cart.
 
 ## Which Emails Do the Work
 
