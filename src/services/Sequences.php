@@ -100,6 +100,7 @@ class Sequences extends Component
         // Turning a sequence on only picks up carts abandoned from then, never a backlog from while it was off.
         if ($sequence->enabled && ($isNew || !$record->enabled)) {
             $sequence->enrollmentStartedAt = new DateTime();
+            $sequence->enrollmentAbandonedAfterMinutes = $sequence->getAbandonedAfterMinutes();
         }
 
         if ($isNew && !$sequence->isFallback) {
@@ -123,6 +124,7 @@ class Sequences extends Component
             $record->contactLimitMinutes = $sequence->contactLimitMinutes;
             $record->returnUrl = $sequence->returnUrl;
             $record->enrollmentStartedAt = Db::prepareDateForDb($sequence->enrollmentStartedAt);
+            $record->enrollmentAbandonedAfterMinutes = $sequence->enrollmentAbandonedAfterMinutes;
             $record->save(false);
 
             $sequence->id = $record->id;
@@ -325,6 +327,7 @@ class Sequences extends Component
                 'contactLimitMinutes',
                 'returnUrl',
                 'enrollmentStartedAt',
+                'enrollmentAbandonedAfterMinutes',
                 'dateCreated',
                 'dateUpdated',
                 'uid',

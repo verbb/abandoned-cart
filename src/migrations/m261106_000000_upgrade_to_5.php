@@ -107,6 +107,10 @@ class m261106_000000_upgrade_to_5 extends Migration
             $install->createIndexes();
             $install->addForeignKeys();
         } else {
+            // Tables left by an update that stopped in an earlier release don't have this column, which reading a
+            // sequence needs.
+            (new m261224_000000_sequence_start_abandoned_after(['db' => $this->db]))->safeUp();
+
             // MySQL keeps tables and preset emails when an old update fails at the 255-character limit. Remember
             // the unfinished reminder before widening the columns, so even another interrupted retry can resume it.
             $existing = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
@@ -150,6 +154,13 @@ class m261106_000000_upgrade_to_5 extends Migration
             $this->_createEmailTemplates();
             $this->_saveSettings();
         }
+
+        // The sequence is switched on with the Abandoned After the store will run with, worked out as Craft does when it
+        // loads the plugin. Incoming project config is only applied after migrations, and saving the converted settings
+        // replaced the configuration file's value in memory.
+        $settings = new Settings();
+        $settings->setAttributes(array_merge((array)$projectConfig->get('plugins.abandoned-cart.settings', $configIsCurrent), $fileConfig), false);
+        AbandonedCart::$plugin->getSettings()->abandonedAfterMinutes = $settings->abandonedAfterMinutes;
 
         $sequence = $this->_convertSequence();
         $this->_convertBlocklist();

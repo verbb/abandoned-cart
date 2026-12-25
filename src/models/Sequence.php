@@ -44,7 +44,11 @@ class Sequence extends Model
     public ?int $contactLimitMinutes = null;
     public ?string $returnUrl = null;
 
+    // When the sequence was last switched on, and its Abandoned After at that moment. They decide which carts are too old
+    // for it, so changing Abandoned After later doesn't bring those carts in.
     public ?DateTime $enrollmentStartedAt = null;
+    public ?int $enrollmentAbandonedAfterMinutes = null;
+
     public ?DateTime $dateCreated = null;
     public ?DateTime $dateUpdated = null;
     public ?string $uid = null;

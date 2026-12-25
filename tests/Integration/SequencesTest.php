@@ -441,6 +441,39 @@ it('sets the enrolment start only when a sequence is turned on', function() {
         ->and(AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id)->enrollmentStartedAt)->toEqual($started);
 });
 
+it('remembers the Abandoned After a sequence was switched on with', function() {
+    AbandonedCart::$plugin->getSettings()->abandonedAfterMinutes = 90;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $remembered = fn(Sequence $sequence): ?int => $sequences->getSequenceById($sequence->id)->enrollmentAbandonedAfterMinutes;
+    $sequence = saveSequence();
+
+    expect($remembered($sequence))->toBeNull()
+        // One that's saved as on from the start.
+        ->and($remembered(saveSequence(['enabled' => true])))->toBe(90);
+
+    // A new time saved together with the switch counts.
+    $sequence->enabled = true;
+    $sequence->abandonedAfterMinutes = 180;
+    $sequences->saveSequence($sequence);
+
+    expect($remembered($sequence))->toBe(180);
+
+    // One saved while the sequence is on, or once it's off, doesn't.
+    $sequence->abandonedAfterMinutes = 1440;
+    $sequences->saveSequence($sequence);
+    $whileOn = $remembered($sequence);
+    $sequence->enabled = false;
+    $sequences->saveSequence($sequence);
+
+    expect($whileOn)->toBe(180)
+        ->and($remembered($sequence))->toBe(180);
+
+    $sequence->enabled = true;
+    $sequences->saveSequence($sequence);
+
+    expect($remembered($sequence))->toBe(1440);
+});
+
 it('protects the default sequence', function() {
     $fallback = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
     $second = new Sequence(['name' => 'Another Fallback', 'isFallback' => true]);

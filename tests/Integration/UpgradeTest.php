@@ -261,6 +261,7 @@ it('upgrades a 4.x install on Craft 5', function() {
             ->and($settings->historyRetentionDays)->toBe(365)
             ->and($sequence->enabled)->toBeTrue()
             ->and($sequence->enrollmentStartedAt)->not->toBeNull()
+            ->and($sequence->enrollmentAbandonedAfterMinutes)->toBe(60)
             ->and(array_map(fn($email) => $email->delayMinutes, $emails))->toBe([120, 1440])
             ->and(array_map(fn($email) => $email->subject, $emails))->toBe(['Still thinking it over?', 'Last call for your cart'])
             ->and(array_map(fn($email) => $email->discountCode, $emails))->toBe(['WELCOME10', 'WELCOME10'])
@@ -323,6 +324,8 @@ it('converts the configuration file on each environment that upgrades while it s
         'recoveryWindowMinutes' => 4320,
         'blockedDomains' => ['example.org'],
     ];
+    // The Abandoned After each environment's sequence is switched on with.
+    $abandonedAfter = [];
 
     try {
         $orders['partWay'] = $this->createCart('part.way@example.test', idleMinutes: 300);
@@ -330,12 +333,15 @@ it('converts the configuration file on each environment that upgrades while it s
         $sentAt = new DateTime('-3 hours');
 
         // Each environment upgrades the same 4.x data, with a cart that was sent the first reminder.
-        $upgrade = static function() use ($orders, $abandonedAt, $sentAt): array {
+        $upgrade = static function() use ($orders, $abandonedAt, $sentAt, &$abandonedAfter): array {
             rebuildLegacyInstall([], true);
+            // The request that upgrades starts with the file's value, or else the default. Craft reads a null as 0.
+            AbandonedCart::$plugin->getSettings()->abandonedAfterMinutes = (int)['abandonedAfterMinutes' => 60, ...Craft::$app->getConfig()->getConfigFromFile('abandoned-cart')]['abandonedAfterMinutes'];
             insertLegacyCart($orders['partWay'], ['firstReminder' => true, 'isSent' => true, 'dateCreated' => $abandonedAt, 'dateLastSent' => Db::prepareDateForDb($sentAt)]);
             upgradeToFive();
 
             $plugin = AbandonedCart::$plugin;
+            $abandonedAfter[] = $plugin->getSequences()->getFallbackSequence()->enrollmentAbandonedAfterMinutes;
 
             return [
                 'emails' => array_map(fn($email) => [$email->delayMinutes, $email->subject, $email->discountCode], $plugin->getSequences()->getFallbackSequence()->getEmails()),
@@ -344,11 +350,13 @@ it('converts the configuration file on each environment that upgrades while it s
             ];
         };
 
-        // Development upgrades first, and its project config, now at 5.0, is deployed with the upgrade.
-        $writeConfigFile($fourX);
+        // Development upgrades first, and its project config, now at 5.0, is deployed with the upgrade. Abandoned After
+        // was made a day in General Settings in between.
+        $writeConfigFile([...$fourX, 'abandonedAfterMinutes' => 2880]);
         $development = $upgrade();
         $incoming = $projectConfig->get();
         $incoming['plugins']['abandoned-cart']['schemaVersion'] = AbandonedCart::$plugin->schemaVersion;
+        $incoming['plugins']['abandoned-cart']['settings']['abandonedAfterMinutes'] = 1440;
 
         // Production upgrades with that config incoming. Its file has the 5.0 settings, and keeps the 4.x ones until
         // every environment has upgraded, as the upgrade guide says.
@@ -356,14 +364,25 @@ it('converts the configuration file on each environment that upgrades while it s
         $setIncomingConfig($incoming);
         $production = $upgrade();
 
+        // Another environment gets the same config, and its file sets a time of its own.
+        $writeConfigFile([...$fourX, ...$fiveX, 'abandonedAfterMinutes' => 4320]);
+        $another = $upgrade();
+
         // Abandoned Cart 5 reads its own settings from that file and ignores the 4.x ones.
         $settings = new verbb\abandonedcart\models\Settings();
         $settings->setAttributes(Craft::$app->getConfig()->getConfigFromFile('abandoned-cart'), false);
+
+        // A last environment's file reads the time from an environment variable that isn't set. Craft runs with 0 there, not the incoming time.
+        $writeConfigFile([...$fourX, ...$fiveX, 'abandonedAfterMinutes' => null]);
+        $unset = $upgrade();
 
         expect($development['emails'])->toBe([[120, 'Did you forget something?', 'COMEBACK10'], [1320, 'Last chance for your cart', 'COMEBACK10']])
             ->and($development['sam'])->toBe(Customer::STATUS_DO_NOT_EMAIL)
             ->and($development['expiresAt'])->toBe((clone $abandonedAt)->modify('+72 hours')->getTimestamp())
             ->and($production)->toBe($development)
+            ->and($another)->toBe($development)
+            ->and($unset)->toBe($development)
+            ->and($abandonedAfter)->toBe([2880, 1440, 4320, 0])
             ->and($settings->validate())->toBeTrue()
             ->and($settings->recoveryWindowMinutes)->toBe(4320)
             ->and($settings->blockedDomains)->toBe(['example.org']);
@@ -1105,6 +1124,29 @@ it('converts the 4.x settings when a later plugin fails in the same control pane
 
         expect($projectConfig->get('plugins.abandoned-cart.schemaVersion'))->toBe($plugin->schemaVersion);
         expectCustomLegacySettingsConverted();
+    } finally {
+        restoreFreshInstall([]);
+    }
+});
+
+it('finishes an upgrade that stopped part-way in a release without the newer sequence column', function() {
+    $db = Craft::$app->getDb();
+
+    try {
+        rebuildLegacyInstall([], true);
+
+        // MySQL keeps the tables that the update created before it stopped.
+        $install = new Install(['compact' => true]);
+        $install->createTables();
+        $install->createIndexes();
+        $install->addForeignKeys();
+        $db->createCommand()->dropColumn(Table::SEQUENCES, 'enrollmentAbandonedAfterMinutes')->execute();
+
+        upgradeToFive();
+
+        expect($db->tableExists(Table::CARTS))->toBeFalse()
+            ->and($db->columnExists(Table::SEQUENCES, 'enrollmentAbandonedAfterMinutes'))->toBeTrue()
+            ->and(AbandonedCart::$plugin->getSequences()->getFallbackSequence())->not->toBeNull();
     } finally {
         restoreFreshInstall([]);
     }

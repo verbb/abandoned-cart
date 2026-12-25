@@ -313,18 +313,17 @@ class Recoveries extends Component
         }
 
         // A sequence only takes carts that became abandoned after it was switched on, the same check `enroll()` makes.
-        // Each sequence's own Abandoned After sets how far back that reaches, so carts older than every sequence's
-        // reach aren't worth reading.
-        $starts = [];
+        // Carts too old for every sequence aren't worth reading.
+        $cutoffs = [];
 
         foreach ($sequences as $sequence) {
-            if ($sequence->enrollmentStartedAt) {
-                $starts[] = $this->_getDateBefore($sequence->enrollmentStartedAt, $sequence->getAbandonedAfterMinutes());
+            if ($cutoff = $this->_getEnrollmentCutoff($sequence)) {
+                $cutoffs[] = $cutoff;
             }
         }
 
-        if ($starts && count($starts) === count($sequences)) {
-            $earliest = max($earliest, min($starts));
+        if ($cutoffs && count($cutoffs) === count($sequences)) {
+            $earliest = max($earliest, min($cutoffs));
         }
 
         // A record covers its cart until the customer changes it. That moves both the element's `dateUpdated` and the
@@ -433,9 +432,9 @@ class Recoveries extends Component
 
             // A cart counts as abandoned once it's been idle for Abandoned After. Carts that reached that point before a
             // sequence was switched on carry on to the next one, as if it weren't live yet.
-            $abandonedFrom = (clone $abandonedAt)->add(new DateInterval('PT' . $candidate->getAbandonedAfterMinutes() . 'M'));
+            $cutoff = $this->_getEnrollmentCutoff($candidate);
 
-            if ($candidate->enrollmentStartedAt && $abandonedFrom < $candidate->enrollmentStartedAt) {
+            if ($cutoff && $abandonedAt < $cutoff) {
                 continue;
             }
 
@@ -970,6 +969,22 @@ class Recoveries extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The earliest a cart can have been left for a sequence to take it, or null when it takes carts of any age. A cart
+     * that had already been idle for Abandoned After when the sequence was switched on is too old. That goes by the
+     * Abandoned After of that moment, so making it longer later doesn't bring in carts the sequence has passed over.
+     */
+    private function _getEnrollmentCutoff(Sequence $sequence): ?DateTime
+    {
+        if (!$sequence->enrollmentStartedAt) {
+            return null;
+        }
+
+        $minutes = $sequence->enrollmentAbandonedAfterMinutes ?? $sequence->getAbandonedAfterMinutes();
+
+        return $this->_getDateBefore($sequence->enrollmentStartedAt, $minutes);
+    }
 
     /**
      * The date a setting's length of time before `$date`, but no earlier than 1970, which is before any cart. A very

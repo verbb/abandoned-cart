@@ -29,7 +29,7 @@ it('creates every 5.0 table and no 4.x table', function() {
     }
 
     expect($db->tableExists(Table::CARTS))->toBeFalse()
-        ->and(AbandonedCart::$plugin->schemaVersion)->toBe('5.0.13');
+        ->and(AbandonedCart::$plugin->schemaVersion)->toBe('5.0.14');
 });
 
 it('creates a default email template that uses the bundled design', function() {
@@ -52,6 +52,7 @@ it('creates the default sequence, All Other Carts, switched off, with three remi
         ->and($fallback->isFallback)->toBeTrue()
         ->and($fallback->enabled)->toBeFalse()
         ->and($fallback->enrollmentStartedAt)->toBeNull()
+        ->and($fallback->enrollmentAbandonedAfterMinutes)->toBeNull()
         ->and($fallback->audienceType)->toBe(Sequence::AUDIENCE_ALL)
         ->and(array_map(fn($email) => [$email->position, $email->delayMinutes], $emails))->toBe([[1, 0], [2, 1440], [3, 2880]])
         ->and($emails[0]->subject)->toBe('You left something behind')

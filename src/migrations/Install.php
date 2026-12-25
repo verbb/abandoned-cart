@@ -59,6 +59,7 @@ class Install extends Migration
             'contactLimitMinutes' => $this->integer(),
             'returnUrl' => $this->string(1024),
             'enrollmentStartedAt' => $this->dateTime(),
+            'enrollmentAbandonedAfterMinutes' => $this->integer(),
             'dateCreated' => $this->dateTime()->notNull(),
             'dateUpdated' => $this->dateTime()->notNull(),
             'uid' => $this->uid(),
