@@ -41,6 +41,9 @@ it('never stops a run because of the maxEnrollmentsPerRun in the config file', f
     'null, as App::env() gives for a variable that isn’t set' => [null, null, 100],
     'an empty string' => ['', null, 100],
     'zero' => [0, null, 100],
+    'the most a run can take' => [1000, null, 1000],
+    'more than the most' => [2500, null, 1000],
+    'a variable set to more than the most' => ['$ABANDONED_CART_TEST_MAX', '2500', 1000],
 ]);
 
 it('picks up no more carts in a run than the environment variable in the config file allows', function() {
