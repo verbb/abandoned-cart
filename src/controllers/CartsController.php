@@ -2,6 +2,7 @@
 namespace verbb\abandonedcart\controllers;
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\CartSummary;
 use verbb\abandonedcart\models\Customer;
@@ -14,6 +15,7 @@ use Craft;
 use craft\db\Query;
 use craft\helpers\AdminTable;
 use craft\helpers\DateTimeHelper;
+use craft\helpers\Db;
 use craft\helpers\UrlHelper;
 use craft\web\Controller;
 
@@ -245,7 +247,7 @@ class CartsController extends BaseCpController
             'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order, $recovery->abandonedAt) : null,
             'sequence' => $sequence,
             'audience' => $sequence ? $plugin->getAudiences()->describeWithSites($sequence) : null,
-            'clicked' => $this->_clickedAttemptIds($recovery, $activities),
+            'clicked' => $this->_clickedAttemptIds($recovery),
             'continuedIn' => $this->_continuedIn($recovery, $activities),
         ]);
     }
@@ -475,13 +477,24 @@ class CartsController extends BaseCpController
      * The emails whose link restored the cart, for the Journey. A recovered cart's Journey ends with the order, so it
      * only counts links followed at or before it, as its credit does. A link can still restore the cart after an order
      * from a different cart, and that later restore shows in Full History only.
+     *
+     * Clicks are read from visits, as the reports read them. 4.x only recorded that a customer clicked, not when, so the
+     * upgrade imports a visit with no line in Full History.
      */
-    private function _clickedAttemptIds(Recovery $recovery, array $activities): array
+    private function _clickedAttemptIds(Recovery $recovery): array
     {
         $orderedAt = $recovery->status === Recovery::STATUS_RECOVERED ? $recovery->recoveredAt : null;
-        $clicks = array_filter($activities, static fn(array $activity): bool => $activity['type'] === Activities::TYPE_CLICKED && (!$orderedAt || $activity['date'] <= $orderedAt));
 
-        return array_unique(array_column($clicks, 'attemptId'));
+        $attemptIds = (new Query())
+            ->select(['attemptId'])
+            ->distinct()
+            ->from([Table::VISITS])
+            ->where(['recoveryId' => $recovery->id, 'result' => 'restored'])
+            ->andWhere(['not', ['attemptId' => null]])
+            ->andFilterWhere(['<=', 'dateCreated', Db::prepareDateForDb($orderedAt)])
+            ->column();
+
+        return array_map('intval', $attemptIds);
     }
 
     /**

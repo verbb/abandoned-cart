@@ -889,7 +889,7 @@ it('shows a recovery link followed before the order in the recovered cart’s Jo
     expect(followFirstEmailLink($recovery)[0])->toBe(['restored']);
 
     // The link was followed a minute before the order.
-    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ACTIVITIES, ['dateCreated' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['recoveryId' => $recovery->id, 'type' => 'clicked'], [], false);
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::VISITS, ['dateCreated' => craft\helpers\Db::prepareDateForDb(new DateTime('-1 minute'))], ['recoveryId' => $recovery->id, 'result' => 'restored'], [], false);
     $this->completeOrder($this->createCart('earlier.click@example.test', $this->createVariant(40), idleMinutes: 0));
     $recovery = engine()->getRecoveryById($recovery->id);
 
