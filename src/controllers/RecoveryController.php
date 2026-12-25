@@ -28,6 +28,13 @@ use craft\commerce\Plugin as Commerce;
  */
 class RecoveryController extends Controller
 {
+    // Constants
+    // =========================================================================
+
+    // What a 4.x link needs to restore its cart, along with `recovery`, which is added for a customer who has to sign in.
+    private const LEGACY_LINK_PARAMS = ['number', 'couponCode', 'recovery'];
+
+
     // Properties
     // =========================================================================
 
@@ -57,7 +64,7 @@ class RecoveryController extends Controller
 
         [$recovery, $attempt] = $resolved;
 
-        return $this->_restore($recovery, $recovery->getOrder(), $attempt?->getDiscountCode(), $attempt);
+        return $this->_restore($recovery, $recovery->getOrder(), $attempt?->getDiscountCode(), $attempt, $this->request->getQueryParamsWithoutPath());
     }
 
     /**
@@ -90,8 +97,9 @@ class RecoveryController extends Controller
         }
 
         $returnParams = ['recovery' => $security->hashData($recovery->uid)];
+        $addedParams = array_diff_key($this->request->getQueryParamsWithoutPath(), array_flip(self::LEGACY_LINK_PARAMS));
 
-        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), $this->_getLastLegacyAttempt($recovery), $returnParams);
+        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), $this->_getLastLegacyAttempt($recovery), $addedParams, $returnParams);
     }
 
     public function actionUnsubscribe(string $token): Response
@@ -138,9 +146,11 @@ class RecoveryController extends Controller
     // =========================================================================
 
     /**
-     * `$returnParams` are added to the link's URL for a customer who has to sign in before they come back to it.
+     * `$addedParams` are the link's query params that aren't the plugin's own, such as campaign tracking a plugin or an
+     * email service added, and go on to the Return Page. `$returnParams` are added to the link's URL for a customer who
+     * has to sign in before they come back to it.
      */
-    private function _restore(Recovery $recovery, ?Order $order, ?string $couponCode, mixed $attempt, array $returnParams = []): Response
+    private function _restore(Recovery $recovery, ?Order $order, ?string $couponCode, mixed $attempt, array $addedParams = [], array $returnParams = []): Response
     {
         $recoveries = AbandonedCart::$plugin->getRecoveries();
 
@@ -227,9 +237,19 @@ class RecoveryController extends Controller
             : Craft::t('abandoned-cart', 'Welcome back. Some items or prices in your cart have changed since you left.');
         Craft::$app->getSession()->setNotice($notice);
 
-        $returnUrl = $recovery->getSequence()?->getReturnUrl() ?? AbandonedCart::$plugin->getSettings()->getReturnUrl() ?? '';
+        return $this->redirect($this->_getReturnPageUrl($recovery, $addedParams));
+    }
 
-        return $this->redirect(UrlHelper::isFullUrl($returnUrl) ? $returnUrl : UrlHelper::siteUrl($returnUrl));
+    /**
+     * The Return Page's own params are kept when the link has one of the same name, because the page may rely on them.
+     */
+    private function _getReturnPageUrl(Recovery $recovery, array $addedParams): string
+    {
+        $returnUrl = $recovery->getSequence()?->getReturnUrl() ?? AbandonedCart::$plugin->getSettings()->getReturnUrl() ?? '';
+        $url = UrlHelper::isFullUrl($returnUrl) ? $returnUrl : UrlHelper::siteUrl($returnUrl);
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $ownParams);
+
+        return UrlHelper::urlWithParams($url, array_diff_key($addedParams, $ownParams));
     }
 
     /**

@@ -387,7 +387,7 @@ Event::on(Recoveries::class, Recoveries::EVENT_AFTER_END, function(RecoveryEvent
 
 ### The `defineUrls` Event
 
-The event that is triggered when Abandoned Cart creates the recovery and unsubscribe links for an email. Change `$event->recoverUrl` or `$event->unsubscribeUrl` to alter them, for example to add campaign tracking parameters. Keep the original path and token, because they're what identify the cart and customer. The unsubscribe link is also used in the email's `List-Unsubscribe` header.
+The event that is triggered when Abandoned Cart creates the recovery and unsubscribe links for an email. Change `$event->recoverUrl` or `$event->unsubscribeUrl` to alter them, for example to add campaign tracking parameters. Keep the original path and token, because they're what identify the cart and customer. Any query parameters you add to the recovery link are passed on to the Return Page, so analytics there can read them. The unsubscribe link is also used in the email's `List-Unsubscribe` header.
 
 ```php
 use craft\helpers\UrlHelper;

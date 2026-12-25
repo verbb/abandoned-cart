@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Query parameters added to a recovery link, such as campaign tracking from the `defineUrls` event, are now passed on to the Return Page.
 - **Recent Recoveries** on the Overview now shows customers with an account in a colour of their own, or with their photo, and guests with an outline, as in Verbb’s other plugins.
 - Updated the required version of `verbb/base` to 3.2.0.
 - The second email in new installs’ standard sequences no longer says the items in the cart are still available, because that isn’t checked before it’s sent. Emails and presets you already have aren’t changed, so check the second email if you use the standard wording.
