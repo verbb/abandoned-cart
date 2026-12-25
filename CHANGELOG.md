@@ -51,6 +51,7 @@
 - Fixed clicks imported from 4.x not showing in a cart’s Journey.
 - Fixed the Overview’s Next 24 Hours count, and the Journey on a cart’s page, showing emails that had been deleted from their sequence as still scheduled.
 - Fixed a cart’s page, the Carts list and the Overview’s Next 24 Hours count showing an email as still to be sent when the cart’s recovery period ends before it can be.
+- Fixed the page for a cart in recovery saying “All emails sent” when its sequence had no emails to send.
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed a cart’s page saying Commerce no longer has the cart when its items had all been removed.
 - Fixed a skipped cart’s page saying the consent field wasn’t switched on for the order, when the field is on the customer’s account.

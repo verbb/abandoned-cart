@@ -86,8 +86,11 @@
                     {% elseif emailsDeleted %}
                         <h2>{{ 'No more emails to send' | t('abandoned-cart') }}</h2>
                         <p>{{ 'This cart’s remaining emails were deleted, so it receives nothing more.' | t('abandoned-cart') }}</p>
-                    {% else %}
+                    {% elseif attempts %}
                         <h2>{{ 'All emails sent' | t('abandoned-cart') }}</h2>
+                    {% else %}
+                        {# The sequence had no emails when the recovery started, so none were ever scheduled. #}
+                        <h2>{{ 'No emails to send' | t('abandoned-cart') }}</h2>
                     {% endif %}
 
                     {% if failedAttempts and canManage %}

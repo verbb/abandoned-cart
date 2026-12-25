@@ -4,6 +4,7 @@ use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\CartsController;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Attempt;
+use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Recovery;
 
 use craft\elements\User;
@@ -216,6 +217,37 @@ it('still says all emails sent, then emails finished, once every email went out'
         ->and($page)->toStartWith('All emails sent')
         ->and($page)->not->toContain('failed')
         ->and(failedEmailListDetail($admin, $recovery))->toBe('All emails sent');
+
+    $recovery = failedEmailExpire($recovery);
+
+    expect($recovery->endReason)->toBe(Recovery::END_FINISHED)
+        ->and(failedEmailCartPage($admin, $recovery))->toStartWith('Not recovered: emails finished');
+});
+
+it('doesn’t say all emails sent for a cart whose sequence had no emails', function() {
+    $admin = failedEmailAdmin();
+    $emails = AbandonedCart::$plugin->getEmails();
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+
+    foreach ($emails->getEmailsBySequenceId($sequence->id) as $email) {
+        $emails->deleteEmail($email);
+    }
+
+    $this->createCart('no.emails@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+    $recovery = failedEmailRecovery('no.emails@example.test');
+
+    expect(failedEmailStatuses($recovery))->toBe([])
+        ->and($recovery->getIsActive())->toBeTrue()
+        ->and(failedEmailCartPage($admin, $recovery))->toBe('No emails to send')
+        ->and(failedEmailListDetail($admin, $recovery))->toBeNull();
+
+    // An email added later only goes to carts that enter the sequence afterwards.
+    expect($emails->saveEmail(new Email(['sequenceId' => $sequence->id, 'subject' => 'Added later'])))->toBeTrue();
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    expect(failedEmailStatuses($recovery))->toBe([])
+        ->and(failedEmailCartPage($admin, $recovery))->toBe('No emails to send');
 
     $recovery = failedEmailExpire($recovery);
 

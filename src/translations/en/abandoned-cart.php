@@ -429,6 +429,7 @@ return [
   'No discount' => 'No discount',
   'No discount used' => 'No discount used',
   'No emails failed in the last 7 days.' => 'No emails failed in the last 7 days.',
+  'No emails to send' => 'No emails to send',
   'No emails yet' => 'No emails yet',
   'No match' => 'No match',
   'No matching codes. Press Enter to use what you typed.' => 'No matching codes. Press Enter to use what you typed.',
