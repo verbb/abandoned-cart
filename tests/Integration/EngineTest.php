@@ -1580,6 +1580,83 @@ it('keeps a stopped cart’s history while its sequence could still pick the car
         ->and((int)(new craft\db\Query())->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $old->id])->count())->toBe(0);
 });
 
+it('doesn’t pick up a stopped cart again when a sequence’s reach is made longer after its history was removed', function() {
+    AbandonedCart::$plugin->getSettings()->historyRetentionDays = 30;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $sequence = $this->turnOn($sequences->getFallbackSequence(), '-40 days');
+
+    // Left 35 days ago, sent email 1 and stopped by staff, so past both Keep History For and the sequence's reach.
+    $this->createCart('reach.lengthened@example.test', idleMinutes: 35 * 24 * 60);
+    engine()->run(new DateTime('-' . (35 * 24 * 60 - 90) . ' minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('reach.lengthened@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+    engine()->purgeHistory();
+
+    expect(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+
+    // Staff then lengthen Recovery Ends After, and a purge with the longer reach uses an earlier cutoff. A new cart is
+    // left as usual.
+    $sequence->recoveryWindowMinutes = 45 * 24 * 60;
+    $sequences->saveSequence($sequence);
+    engine()->purgeHistory();
+    $this->createCart('reach.new.cart@example.test', idleMinutes: 90);
+    $before = $this->sentMailCount();
+    $summary = engine()->run();
+
+    expect($summary)->toMatchArray(['enrolled' => 1, 'sent' => 1])
+        ->and($this->sentMailCount())->toBe($before + 1)
+        ->and(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+});
+
+it('doesn’t pick up a restored cart when a sequence’s reach is made longer after its history was removed', function() {
+    AbandonedCart::$plugin->getSettings()->historyRetentionDays = 30;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $sequence = $this->turnOn($sequences->getFallbackSequence(), '-40 days');
+
+    // Left 35 days ago, sent email 1 and stopped by staff, who then delete the cart by mistake and restore it. That
+    // moves the element's `dateUpdated` past the purge's cutoff, but not the order's own.
+    $order = $this->createCart('reach.restored@example.test', idleMinutes: 35 * 24 * 60);
+    engine()->run(new DateTime('-' . (35 * 24 * 60 - 90) . ' minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('reach.restored@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+    Craft::$app->getElements()->deleteElement($order);
+    restoreTrashedCart($order);
+    engine()->purgeHistory();
+
+    expect(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+
+    $sequence->recoveryWindowMinutes = 45 * 24 * 60;
+    $sequences->saveSequence($sequence);
+    $summary = engine()->run(new DateTime('+61 minutes'));
+
+    expect($summary)->toMatchArray(['enrolled' => 0, 'sent' => 0])
+        ->and(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+});
+
+it('doesn’t pick up a cart whose order row was updated when a sequence’s reach is made longer after its history was removed', function() {
+    AbandonedCart::$plugin->getSettings()->historyRetentionDays = 30;
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $sequence = $this->turnOn($sequences->getFallbackSequence(), '-40 days');
+
+    // Left 35 days ago, sent email 1 and stopped by staff. Something other than the customer then updates only the order's
+    // own row, such as deleting a payment currency. That moves its `dateUpdated` past the purge's cutoff, but not the element's.
+    $order = $this->createCart('reach.order.row@example.test', idleMinutes: 35 * 24 * 60);
+    engine()->run(new DateTime('-' . (35 * 24 * 60 - 90) . ' minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('reach.order.row@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+    craft\helpers\Db::update('{{%commerce_orders}}', ['paymentCurrency' => $order->paymentCurrency], ['id' => $order->id]);
+    engine()->purgeHistory();
+
+    expect(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+
+    $sequence->recoveryWindowMinutes = 45 * 24 * 60;
+    $sequences->saveSequence($sequence);
+    $summary = engine()->run(new DateTime('+61 minutes'));
+
+    expect($summary)->toMatchArray(['enrolled' => 0, 'sent' => 0])
+        ->and(engine()->getRecoveriesByCustomerId($customer->id))->toBe([]);
+});
+
 it('stops starting new emails once a run has used its sending time, and leaves the rest for the next run', function() {
     $settings = AbandonedCart::$plugin->getSettings();
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());

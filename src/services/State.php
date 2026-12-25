@@ -28,6 +28,8 @@ class State extends Component
     public const FIRST_SENT_AT = 'firstSentAt';
     public const CLI_PHP_BINARY = 'cliPhpBinary';
     public const ENROLLMENT_CURSOR = 'enrollmentCursor';
+    // The latest cutoff the history purge has used. Records of carts last changed before it may have been removed.
+    public const HISTORY_PURGED_BEFORE = 'historyPurgedBefore';
 
 
     // Public Methods

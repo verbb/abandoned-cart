@@ -286,6 +286,14 @@ class Recoveries extends Component
         $latest = (clone $now)->sub(new DateInterval('PT' . $minAbandon . 'M'));
         $earliest = (clone $now)->sub(new DateInterval('PT' . $maxReach . 'M'));
 
+        // Without its record, a cart that was stopped or skipped looks like one that was never picked up, so carts last
+        // changed before the history purge's cutoff aren't read, even once a sequence's reach is made longer.
+        $purgedBefore = DateTimeHelper::toDateTime(AbandonedCart::$plugin->getState()->get(State::HISTORY_PURGED_BEFORE) ?: false);
+
+        if ($purgedBefore) {
+            $earliest = max($earliest, $purgedBefore);
+        }
+
         // A sequence only takes carts that became abandoned after it was switched on, the same check `enroll()` makes.
         // Each sequence's own Abandoned After sets how far back that reaches, so carts older than every sequence's
         // reach aren't worth reading.
@@ -324,6 +332,12 @@ class Recoveries extends Component
             ->orderBy(['elements.dateUpdated' => SORT_ASC, 'elements.id' => SORT_ASC])
             ->limit(AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun)
             ->status(null);
+
+        // The purge goes by a record's `abandonedAt`, which comes from the order's own `dateUpdated`. Restoring a cart from
+        // the trash only moves the element's, and a resave can move only the order's, so the cutoff applies to both.
+        if ($purgedBefore) {
+            $query->andWhere(['>=', 'commerce_orders.dateUpdated', Db::prepareDateForDb($purgedBefore)]);
+        }
 
         $afterUpdated = $after['dateUpdated'] ?? null;
         $afterId = $after['id'] ?? null;
@@ -892,7 +906,19 @@ class Recoveries extends Component
         // while an unchanged cart is still within a sequence's reach. Switched-off sequences count, as they can be switched back on.
         $sequences = AbandonedCart::$plugin->getSequences()->getAllSequences();
         $reach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), $sequences) ?: [0]);
-        $cutoff = Db::prepareDateForDb(min($cutoff, (clone $now)->sub(new DateInterval('PT' . $reach . 'M'))));
+        $cutoff = min($cutoff, (clone $now)->sub(new DateInterval('PT' . $reach . 'M')));
+
+        // `discover()` doesn't read carts last changed before the cutoff, so a reach made longer later can't bring back
+        // carts whose records are gone. An earlier cutoff than one already used doesn't replace it, as those records
+        // have already been removed.
+        $state = AbandonedCart::$plugin->getState();
+        $purgedBefore = DateTimeHelper::toDateTime($state->get(State::HISTORY_PURGED_BEFORE) ?: false);
+
+        if (!$purgedBefore || $cutoff > $purgedBefore) {
+            $state->set(State::HISTORY_PURGED_BEFORE, $cutoff->format(DATE_ATOM));
+        }
+
+        $cutoff = Db::prepareDateForDb($cutoff);
 
         // Deleting a recovery also deletes its sent attempts. A new cart can enter a different sequence, so a
         // delivery still within any configured Contact Limit must survive even when its cart no longer exists.

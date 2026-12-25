@@ -8,6 +8,7 @@
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
 
 ### Fixed
+- Fixed carts whose emails had finished or been stopped entering recovery again, and being sent every overdue email at once, when Recovery Ends After or Abandoned After was made longer after Keep History For had removed their records.
 - Fixed the Returning Customers menu saving the position of the chosen number rather than the number itself, so a sequence set to at least 2, 3, 5 or 10 completed orders took customers with 1, 2, 3 or 4, and a number above 4 set by a preset became 1 when the page was saved. The page now shows the number each sequence really uses, so check each Returning Customers sequence’s **Who Gets This Sequence** setting.
 - Fixed a cart deleted from Commerce’s Orders screen and restored before the next run having its remaining recovery emails moved later, with “Cart changed” in its history. A restored cart whose recovery had ended for another reason, such as being stopped by staff, or that was skipped, is now picked up again only once the customer changes it.
 - Fixed some skipped carts being skipped again on every run for up to a week, so one cart showed as many skipped carts on the Carts screen and in the Overview, and a cart in recovery logging “Cart changed” when it hadn’t. It could happen to any cart with an address.
