@@ -20,6 +20,7 @@
 - Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.
 - Fixed sequence presets dropping the decimal part of an email’s delay, so 0.5 days was saved as “Straight away” and 1.5 hours as 1 hour.
 - Fixed a discount code typed into an email’s **Discount Code** field not being saved, and a deleted one being kept, when **Save** or **Add Email** was clicked straight after typing.
+- Fixed recovery links in emails sent by 4.x showing a “This link isn’t valid” page once the customer had signed in, on Craft Commerce 5.7.10 and later.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.

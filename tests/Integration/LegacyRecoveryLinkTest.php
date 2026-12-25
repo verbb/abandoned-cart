@@ -8,22 +8,27 @@ use verbb\abandonedcart\models\Recovery;
 use verbb\abandonedcart\services\Activities;
 
 use craft\db\Query;
+use craft\elements\User;
 use craft\errors\MissingComponentException;
 use craft\helpers\Db;
+use craft\web\Response;
 
 use craft\commerce\elements\Order;
 use craft\commerce\Plugin as Commerce;
 
 // The 4.x recoveries are made by the upgrade, which rebuilds the plugin's tables, so these tests run outside a
 // transaction and reinstall the plugin afterwards. rebuildLegacyInstall(), insertLegacyCart(), upgradeToFive(),
-// restoreFreshInstall() and recoveryForOrder() come from UpgradeTest.php.
+// restoreFreshInstall() and recoveryForOrder() come from UpgradeTest.php, and giveAccount() and followRecoveryLink()
+// from RecoveryLinksTest.php.
 uses(verbb\abandonedcart\tests\Integration\UpgradeTestCase::class);
 
 /**
  * A cart part-way through 4.x when the site upgraded: reminder 1 went out 3 hours ago and reminder 2 is still to come,
- * so the upgrade imports it as an active recovery with email 1 sent and email 2 scheduled.
+ * so the upgrade imports it as an active recovery with email 1 sent and email 2 scheduled. 4.x reminded the customer
+ * about each of `$newer` in the same way, and only the newest of their carts stays active. Only carts from before 4.x
+ * limited reminders to one cart per customer can be part-way at the same time, and their rows have no `recipientKey`.
  */
-function importPartWayRecovery(Order $order): Recovery
+function importPartWayRecovery(Order $order, Order ...$newer): Recovery
 {
     rebuildLegacyInstall([
         'pluginName' => 'Abandoned Cart',
@@ -43,7 +48,12 @@ function importPartWayRecovery(Order $order): Recovery
         'blacklist' => '',
     ], true);
 
-    insertLegacyCart($order, ['firstReminder' => true, 'isSent' => true, 'isScheduled' => false, 'dateCreated' => new DateTime('-5 hours'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-3 hours')), 'recipientKey' => $order->getEmail()]);
+    $recipientKey = $newer ? null : $order->getEmail();
+
+    foreach ([$order, ...$newer] as $cart) {
+        insertLegacyCart($cart, ['firstReminder' => true, 'isSent' => true, 'isScheduled' => false, 'dateCreated' => new DateTime('-5 hours'), 'dateLastSent' => Db::prepareDateForDb(new DateTime('-3 hours')), 'recipientKey' => $recipientKey]);
+    }
+
     upgradeToFive();
 
     return recoveryForOrder($order);
@@ -59,15 +69,18 @@ function sendImportedSecondEmail(Recovery $recovery): void
 }
 
 /**
- * Follows an email's 4.x link, `abandoned-cart-restore?number=…`, as a signed-out visitor. The tests run in a console
- * app, which has no session, so a link that restores the cart stops at the "welcome back" notice. By then the cart is
- * restored and the visit recorded.
+ * Follows an email's 4.x link, `abandoned-cart-restore?number=…`, as a visitor who is signed in as `$identity`, or
+ * signed out. The tests run in a console app, which has no session, so a link that restores the cart stops at the
+ * "welcome back" notice. By then the cart is restored and the visit recorded. `$params` are added to the link. Returns
+ * the response, or null when the link got as far as the notice.
  */
-function followLegacyLink(Order $order): void
+function followLegacyLink(Order $order, ?User $identity = null, array $params = []): ?Response
 {
     $app = Craft::$app;
-    $original = ['request' => $app->get('request'), 'response' => $app->get('response')];
-    $query = ['number' => $order->number];
+    $original = ['request' => $app->get('request'), 'response' => $app->get('response'), 'user' => $app->get('user')];
+    $user = new craft\console\User();
+    $user->setIdentity($identity);
+    $query = ['number' => $order->number, ...$params];
 
     $app->set('request', new craft\web\Request([
         'cookieValidationKey' => 'abandoned-cart-tests',
@@ -77,14 +90,17 @@ function followLegacyLink(Order $order): void
         'url' => '/abandoned-cart-restore?' . http_build_query($query),
         'queryParams' => $query,
     ]));
-    $app->set('response', new craft\web\Response());
+    $app->set('response', new Response());
+    $app->set('user', $user);
 
     try {
-        (new RecoveryController('recovery', AbandonedCart::$plugin))->actionRestoreLegacy();
+        return (new RecoveryController('recovery', AbandonedCart::$plugin))->actionRestoreLegacy();
     } catch (MissingComponentException $e) {
         if (!str_contains($e->getMessage(), 'Session')) {
             throw $e;
         }
+
+        return null;
     } finally {
         foreach ($original as $id => $component) {
             $app->set($id, $component);
@@ -168,6 +184,102 @@ it('leaves a 4.x link to a cart with no email from 4.x unattributed', function()
         expect($first->status)->toBe(Attempt::STATUS_SENT)
             ->and(legacyLinkVisits($recovery))->toEqual([['attemptId' => null, 'result' => 'restored']])
             ->and(legacyLinkClicks($recovery))->toBe(['Cart restored from an email’s link']);
+    } finally {
+        restoreFreshInstall($orders);
+    }
+});
+
+/**
+ * Gives a cart a new number, as Commerce 5.7.10 and later do to a customer's cart when they sign in. Commerce doesn't
+ * listen for that in a console app. `$order` keeps the number its emails were sent with.
+ */
+function giveCartNewNumber(Order $order): string
+{
+    $number = Commerce::getInstance()->getCarts()->generateCartNumber();
+    Db::update('{{%commerce_orders}}', ['number' => $number], ['id' => $order->id], [], false);
+
+    return $number;
+}
+
+/**
+ * Opens a cart's 4.x link signed out, which asks its owner to sign in. Returns what the URL they come back to adds to
+ * the link they opened.
+ */
+function legacyLinkReturnParams(Order $order, array $params = []): array
+{
+    $query = ['number' => $order->number, ...$params];
+    [$response, $returnUrl] = followRecoveryLink('abandoned-cart-restore', $query, null, fn(RecoveryController $controller) => $controller->actionRestoreLegacy());
+
+    expect($response->getStatusCode())->toBe(302)
+        ->and($returnUrl)->toStartWith('https://shop.test/abandoned-cart-restore?');
+
+    parse_str((string)parse_url($returnUrl, PHP_URL_QUERY), $returnQuery);
+
+    // The number and the discount code come back as they were.
+    expect(array_intersect_key($returnQuery, $query))->toEqual($query);
+
+    return array_diff_key($returnQuery, ['number' => true]);
+}
+
+it('restores the cart a 4.x link is for once signing in has given it a new number, when 4.x emailed the customer about two', function() {
+    $orders = [];
+    $discount = null;
+
+    try {
+        // Commerce restores a customer's oldest cart when they sign in, so that's the one whose number changes.
+        $orders['older'] = $this->createCart('legacy.two.carts@example.test', idleMinutes: 300);
+        $orders['newer'] = $this->createCart('legacy.two.carts@example.test', idleMinutes: 300);
+        $recovery = importPartWayRecovery($orders['older'], $orders['newer']);
+        $newerRecovery = recoveryForOrder($orders['newer']);
+        $owner = giveAccount($orders['older']->getCustomer());
+        $discount = $this->saveCouponDiscount('Legacy Ten', ['LEGACY10']);
+        [$first] = $recovery->getAttempts();
+
+        $params = legacyLinkReturnParams($orders['older'], ['couponCode' => 'LEGACY10']);
+        $number = giveCartNewNumber($orders['older']);
+
+        expect(followLegacyLink($orders['older'], $owner, $params))->toBeNull()
+            ->and(legacyLinkVisits($recovery))->toEqual([['attemptId' => $first->id, 'result' => 'signInRequired'], ['attemptId' => $first->id, 'result' => 'restored']])
+            ->and(legacyLinkClicks($recovery))->toBe(['Cart restored from email 1’s link'])
+            ->and($recovery->getOrder()->number)->toBe($number)
+            ->and($recovery->getOrder()->couponCode)->toBe('LEGACY10')
+            ->and(legacyLinkVisits($newerRecovery))->toBe([])
+            ->and($newerRecovery->getOrder()->couponCode)->toBeNull();
+
+        // The link in the email only has the old number, so it says it isn't valid and doesn't open their other cart.
+        foreach ([[], ['recovery' => $recovery->uid]] as $withoutReference) {
+            $response = followLegacyLink($orders['older'], $owner, $withoutReference);
+
+            expect($response?->getStatusCode())->toBe(404)
+                ->and((string)$response->data)->toContain('data-page="notFound"');
+        }
+
+        expect(legacyLinkVisits($recovery))->toHaveCount(2)
+            ->and(legacyLinkVisits($newerRecovery))->toBe([]);
+    } finally {
+        if ($discount) {
+            Commerce::getInstance()->getDiscounts()->deleteDiscountById($discount->id);
+        }
+
+        restoreFreshInstall($orders);
+    }
+});
+
+it('says the order is complete when a customer goes back to a 4.x link they signed in for after buying the cart', function() {
+    $orders = [];
+
+    try {
+        $orders['bought'] = $this->createCart('legacy.bought@example.test', idleMinutes: 300);
+        importPartWayRecovery($orders['bought']);
+        $owner = giveAccount($orders['bought']->getCustomer());
+        $params = legacyLinkReturnParams($orders['bought']);
+        giveCartNewNumber($orders['bought']);
+        $this->completeOrder($orders['bought']);
+
+        $response = followLegacyLink($orders['bought'], $owner, $params);
+
+        expect($response?->getStatusCode())->toBe(200)
+            ->and((string)$response->data)->toContain('data-page="alreadyCompleted"');
     } finally {
         restoreFreshInstall($orders);
     }

@@ -376,6 +376,8 @@ Every cart that 4.x reminded or tried to remind, or recorded as recovered, appea
 
 Recovery links in emails customers already have restore their cart until its recovery period ends, regardless of compatibility mode. Both 4.x reminders carried the same link, so a cart restored from one counts as a click on the last reminder Abandoned Cart 4 sent, and an order within the attribution window shows **Clicked before ordering**. The links use the `abandoned-cart-restore` path, so if your site uses full-page or static caching, exclude it along with the paths listed in [Excluding the Links from Caching](../feature-tour/recovery-links.md#excluding-the-links-from-caching).
 
+When a customer signs in, Craft Commerce 5.7.10 and later can give their cart a new number, which the link in the email doesn't have. A customer who follows the link and signs in when asked still gets their cart back. If they open the link again later, sign in some other way first, or are signed in automatically because your site remembers them, they can see the **This link isn't valid** page.
+
 ## Behaviour Changes
 
 These changes need no action, but they affect what customers and staff see.

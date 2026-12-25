@@ -65,20 +65,33 @@ class RecoveryController extends Controller
      */
     public function actionRestoreLegacy(): Response
     {
+        $recoveries = AbandonedCart::$plugin->getRecoveries();
+        $security = Craft::$app->getSecurity();
         $number = (string)$this->request->getQueryParam('number');
         $order = $number ? Order::find()->number($number)->status(null)->one() : null;
+        $recovery = null;
+
+        // From Commerce 5.7.10, a cart can get a new number as its customer signs in, and then the number in the link
+        // finds nothing. A customer this link sent to sign in comes back with its recovery, which still has the cart.
+        if (!$order) {
+            $uid = $security->validateData((string)$this->request->getQueryParam('recovery'));
+            $recovery = $uid ? $recoveries->getRecoveryByUid($uid) : null;
+            $order = $recovery?->getOrder();
+        }
 
         if (!$order || $order->isCompleted) {
             return $this->_page($order ? 'alreadyCompleted' : 'notFound', $order ? 200 : 404);
         }
 
-        $recovery = $this->_findRecoveryForOrder($order);
+        $recovery ??= $this->_findRecoveryForOrder($order);
 
         if (!$recovery) {
             return $this->_page('expired', 410);
         }
 
-        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), $this->_getLastLegacyAttempt($recovery));
+        $returnParams = ['recovery' => $security->hashData($recovery->uid)];
+
+        return $this->_restore($recovery, $order, $this->request->getQueryParam('couponCode'), $this->_getLastLegacyAttempt($recovery), $returnParams);
     }
 
     public function actionUnsubscribe(string $token): Response
@@ -119,7 +132,10 @@ class RecoveryController extends Controller
     // Private Methods
     // =========================================================================
 
-    private function _restore(Recovery $recovery, ?Order $order, ?string $couponCode, mixed $attempt): Response
+    /**
+     * `$returnParams` are added to the link's URL for a customer who has to sign in before they come back to it.
+     */
+    private function _restore(Recovery $recovery, ?Order $order, ?string $couponCode, mixed $attempt, array $returnParams = []): Response
     {
         $recoveries = AbandonedCart::$plugin->getRecoveries();
 
@@ -180,7 +196,7 @@ class RecoveryController extends Controller
                 return $this->_page('otherAccount', 403);
             }
 
-            $user->setReturnUrl($this->request->getAbsoluteUrl());
+            $user->setReturnUrl(UrlHelper::urlWithParams($this->request->getAbsoluteUrl(), $returnParams));
 
             return $this->redirect(UrlHelper::siteUrl(Craft::$app->getConfig()->getGeneral()->getLoginPath() ?: 'login'));
         }
