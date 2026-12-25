@@ -52,6 +52,7 @@
 - Fixed clicking a field’s label in an email just added to a sequence preset putting the cursor in another added email, when more than one had been added since the preset was last saved.
 - Fixed the setup messages on the Overview and Sequences screens saying the default sequence has three reminders and uses the bundled design after its emails or their template had been changed.
 - Fixed the Overview’s setup checklist leaving out the first email’s own delay when it says how long a cart goes without changes before that email.
+- Fixed System Status often not saying “Started by the cron job” on busy sites whose cron job was running normally. On sites without a cron job, Craft’s queue now starts a run every six minutes at most, instead of every five.
 - Fixed the 4.x console command and scheduler URL not being listed in Craft’s Deprecation Warnings utility when they’re used.
 - Fixed the Carts and Customers sidebars not highlighting the selected source, or styling the “Sequences” heading, on Craft 5.6 and 5.7.
 - Fixed the drag handles on the Sequences page, and the “Recovery is off” icon on System Status, not showing on Craft 5.6 and 5.7.

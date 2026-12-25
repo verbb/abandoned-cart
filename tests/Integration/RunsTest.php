@@ -100,18 +100,18 @@ function holdRunLock(): yii\mutex\Mutex
 }
 
 /**
- * A site whose last run started just over five minutes ago, as when the cron job is about to run again.
+ * A site whose last run started longer ago than the fallback waits, so a run is due.
  */
-function lastRunFiveMinutesAgo(): void
+function lastRunIsDue(): void
 {
     Db::delete(Table::STATE);
-    AbandonedCart::$plugin->getState()->set(State::LAST_RUN_AT, (new DateTime('-301 seconds'))->format(DATE_ATOM));
+    AbandonedCart::$plugin->getState()->set(State::LAST_RUN_AT, (new DateTime('-' . (Recoveries::AUTO_RUN_INTERVAL_SECONDS + 1) . ' seconds'))->format(DATE_ATOM));
 }
 
 it('doesn’t queue the fallback run while a cron run is working', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $this->createCart('during.cron@example.test', idleMinutes: 90);
-    lastRunFiveMinutesAgo();
+    lastRunIsDue();
     $recoveries = AbandonedCart::$plugin->getRecoveries();
     $before = queuedRuns();
 
@@ -131,7 +131,7 @@ it('doesn’t queue the fallback run while a cron run is working', function() {
 
 it('doesn’t queue the fallback run while a long run holds the lock, and still queues one when nothing is running', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
-    lastRunFiveMinutesAgo();
+    lastRunIsDue();
     $recoveries = AbandonedCart::$plugin->getRecoveries();
     $mutex = Craft::$app->getMutex();
     $before = queuedRuns();
@@ -149,7 +149,7 @@ it('doesn’t queue the fallback run while a long run holds the lock, and still 
         ->and($held->timeouts)->toBe([0]);
 
     // Sites without cron still get their run once nothing else is working.
-    lastRunFiveMinutesAgo();
+    lastRunIsDue();
     $recoveries->queueRunIfDue();
     $recoveries->queueRunIfDue();
 
@@ -180,12 +180,13 @@ it('counts a long run from when it finished, so the next cron run isn’t beaten
     $recoveries = AbandonedCart::$plugin->getRecoveries();
     $before = queuedRuns();
 
-    // The run started more than five minutes before it finishes.
-    $longRun = fn() => AbandonedCart::$plugin->getState()->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime('-301 seconds'))->format(DATE_ATOM));
+    // The run started longer before it finishes than the fallback waits.
+    $longAgo = '-' . (Recoveries::AUTO_RUN_INTERVAL_SECONDS + 1) . ' seconds';
+    $longRun = fn() => AbandonedCart::$plugin->getState()->set(State::LAST_RUN_ACTIVITY_AT, (new DateTime($longAgo))->format(DATE_ATOM));
     $recoveries->on(Recoveries::EVENT_AFTER_ENROLL, $longRun);
 
     try {
-        $summary = $recoveries->run(new DateTime('-301 seconds'), Runs::TRIGGER_CONSOLE);
+        $summary = $recoveries->run(new DateTime($longAgo), Runs::TRIGGER_CONSOLE);
     } finally {
         $recoveries->off(Recoveries::EVENT_AFTER_ENROLL, $longRun);
     }
@@ -194,4 +195,29 @@ it('counts a long run from when it finished, so the next cron run isn’t beaten
 
     expect($summary['enrolled'])->toBe(1)
         ->and(queuedRuns())->toBe($before);
+});
+
+it('leaves the run to the cron job when a request arrives just before it, and queues one within another minute without cron', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $before = queuedRuns();
+    $lastRun = function(int $secondsAgo): void {
+        Db::delete(Table::STATE);
+
+        foreach ([State::LAST_RUN_AT, State::LAST_RUN_ACTIVITY_AT] as $name) {
+            AbandonedCart::$plugin->getState()->set($name, (new DateTime("-$secondsAgo seconds"))->format(DATE_ATOM));
+        }
+    };
+
+    // Cron launched its next run five seconds ago, and Craft is still starting on a slow server.
+    $lastRun(305);
+    $recoveries->queueRunIfDue();
+
+    expect(queuedRuns())->toBe($before);
+
+    // Emails on a site without cron depend on these requests, so they don't wait much longer than cron would take.
+    $lastRun(361);
+    $recoveries->queueRunIfDue();
+
+    expect(queuedRuns())->toBe($before + 1);
 });

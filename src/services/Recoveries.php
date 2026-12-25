@@ -62,8 +62,10 @@ class Recoveries extends Component
     public const EVENT_RESOLVE_CONSENT = 'resolveConsent';
     public const EVENT_DEFINE_URLS = 'defineUrls';
 
-    // On sites without a cron job, a control panel or site request queues a run this often.
-    public const AUTO_RUN_INTERVAL_SECONDS = 300;
+    // On sites without a cron job, a control panel or site request queues a run this often. It has to be longer than the
+    // five minutes between cron runs, because a cron run only counts once Craft has started, and a request in the moments
+    // before that would queue one too. System Status then stops saying "Started by the cron job" for a while.
+    public const AUTO_RUN_INTERVAL_SECONDS = 360;
 
     private const RUN_LOCK = 'abandoned-cart:run';
 

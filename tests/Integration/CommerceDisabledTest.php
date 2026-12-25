@@ -5,6 +5,7 @@ use verbb\abandonedcart\console\controllers\RecoveriesController;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\queue\jobs\ProcessRecoveries;
+use verbb\abandonedcart\services\Recoveries;
 use verbb\abandonedcart\services\Runs;
 use verbb\abandonedcart\services\State;
 
@@ -143,9 +144,9 @@ it('doesn’t queue a run from web requests while Commerce is disabled', functio
     $recoveries = AbandonedCart::$plugin->getRecoveries();
     $before = scheduledRunJobs();
 
-    // The last run was more than five minutes ago, so a request would normally queue one.
+    // The last run was longer ago than the fallback waits, so a request would normally queue one.
     Db::delete(Table::STATE);
-    AbandonedCart::$plugin->getState()->set(State::LAST_RUN_AT, (new DateTime('-301 seconds'))->format(DATE_ATOM));
+    AbandonedCart::$plugin->getState()->set(State::LAST_RUN_AT, (new DateTime('-' . (Recoveries::AUTO_RUN_INTERVAL_SECONDS + 1) . ' seconds'))->format(DATE_ATOM));
 
     whileCommerceDisabled(fn() => $recoveries->queueRunIfDue());
 
