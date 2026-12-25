@@ -1753,6 +1753,24 @@ pk-status-label {
     color: inherit;
 }
 
+/* Craft 5.6 and 5.7 only style a selected source or heading that sits directly in its list item, not in the newer `.source-item` wrapper. These selectors are weaker than Craft 5.8+'s own, so Craft's styles still win there. */
+.ac-sources [data-source-item].sel {
+    background-color: var(--gray-500);
+    color: var(--white);
+    cursor: default;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    --focus-ring: var(--focus-ring-outset);
+}
+
+.ac-sources .type-heading-small {
+    display: inline-block;
+    color: var(--medium-text-color);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
 /* Sequence Presets under Settings */
 .ac-preset-table__description {
     font-weight: normal;
