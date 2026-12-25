@@ -11,6 +11,7 @@
 
 ### Fixed
 - Fixed an error on Craft versions before 5.8.21 with PHP 8.4 or later that stopped every recovery email and the General Settings page once Blocked Domains had a domain in it, and that could stop Add Address and the upgrade from 4.x on a blank or unfinished email address. With PHP 8.2 or 8.3 on those Craft versions, a blocked domain entered in its `xn--` form now blocks its customers.
+- Fixed the remaining recovery emails failing for carts left on a site that was deleted while they were in recovery.
 - Fixed Craft’s garbage collection failing, and scheduled runs stopping before they sent any emails, when a setting such as Keep History For or Contact Limit was set to a very large number of days.
 - Fixed carts whose emails had finished or been stopped entering recovery again, and being sent every overdue email at once, when Recovery Ends After or Abandoned After was made longer after Keep History For had removed their records.
 - Fixed a cart in recovery entering recovery a second time, and its customer getting the sequence’s emails twice, when more than 500 carts in recovery had changed since the last run, such as after the scheduler had stopped for a while.

@@ -798,8 +798,11 @@ class Recoveries extends Component
         // Padding is dropped so the tokens only use URL path characters; decoding doesn't need it.
         $recoverToken = rtrim(StringHelper::base64UrlEncode($security->hashData($recovery->uid . ':' . ($attempt?->uid ?? ''))), '=');
         $unsubscribeToken = rtrim(StringHelper::base64UrlEncode($security->hashData((string)$customer?->uid)), '=');
-        $recoverUrl = UrlHelper::siteUrl('abandoned-cart/recover/' . $recoverToken, null, null, $recovery->siteId);
-        $unsubscribeUrl = UrlHelper::siteUrl('abandoned-cart/unsubscribe/' . $unsubscribeToken, null, null, $recovery->siteId);
+        // Craft keeps a deleted site in the trash, so the recovery still has its ID, but links can't be built on it. They
+        // use the current site instead, as a cart picked up after its site was deleted does.
+        $siteId = $recovery->siteId && Craft::$app->getSites()->getSiteById($recovery->siteId, true) ? $recovery->siteId : null;
+        $recoverUrl = UrlHelper::siteUrl('abandoned-cart/recover/' . $recoverToken, null, null, $siteId);
+        $unsubscribeUrl = UrlHelper::siteUrl('abandoned-cart/unsubscribe/' . $unsubscribeToken, null, null, $siteId);
 
         if ($this->hasEventHandlers(self::EVENT_DEFINE_URLS)) {
             $event = new DefineUrlsEvent(['recovery' => $recovery, 'attempt' => $attempt, 'recoverUrl' => $recoverUrl, 'unsubscribeUrl' => $unsubscribeUrl]);
