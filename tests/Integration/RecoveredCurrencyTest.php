@@ -3,9 +3,11 @@
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\CartsController;
 use verbb\abandonedcart\controllers\OverviewController;
+use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\Recovery;
 
 use craft\elements\User;
+use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use craft\web\Request;
 use craft\web\Response;
@@ -101,4 +103,80 @@ it('shows a recovered amount in the currency of the order that recovered the car
     $cartPage = recoveredCurrencyPage($admin, fn() => (new CartsController('carts', AbandonedCart::$plugin))->actionView($recovery->id));
     expect($cartPage)->toContain('Recovered ' . $euros)
         ->and($cartPage)->not->toContain('View Order');
+});
+
+it('names the order that recovered a cart, and says it was a different cart, once that order is deleted', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $cart = $this->createCart('sam.deleted@example.test', $this->createVariant(158), idleMinutes: 120);
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    // The customer completes a different cart.
+    $other = $this->completeOrder($this->createCart('sam.deleted@example.test', $this->createVariant(90), idleMinutes: 5));
+    $number = $other->reference ?: $other->getShortNumber();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('sam.deleted@example.test');
+    $recovery = AbandonedCart::$plugin->getRecoveries()->getRecoveriesByCustomerId($customer->id)[0];
+    $admin = recoveredCurrencyAdmin();
+    $page = fn(): string => recoveredCurrencyPage($admin, fn() => (new CartsController('carts', AbandonedCart::$plugin))->actionView($recovery->id));
+
+    expect($recovery->orderId)->toBe($cart->id)
+        ->and($recovery->recoveredOrderId)->toBe($other->id)
+        ->and($page())->toContain("Order {$number} on")
+        ->and($page())->toContain('The customer completed a different cart from this one.');
+
+    // Commerce's Orders screen moves the order to the trash, where Commerce still has its number.
+    expect(Craft::$app->getElements()->deleteElement($other))->toBeTrue();
+    $trashed = $page();
+
+    expect($trashed)->toContain("Order {$number} on")
+        ->and($trashed)->toContain('The customer completed a different cart from this one.')
+        ->and($trashed)->not->toContain('View Order');
+
+    // Once the order is deleted for good, Commerce no longer has its number, but the cart's history does. Commerce
+    // clears the recovery's link to the order and leaves the cart's, which still shows it was a different cart.
+    expect(Craft::$app->getElements()->deleteElement(Order::find()->id($other->id)->trashed(true)->status(null)->one(), true))->toBeTrue();
+    $purged = $page();
+    $stored = AbandonedCart::$plugin->getRecoveries()->getRecoveryById($recovery->id);
+
+    expect($stored->recoveredOrderId)->toBeNull()
+        ->and($stored->orderId)->toBe($cart->id)
+        ->and($purged)->toContain("Order {$number} on")
+        ->and($purged)->toContain('The customer completed a different cart from this one.');
+
+    // A recovery with no record of the number, such as one whose history line was removed, still reads as a sentence.
+    Db::delete(Table::ACTIVITIES, ['recoveryId' => $recovery->id, 'type' => 'recovered']);
+    $unnamed = $page();
+
+    expect($unnamed)->toContain('Ordered on')
+        ->and($unnamed)->not->toContain('Order on ');
+});
+
+it('names a recovered cart’s own order once that order is deleted', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $cart = $this->createCart('kim.deleted@example.test', $this->createVariant(70), idleMinutes: 120);
+    AbandonedCart::$plugin->getRecoveries()->run();
+    $cart = $this->completeOrder($cart);
+    $number = $cart->reference ?: $cart->getShortNumber();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('kim.deleted@example.test');
+    $recovery = AbandonedCart::$plugin->getRecoveries()->getRecoveriesByCustomerId($customer->id)[0];
+
+    expect($recovery->recoveredOrderId)->toBe($cart->id)
+        ->and(Craft::$app->getElements()->deleteElement($cart))->toBeTrue();
+
+    $admin = recoveredCurrencyAdmin();
+    $page = fn(): string => recoveredCurrencyPage($admin, fn() => (new CartsController('carts', AbandonedCart::$plugin))->actionView($recovery->id));
+    $trashed = $page();
+
+    expect($trashed)->toContain("Order {$number} on")
+        ->and($trashed)->not->toContain('The customer completed a different cart from this one.');
+
+    // Deleting it for good clears both of the recovery's links, as the cart and the order were one element, so the
+    // number comes from the history and the page still doesn't say it was a different cart.
+    expect(Craft::$app->getElements()->deleteElement(Order::find()->id($cart->id)->trashed(true)->status(null)->one(), true))->toBeTrue();
+    $purged = $page();
+    $stored = AbandonedCart::$plugin->getRecoveries()->getRecoveryById($recovery->id);
+
+    expect($stored->orderId)->toBeNull()
+        ->and($stored->recoveredOrderId)->toBeNull()
+        ->and($purged)->toContain("Order {$number} on")
+        ->and($purged)->not->toContain('The customer completed a different cart from this one.');
 });

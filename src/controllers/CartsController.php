@@ -177,14 +177,30 @@ class CartsController extends BaseCpController
         $order = $recovery->getOrder();
         $recoveredOrder = $recovery->recoveredOrderId === $recovery->orderId ? $order : $recovery->getRecoveredOrder();
         $orderCurrency = $recoveredOrder?->currency;
+        $orderNumber = $recoveredOrder ? ($recoveredOrder->reference ?: $recoveredOrder->getShortNumber()) : null;
 
-        // A trashed order retains its currency in Commerce even though its control panel link is gone.
+        // A trashed order retains its currency, reference and number in Commerce even though its control panel link is
+        // gone. One deleted for good has none left in Commerce, so its number comes from the history below.
         if (!$recoveredOrder && $recovery->recoveredOrderId) {
-            $orderCurrency = (new Query())->select(['currency'])->from([CommerceTable::ORDERS])->where(['id' => $recovery->recoveredOrderId])->scalar() ?: null;
+            $trashed = (new Query())->select(['currency', 'reference', 'number'])->from([CommerceTable::ORDERS])->where(['id' => $recovery->recoveredOrderId])->one();
+            $orderCurrency = ($trashed['currency'] ?? null) ?: null;
+            $orderNumber = ($trashed['reference'] ?? null) ?: (substr((string)($trashed['number'] ?? ''), 0, 7) ?: null);
         }
 
         $attempts = $recovery->getAttempts();
         $activities = $plugin->getActivities()->getActivitiesByRecoveryId($recovery->id);
+
+        // The history noted the order's number when it was credited. Activities come newest first.
+        if (!$orderNumber && $recovery->status === Recovery::STATUS_RECOVERED) {
+            foreach ($activities as $activity) {
+                if ($activity['type'] === Activities::TYPE_RECOVERED) {
+                    $orderNumber = ($activity['data']['number'] ?? null) ?: null;
+
+                    break;
+                }
+            }
+        }
+
         $customer = $recovery->getCustomer();
         $sequence = $recovery->getSequence();
 
@@ -209,6 +225,11 @@ class CartsController extends BaseCpController
             'order' => $order,
             'recoveredOrder' => $recoveredOrder,
             'orderCurrency' => $orderCurrency,
+            'orderNumber' => $orderNumber,
+            // Read from the recovery rather than the order, so it still holds once the order is in the trash. Deleting an
+            // order for good clears the recovery's IDs for it through their foreign keys. A cart completed as its own
+            // order is one element and loses both, so when only the recovering order is gone, it was a different cart.
+            'completedOtherCart' => $recovery->status === Recovery::STATUS_RECOVERED && ($recovery->recoveredOrderId ? $recovery->recoveredOrderId !== $recovery->orderId : $recovery->orderId !== null),
             'cart' => $order ? CartSummary::fromOrder($order) : null,
             'attempts' => $attempts,
             'nextAttempt' => $nextAttempt,

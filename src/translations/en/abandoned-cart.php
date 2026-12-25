@@ -476,6 +476,7 @@ return [
   'Ordered, but not from an email' => 'Ordered, but not from an email',
   'Ordered after the attribution window' => 'Ordered after the attribution window',
   'Ordered before any email' => 'Ordered before any email',
+  'Ordered on {date}.' => 'Ordered on {date}.',
   'Order saved. It applies to new carts straight away.' => 'Order saved. It applies to new carts straight away.',
   'Order {number} completed, credited to email {position}' => 'Order {number} completed, credited to email {position}',
   'Order {number} completed with no email sent' => 'Order {number} completed with no email sent',

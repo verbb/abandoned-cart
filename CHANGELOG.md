@@ -14,6 +14,7 @@
 - Fixed sequence presets dropping the decimal part of an email’s delay, so 0.5 days was saved as “Straight away” and 1.5 hours as 1 hour.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
+- Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed double-clicking a preset or **Blank Sequence** in the New Sequence dialog creating the sequence twice.
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.
 - Fixed the Carts and Customers sidebars not highlighting the selected source, or styling the “Sequences” heading, on Craft 5.6 and 5.7.
