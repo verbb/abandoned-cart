@@ -355,7 +355,7 @@ class Presets extends Component
             new Preset([
                 'handle' => self::PRESET_HIGH_VALUE_CARTS,
                 'name' => Craft::t('abandoned-cart', 'High-Value Carts'),
-                'description' => Craft::t('abandoned-cart', 'For carts over an amount you choose, with a more personal tone.'),
+                'description' => Craft::t('abandoned-cart', 'Two reminders for carts over an amount you choose.'),
                 'audienceType' => Sequence::AUDIENCE_CART_VALUE,
                 'audienceSettings' => ['operator' => 'atLeast', 'amount' => null],
                 'emails' => [

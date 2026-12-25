@@ -10,6 +10,7 @@
 - **Recent Recoveries** on the Overview now shows customers with an account in a colour of their own, or with their photo, and guests with an outline, as in Verbb’s other plugins.
 - Updated the required version of `verbb/base` to 3.2.0.
 - The second email in new installs’ standard sequences no longer says the items in the cart are still available, because that isn’t checked before it’s sent. Emails and presets you already have aren’t changed, so check the second email if you use the standard wording.
+- The High-Value Carts preset no longer says its emails have a more personal tone, because they use the standard wording. This only applies to new installs.
 - Improved how quickly recovery and unsubscribe links in emails open on stores with a long cart history or many customers.
 - Improved how quickly the Overview loads for a short date range on stores with a long history of recovered carts.
 - Improved how quickly the Overview loads for the last 90 days on MySQL, on stores with tens of thousands of abandoned carts.

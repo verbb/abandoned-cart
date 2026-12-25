@@ -29,7 +29,7 @@ Use **Item Subtotal** for the minimum, because Commerce's **Total** and **Total 
 
 ## Create the Sequence
 
-Go to **Abandoned Carts → Sequences** and choose **New Sequence**. In the **Start From a Preset** dialog, choose **High-Value Carts**. It's a good starting point because it already has a **Cart Value** audience and two emails with a more personal tone.
+Go to **Abandoned Carts → Sequences** and choose **New Sequence**. In the **Start From a Preset** dialog, choose **High-Value Carts**. It's a good starting point because it already has a **Cart Value** audience and two reminder emails.
 
 The new sequence opens, switched off and placed just above the default sequence in the list. Under **Who Gets This Sequence**, **Cart Value** is chosen with **at least** and an empty amount. Enter `200`. Until you do, the sequence matches no carts at all.
 
