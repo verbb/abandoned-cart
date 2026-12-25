@@ -30,8 +30,9 @@
 {% endif %}
 
 {% set pageTitle = pageTitle ?? false %}
-{% if title is not defined and pageTitle %}
-    {% set title = pageTitle %}
+{# Craft's layout always reads `title`, so set it even when there's no text for it, such as after a failed save with a blank name. #}
+{% if title is not defined %}
+    {% set title = pageTitle ?: '' %}
 {% endif %}
 
 {% block settingsMeta %}
