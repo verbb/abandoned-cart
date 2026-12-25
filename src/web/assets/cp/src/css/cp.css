@@ -621,12 +621,14 @@
     min-width: 0;
 }
 
-/* Plugin Kit sizes an open list to its longest result but positions it as if it were only as wide as the picker, so a cart's label would push it past the window's edge. Keeping it to the picker's width and wrapping each result keeps the number, value and age in view. */
+/* Plugin Kit sizes an open list to its longest result but positions it as if it were only as wide as the picker, so a cart's label or a discount's name would push it past the window's edge. Keeping it to the picker's width and wrapping each result keeps all of it in view, such as a cart's age or that a discount is disabled. */
+.ac-panel__form pk-combobox::part(panel-body),
 .ac-tester pk-combobox::part(panel-body),
 .ac-cart-picker::part(panel-body) {
     max-width: var(--pk-combobox-anchor-width);
 }
 
+.ac-panel__form pk-option::part(label),
 .ac-tester pk-option::part(label),
 .ac-cart-picker pk-option::part(label) {
     overflow-wrap: anywhere;
