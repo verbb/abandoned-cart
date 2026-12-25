@@ -109,7 +109,12 @@ class Reports extends Component
         $sent = (new Query())
             ->select(['emailId', 'count' => 'COUNT(*)'])
             ->from([Table::ATTEMPTS])
-            ->where(['emailId' => $ids, 'status' => Attempt::STATUS_SENT])
+            ->where(['emailId' => $ids])
+            // With `status = 'sent'`, MySQL can read every email ever sent to count the ones since the date. A range
+            // matches the same rows, and MySQL then uses the index on email, status and sent date. BETWEEN doesn't
+            // help, because MySQL turns it back into `=`.
+            ->andWhere(['>=', 'status', Attempt::STATUS_SENT])
+            ->andWhere(['<=', 'status', Attempt::STATUS_SENT])
             ->andWhere(['>=', 'sentAt', Db::prepareDateForDb($since)])
             ->groupBy(['emailId'])
             ->pairs();
@@ -770,12 +775,19 @@ class Reports extends Component
             ->andWhere(['<', 'abandonedAt', Db::prepareDateForDb($end)])
             ->addParams([':blocked' => SkippedCart::REASON_BLOCKED_DOMAIN])
             ->one();
+        // The sent email is looked for in the SELECT on purpose. As a condition in the WHERE, MySQL can turn it into a join
+        // that first lists every recovery ever emailed, which it does for longer periods on large stores. Here it only
+        // checks the period's recoveries, and stops at each one's first sent email. SUM gives null when the period has no
+        // recoveries.
         $emailed = (int)(new Query())
+            ->select([
+                'emailed' => 'SUM(CASE WHEN EXISTS (SELECT * FROM ' . Table::ATTEMPTS . ' [[a]] WHERE [[a.recoveryId]] = [[r.id]] AND [[a.status]] = :sent) THEN 1 ELSE 0 END)',
+            ])
             ->from(['r' => Table::RECOVERIES])
             ->where(['>=', 'r.abandonedAt', Db::prepareDateForDb($start)])
             ->andWhere(['<', 'r.abandonedAt', Db::prepareDateForDb($end)])
-            ->andWhere(['exists', (new Query())->from(['a' => Table::ATTEMPTS])->where('[[a.recoveryId]] = [[r.id]]')->andWhere(['a.status' => Attempt::STATUS_SENT])])
-            ->count();
+            ->addParams([':sent' => Attempt::STATUS_SENT])
+            ->scalar();
         $clickedCarts = (int)(new Query())
             ->from(['r' => Table::RECOVERIES])
             ->where(['>=', 'r.abandonedAt', Db::prepareDateForDb($start)])
