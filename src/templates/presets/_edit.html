@@ -29,6 +29,9 @@
     {% import '_includes/forms' as forms %}
     {% set delay = _self.delayParts(email.delayMinutes ?? 0) | split('|') %}
     {% set prefix = 'emails[' ~ key ~ ']' %}
+    {# Every ID holds the key too. Without one, Craft makes up an ID as the page renders, so each email added from the
+     # template below would get the same IDs, and its labels would point at the first one added. #}
+    {% set idPrefix = 'emails-' ~ key ~ '-' %}
     <div class="ac-preset-email" data-ac-preset-email>
         <div class="ac-preset-email__head">
             <h3>{{ 'Email {number}' | t('abandoned-cart', { number: '<span data-ac-email-number>' ~ number ~ '</span>' }) | raw }}</h3>
@@ -41,11 +44,11 @@
             {% endif %}
         </div>
 
-        {% embed '_includes/forms/field' with { label: 'Send' | t('abandoned-cart'), id: null } %}
+        {% embed '_includes/forms/field' with { label: 'Send' | t('abandoned-cart'), id: idPrefix ~ 'delay' } %}
             {% block input %}
                 {% import '_includes/forms' as forms %}
                 <div class="ac-inline">
-                    {{ forms.text({ name: prefix ~ '[delayValue]', value: delay[0], type: 'number', min: 0, size: 6, disabled: readOnly, inputAttributes: { 'aria-label': 'Delay' | t('abandoned-cart') } }) }}
+                    {{ forms.text({ id: idPrefix ~ 'delayValue', name: prefix ~ '[delayValue]', value: delay[0], type: 'number', min: 0, size: 6, disabled: readOnly, inputAttributes: { 'aria-label': 'Delay' | t('abandoned-cart') } }) }}
                     {{ forms.select({ name: prefix ~ '[delayUnit]', value: delay[1], disabled: readOnly, options: [
                         { label: 'minutes' | t('abandoned-cart'), value: 'minutes' },
                         { label: 'hours' | t('abandoned-cart'), value: 'hours' },
@@ -56,19 +59,20 @@
             {% endblock %}
         {% endembed %}
 
-        {{ forms.textField({ label: 'Subject' | t('abandoned-cart'), name: prefix ~ '[subject]', value: email.subject ?? '', required: true, disabled: readOnly }) }}
-        {{ forms.textField({ label: 'Preview Text' | t('abandoned-cart'), instructions: 'Shown after the subject in most inboxes.' | t('abandoned-cart'), name: prefix ~ '[previewText]', value: email.previewText ?? '', disabled: readOnly }) }}
-        {{ forms.textField({ label: 'Heading' | t('abandoned-cart'), name: prefix ~ '[heading]', value: email.heading ?? '', disabled: readOnly }) }}
-        {{ forms.textareaField({ label: 'Message' | t('abandoned-cart'), instructions: 'Blank lines start a new paragraph. Tokens such as `{firstName}` work here, as in the email editor.' | t('abandoned-cart'), name: prefix ~ '[message]', value: email.message ?? '', rows: 4, disabled: readOnly }) }}
-        {{ forms.textField({ label: 'Button Label' | t('abandoned-cart'), name: prefix ~ '[buttonLabel]', value: email.buttonLabel ?? '', disabled: readOnly }) }}
+        {{ forms.textField({ label: 'Subject' | t('abandoned-cart'), id: idPrefix ~ 'subject', name: prefix ~ '[subject]', value: email.subject ?? '', required: true, disabled: readOnly }) }}
+        {{ forms.textField({ label: 'Preview Text' | t('abandoned-cart'), instructions: 'Shown after the subject in most inboxes.' | t('abandoned-cart'), id: idPrefix ~ 'previewText', name: prefix ~ '[previewText]', value: email.previewText ?? '', disabled: readOnly }) }}
+        {{ forms.textField({ label: 'Heading' | t('abandoned-cart'), id: idPrefix ~ 'heading', name: prefix ~ '[heading]', value: email.heading ?? '', disabled: readOnly }) }}
+        {{ forms.textareaField({ label: 'Message' | t('abandoned-cart'), instructions: 'Blank lines start a new paragraph. Tokens such as `{firstName}` work here, as in the email editor.' | t('abandoned-cart'), id: idPrefix ~ 'message', name: prefix ~ '[message]', value: email.message ?? '', rows: 4, disabled: readOnly }) }}
+        {{ forms.textField({ label: 'Button Label' | t('abandoned-cart'), id: idPrefix ~ 'buttonLabel', name: prefix ~ '[buttonLabel]', value: email.buttonLabel ?? '', disabled: readOnly }) }}
         {{ forms.lightswitchField({
             label: 'Offers a Discount' | t('abandoned-cart'),
             instructions: 'Marks this as the email for a discount code. Sequences made from the preset still need a code chosen.' | t('abandoned-cart'),
+            id: idPrefix ~ 'offersDiscount',
             name: prefix ~ '[offersDiscount]',
             on: (email.offersDiscount ?? false) or (email.discountCode ?? false),
             disabled: readOnly,
         }) }}
-        {{ forms.selectField({ label: 'Email Template' | t('abandoned-cart'), name: prefix ~ '[emailTemplate]', value: email.emailTemplate ?? '', options: templateOptions, disabled: readOnly }) }}
+        {{ forms.selectField({ label: 'Email Template' | t('abandoned-cart'), id: idPrefix ~ 'emailTemplate', name: prefix ~ '[emailTemplate]', value: email.emailTemplate ?? '', options: templateOptions, disabled: readOnly }) }}
         {% if email.discountCode ?? false %}{{ hiddenInput(prefix ~ '[discountCode]', email.discountCode) }}{% endif %}
     </div>
 {% endmacro %}
