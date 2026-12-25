@@ -67,6 +67,7 @@
 - Fixed System Status often not saying “Started by the cron job” on busy sites whose cron job was running normally. On sites without a cron job, Craft’s queue now starts a run every six minutes at most, instead of every five.
 - Fixed the 4.x console command and scheduler URL not being listed in Craft’s Deprecation Warnings utility when they’re used.
 - Fixed **View Order** covering the end of the credited email’s subject on a recovered cart’s page, on phones or when the subject is long.
+- Fixed email addresses covering the next column of the Carts and Customers screens, on phones and in narrow windows or when the address is long.
 - Fixed the Carts and Customers sidebars not highlighting the selected source, or styling the “Sequences” heading, on Craft 5.6 and 5.7.
 - Fixed the drag handles on the Sequences page, and the “Recovery is off” icon on System Status, not showing on Craft 5.6 and 5.7.
 

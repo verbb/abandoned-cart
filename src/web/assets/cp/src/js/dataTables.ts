@@ -35,8 +35,9 @@ const sub = 'font-size: 12px; color: var(--pk-color-gray-550, #596673);';
 function personCell(row: DataTableRow) {
     const name = row.customer as string | null;
 
-    // Only the name is the link, so hovering doesn't underline the email beneath it too.
-    return html`<span style=${stack}><a href=${String(row.url)} style="font-weight: 500; justify-self: start;">${name || row.email}</a>${name ? html`<span style=${sub}>${row.email}</span>` : null}</span>`;
+    // Only the name is the link, so hovering doesn't underline the email beneath it too. This isn't a `stack`, because a
+    // grid grows to fit a long address and prints it over the next column. Block text wraps inside the cell.
+    return html`<span style="display: block; line-height: 1.35;"><a href=${String(row.url)} style="font-weight: 500;">${name || row.email}</a>${name ? html`<span style="display: block; margin-top: 2px; ${sub}">${row.email}</span>` : null}</span>`;
 }
 
 function statusCell(tone: string, label: string, detail?: unknown) {
