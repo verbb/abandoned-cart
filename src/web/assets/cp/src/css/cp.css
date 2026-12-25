@@ -603,11 +603,10 @@
     border-inline-end: 1px solid var(--hairline-color, #e3e8ef);
 }
 
-/* The single track is pinned to the column, so the preview shrinks with a narrow slideout instead of overflowing it. */
+/* A column rather than a grid, so the error below can stick to the bottom. A grid item can only stick within its own row. */
 .ac-panel__preview {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     overflow: auto;
     padding: 20px;
@@ -648,7 +647,9 @@
     font-size: 12px;
 }
 
+/* Keeps its full height, so the pane scrolls. Hidden overflow would otherwise let it shrink and cut off the end of the email. */
 .ac-preview {
+    flex: none;
     width: 100%;
     max-width: 620px;
     margin-inline: auto;
@@ -674,6 +675,18 @@
     height: 760px;
     border: 0;
     background: #f4f5f7;
+}
+
+/* Why the preview couldn't be updated. Stays in view wherever the pane is scrolled to, because the old preview is still showing. */
+.ac-preview__status:not(:empty) {
+    position: sticky;
+    bottom: 0;
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--white, #fff);
+    box-shadow: var(--pane-shadow, 0 0 0 1px #cdd8e4);
+    overflow-wrap: anywhere;
 }
 
 @media (max-width: 860px) {

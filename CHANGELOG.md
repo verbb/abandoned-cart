@@ -68,6 +68,7 @@
 - Fixed the Overview’s setup checklist leaving out the first email’s own delay when it says how long a cart goes without changes before that email.
 - Fixed System Status often not saying “Started by the cron job” on busy sites whose cron job was running normally. On sites without a cron job, Craft’s queue now starts a run every six minutes at most, instead of every five.
 - Fixed the 4.x console command and scheduler URL not being listed in Craft’s Deprecation Warnings utility when they’re used.
+- Fixed the end of an email, including its button and discount code, being cut off in the email editor’s preview on laptops and smaller screens.
 - Fixed **View Order** covering the end of the credited email’s subject on a recovered cart’s page, on phones or when the subject is long.
 - Fixed email addresses covering the next column of the Carts and Customers screens, on phones and in narrow windows or when the address is long.
 - Fixed the Overview’s Sequence Performance table, and the Sequence Presets and Email Templates tables, running past the edge of their cards on phones and in narrow windows.
