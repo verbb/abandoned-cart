@@ -19,11 +19,13 @@ Abandoned Cart applies a discount code, but Commerce decides what the code does.
 1. In the control panel, go to **Commerce → Store Management** and open **Discounts**.
 2. Create a discount named "Come back 10", taking 10% off the order.
 3. Under **Coupons**, add the code `COMEBACK10`.
-4. Under **Match Order**, add a condition that the order's total is at least $200.
+4. Under **Match Order**, add an **Item Subtotal** rule, change **equals** to **is greater than or equals**, and enter `200`.
 5. Set **Per Email Address Discount Limit** to `1`, so each customer can only use it once.
 6. Save the discount.
 
-Steps 4 and 5 matter because the code is the same for every customer. Without a minimum, someone who passes the code on lets anyone use it on a small order. With it, the code only works on the kind of cart this sequence is for. Commerce's own documentation covers the other discount options.
+Steps 4 and 5 matter because the code is the same for every customer. Without a minimum, someone who passes the code on lets anyone use it on a small order. With it, the code only works on carts with at least $200 of items, before shipping and any tax added on top. Commerce's own documentation covers the other discount options.
+
+Use **Item Subtotal** for the minimum, because Commerce's **Total** and **Total Price** conditions look at the total after the discount has come off. A $210 cart drops to $189 with 10% off, so Commerce would remove the code again the next time the customer updated their cart, such as when they enter their address.
 
 ## Create the Sequence
 
@@ -31,7 +33,7 @@ Go to **Abandoned Carts → Sequences** and choose **New Sequence**. In the **St
 
 The new sequence opens, switched off and placed just above the default sequence in the list. Under **Who Gets This Sequence**, **Cart Value** is chosen with **at least** and an empty amount. Enter `200`. Until you do, the sequence matches no carts at all.
 
-The amount is compared with the cart's total, which includes shipping and tax once the customer has chosen them. Select **Save**.
+The amount is compared with the cart's total, which includes shipping and tax once the customer has chosen them. The discount's **Item Subtotal** only counts the items, so a cart with $195 of items and $10 shipping gets this sequence, but the code won't work on it. Select **Save**.
 
 ## Add the Discount Email
 
@@ -59,7 +61,7 @@ On the sequence's page, find **Try It With a Real Cart** in the sidebar and choo
 
 Once you've chosen a cart, you'll see one of these:
 
-- "Matches: cart value at least …" means the cart would get this sequence.
+- "Matches: cart total is 200.00 or more" means the cart would get this sequence.
 - "Matches, but … is higher in the list and would take it first" means another sequence would take it. Move High-Value Carts above that one.
 - "Doesn't match" means the cart is under the amount, or the amount isn't saved yet.
 
@@ -75,9 +77,11 @@ Switch on **Sequence Is On** and select **Save**. From now on, carts worth $200 
 
 After a few days, open **Abandoned Carts → Carts** and choose **High-Value Carts** in the sidebar to see only the carts in this sequence. A recovered cart's page shows the code the customer used, such as **Used COMEBACK10**, or **No discount used** if they ordered after an earlier email.
 
-To test the whole path yourself, add more than $200 of products to a cart on your site with your own email address, and leave it. Once it has gone an hour without changes and the background run has picked it up, it appears on the Carts screen. Open it and use **Send Now** until the third email arrives. Following its button should take you to your cart with the discount applied.
+To test the whole path yourself, add more than $200 of products to a cart on your site with your own email address, and leave it. Once it has gone an hour without changes and the background run has picked it up, it appears on the Carts screen. Open it and use **Send Now** until the third email arrives. Following its button should take you to your cart with the discount applied, and the discount should still be there after you enter an address at checkout.
 
-If the code is on the cart but the total hasn't changed, the cart doesn't meet the discount's conditions in Commerce. Check its minimum and any other conditions, and whether your own test orders have already used up its limit for your email address.
+If the code is on the cart but the total hasn't changed, check in Commerce that **Promotable** is switched on for the product variants in the cart. It's off by default, and Commerce never discounts a variant without it.
+
+If they're all promotable, or Commerce removes the code when the cart is updated, the cart doesn't meet the discount's conditions. Check that the minimum uses **Item Subtotal** with **is greater than or equals**, and that the cart has enough items to reach it. Then check any other conditions, and whether your own test orders have already used up its limit for your email address.
 
 If the cart shows a different code, it already had a coupon code that Commerce still accepts. Abandoned Cart keeps a customer's own working code instead of replacing it, so remove that code from your test cart, or test with a cart that doesn't have one.
 
