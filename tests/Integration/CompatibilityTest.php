@@ -1,11 +1,18 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\CartsController;
 use verbb\abandonedcart\events\BeforeMailSend;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\services\Carts;
 
+use craft\db\Query;
+use craft\db\Table as CraftTable;
+use craft\web\Request;
+use craft\web\Response;
+
 use yii\base\Event;
+use yii\base\InlineAction;
 use yii\console\ExitCode;
 
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
@@ -48,6 +55,68 @@ function runScheduleEmails(array $params): array
 
     return [$exitCode, CompatibilityStdoutCapture::$output];
 }
+
+/**
+ * Calls the 4.x scheduler URL's action the way Yii does for a request. Calling the method from a test instead would hide
+ * the fault this covers, because Craft could then tell which file the warning came from.
+ */
+function callFindCarts(string $passKey): Response
+{
+    $app = Craft::$app;
+    $original = ['request' => $app->get('request'), 'response' => $app->get('response')];
+    $method = $_SERVER['REQUEST_METHOD'] ?? null;
+
+    $request = new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setQueryParams([]);
+    $request->setBodyParams([]);
+    $request->getHeaders()->set('Authorization', 'Bearer ' . $passKey);
+
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $app->set('request', $request);
+    $app->set('response', new Response());
+
+    try {
+        return (new InlineAction('find-carts', new CartsController('carts', AbandonedCart::$plugin), 'actionFindCarts'))->runWithParams([]);
+    } finally {
+        if ($method === null) {
+            unset($_SERVER['REQUEST_METHOD']);
+        } else {
+            $_SERVER['REQUEST_METHOD'] = $method;
+        }
+
+        foreach ($original as $id => $component) {
+            $app->set($id, $component);
+        }
+    }
+}
+
+it('lists the 4.x console command and scheduler URL in Craft’s Deprecation Warnings once they’ve been used', function() {
+    AbandonedCart::$plugin->getSettings()->passKey = 'compatibility-test-key';
+
+    // Used twice each, as a cron job would, which is still one warning for each.
+    for ($i = 0; $i < 2; $i++) {
+        expect(runScheduleEmails(['silent' => true])[0])->toBe(ExitCode::OK)
+            ->and(callFindCarts('compatibility-test-key')->getStatusCode())->toBe(200);
+
+        // Craft does this at the end of each request.
+        Craft::$app->getDeprecator()->storeLogs();
+    }
+
+    $stored = (new Query())
+        ->select(['key', 'message', 'file', 'line'])
+        ->from([CraftTable::DEPRECATIONERRORS])
+        ->where(['key' => ['abandoned-cart/reminders/schedule-emails', 'abandoned-cart/carts/find-carts']])
+        ->orderBy(['key' => SORT_ASC])
+        ->all();
+
+    expect(array_column($stored, 'key'))->toBe(['abandoned-cart/carts/find-carts', 'abandoned-cart/reminders/schedule-emails'])
+        ->and($stored[0]['message'])->toContain('scheduler URL is deprecated')
+        ->and($stored[0]['file'])->toEndWith('src/controllers/CartsController.php')
+        ->and((int)$stored[0]['line'])->toBeGreaterThan(0)
+        ->and($stored[1]['message'])->toContain('php craft abandoned-cart/reminders/schedule-emails')
+        ->and($stored[1]['file'])->toEndWith('src/console/controllers/RemindersController.php')
+        ->and((int)$stored[1]['line'])->toBeGreaterThan(0);
+});
 
 it('passes each email through 4.x beforeMailSend handlers in compatibility mode', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());

@@ -48,7 +48,8 @@ class RemindersController extends Controller
             return ExitCode::UNSPECIFIED_ERROR;
         }
 
-        Craft::$app->getDeprecator()->log('abandoned-cart/reminders/schedule-emails', '`php craft abandoned-cart/reminders/schedule-emails` is deprecated. Run `php craft abandoned-cart/recoveries/run` from cron instead.');
+        // Yii calls actions in a way that hides the calling file, and Craft can't store a warning without one, so it's given here.
+        Craft::$app->getDeprecator()->log('abandoned-cart/reminders/schedule-emails', '`php craft abandoned-cart/reminders/schedule-emails` is deprecated. Run `php craft abandoned-cart/recoveries/run` from cron instead.', __FILE__, __LINE__);
 
         // `recoveries/run` always prints its summary, so a silent run calls the scheduler directly. The deprecation is
         // still logged above, and the error for compatibility mode being off is still printed.

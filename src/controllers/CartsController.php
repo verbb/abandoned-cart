@@ -85,7 +85,8 @@ class CartsController extends BaseCpController
             throw new ForbiddenHttpException('User is not authorized to perform this action, or key mismatch from settings.');
         }
 
-        Craft::$app->getDeprecator()->log('abandoned-cart/carts/find-carts', 'Abandoned Cart’s `abandoned-cart/carts/find-carts` scheduler URL is deprecated. Run `php craft abandoned-cart/recoveries/run` from cron instead.');
+        // Yii calls actions in a way that hides the calling file, and Craft can't store a warning without one, so it's given here.
+        Craft::$app->getDeprecator()->log('abandoned-cart/carts/find-carts', 'Abandoned Cart’s `abandoned-cart/carts/find-carts` scheduler URL is deprecated. Run `php craft abandoned-cart/recoveries/run` from cron instead.', __FILE__, __LINE__);
 
         $summary = $plugin->getRecoveries()->run(null, Runs::TRIGGER_LEGACY_URL);
 
