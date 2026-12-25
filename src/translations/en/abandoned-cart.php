@@ -565,6 +565,7 @@ return [
   'Send Test' => 'Send Test',
   'Send To' => 'Send To',
   'Sent' => 'Sent',
+  'Sent {date}' => 'Sent {date}',
   'Sequence' => 'Sequence',
   'Sequence deleted.' => 'Sequence deleted.',
   'Sequence finished without a purchase' => 'Sequence finished without a purchase',

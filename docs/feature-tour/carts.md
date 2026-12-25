@@ -61,7 +61,7 @@ The sidebar holds the cart's details: its status, the customer with a link to th
 | Scheduled | The email is waiting, and the date it's due is shown. It goes out on the first background run after that time. |
 | Sending | The email is being sent right now. |
 | Sent | The email went out, at the time shown. |
-| Clicked email N | The email went out, and the customer followed its link and had their cart restored. |
+| Clicked email N | The email went out, and the customer followed its link and had their cart restored. The time shown is when the email was sent. **Full History** shows when the customer followed the link, except for [clicks imported in an upgrade](../get-started/upgrading-from-v4.md#history). |
 | Failed | The email couldn't be sent after three tries, or sending was interrupted, and the reason is shown. Staff can choose **Retry**. |
 | Not sent | The email was cancelled before it went out, and the reason is shown. |
 

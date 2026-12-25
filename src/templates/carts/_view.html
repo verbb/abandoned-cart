@@ -129,6 +129,7 @@
         <ol class="ac-journey">
             <li class="ac-journey--abandoned"><strong>{{ 'Abandoned' | t('abandoned-cart') }}</strong><span>{{ recovery.abandonedAt | datetime('short') }}</span></li>
             {% for attempt in attempts %}
+                {# A clicked email keeps the time it was sent, because it can be clicked more than once. #}
                 {% set clickedThis = attempt.id in clicked %}
                 {# A scheduled email deleted from its sequence is only cancelled once it's due, so until then it's shown the way it will be afterwards. #}
                 {% set deleted = attempt.status == 'scheduled' and attempt.emailId is null %}
@@ -136,7 +137,7 @@
                 {% set wontBeSent = attempt.status == 'scheduled' and not deleted and (dueTooLate or recovery.expiresAt <= now) %}
                 <li class="ac-journey--{{ clickedThis ? 'click' : (deleted ? 'cancelled' : attempt.status) }}">
                     <strong>{{ clickedThis ? 'Clicked email {position}' | t('abandoned-cart', { position: attempt.position }) : (wontBeSent ? 'Email {position} won’t be sent' | t('abandoned-cart', { position: attempt.position }) : 'Email {position} {status}' | t('abandoned-cart', { position: attempt.position, status: (deleted ? 'Not sent' | t('abandoned-cart') : attempt.statusLabel) | lower })) }}</strong>
-                    <span>{{ attempt.sentAt ? attempt.sentAt | datetime('short') : (deleted ? 'the email was deleted from its sequence' | t('abandoned-cart') : (attempt.status == 'scheduled' ? (dueTooLate ? 'Due {date}, once the recovery period has ended' : 'Due {date}') | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '')) }}</span>
+                    <span>{{ attempt.sentAt ? (clickedThis ? 'Sent {date}' | t('abandoned-cart', { date: attempt.sentAt | datetime('short') }) : attempt.sentAt | datetime('short')) : (deleted ? 'the email was deleted from its sequence' | t('abandoned-cart') : (attempt.status == 'scheduled' ? (dueTooLate ? 'Due {date}, once the recovery period has ended' : 'Due {date}') | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '')) }}</span>
                     {% if attempt.status == 'failed' and recovery.isActive and canManage %}
                         <form method="post" class="ac-inline-form">
                             {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/retry') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ hiddenInput('attemptId', attempt.id) }}{{ redirectInput(recovery.cpEditUrl) }}
