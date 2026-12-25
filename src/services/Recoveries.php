@@ -23,15 +23,18 @@ use craft\base\FieldInterface;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\elements\User;
+use craft\events\ElementEvent;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\Json;
 use craft\helpers\StringHelper;
 use craft\helpers\UrlHelper;
 use craft\models\FieldLayout;
+use craft\services\Elements;
 use craft\services\Gc;
 use craft\web\Application as WebApplication;
 use craft\web\Request as WebRequest;
+use craft\web\User as WebUser;
 
 use DateInterval;
 use DateTime;
@@ -39,6 +42,8 @@ use InvalidArgumentException;
 use yii\base\InvalidArgumentException as YiiInvalidArgumentException;
 use Throwable;
 use yii\base\Event;
+use yii\web\User as YiiUser;
+use yii\web\UserEvent;
 
 use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\elements\Order;
@@ -82,6 +87,17 @@ class Recoveries extends Component
 
         Event::on(Gc::class, Gc::EVENT_RUN, function() {
             $this->purgeHistory();
+        });
+
+        // Commerce saves the customer's cart in its own handler for this event. That one is on Yii's user class, and
+        // handlers on Craft's run first, so this sees the cart as it was.
+        Event::on(WebUser::class, WebUser::EVENT_AFTER_LOGIN, function(UserEvent $event) {
+            try {
+                $this->_keepLastChangedAtSignIn($event);
+            } catch (Throwable $e) {
+                // Signing in must never fail because of a reminder's schedule.
+                Craft::error('Abandoned Cart couldn’t read a customer’s carts as they signed in: ' . $e->getMessage(), __METHOD__);
+            }
         });
 
         if (Craft::$app instanceof WebApplication) {
@@ -847,10 +863,11 @@ class Recoveries extends Component
      * Puts the cart a recovery link restores into the visitor's session, applying the email's discount code if it has
      * one and the cart has no coupon code that Commerce still accepts. Commerce saves a cart when it's loaded with a
      * different IP address, language, site or payment currency than last time, such as a reminder opened on a phone, and
-     * that save would make the cart look changed and move the remaining emails later. Those values are brought up to
-     * date here instead, in a save that keeps the time the customer last changed the cart, so the Return Page loads it
-     * with nothing to update. Commerce removes items that can no longer be bought when it saves the cart, so a cart
-     * that save leaves empty isn't put into the session, and the visitor keeps any other cart they had.
+     * that save would make the cart look changed and move the remaining emails later. It does the same when the store's
+     * settings have it fill in an address, shipping method or payment source the cart doesn't have. All of that is
+     * brought up to date here instead, in a save that keeps the time the customer last changed the cart, so the Return
+     * Page loads it with nothing to update. Commerce removes items that can no longer be bought when it saves the cart,
+     * so a cart that save leaves empty isn't put into the session, and the visitor keeps any other cart they had.
      */
     public function reopenCart(Order $order, ?string $couponCode = null): void
     {
@@ -871,6 +888,10 @@ class Recoveries extends Component
                 $order->$attribute = $value;
                 $changed = true;
             }
+        }
+
+        if ($this->_autoSetCartDetails($order)) {
+            $changed = true;
         }
 
         if ($changed) {
@@ -951,11 +972,80 @@ class Recoveries extends Component
         $save();
 
         if ($lastChanged) {
-            Db::update(CraftTable::ELEMENTS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
-            Db::update(CraftTable::ELEMENTS_SITES, ['dateUpdated' => $lastChanged], ['elementId' => $order->id], [], false);
-            Db::update(CommerceTable::ORDERS, ['dateUpdated' => $lastChanged], ['id' => $order->id], [], false);
+            $this->_setLastChanged($order->id, $lastChanged, $lastChanged);
             $order->dateUpdated = DateTimeHelper::toDateTime($lastChanged);
         }
+    }
+
+    /**
+     * Keeps a customer's carts from looking changed when they sign in to follow a recovery link. Commerce puts their
+     * cart in the session as they sign in, and saves it to give it a new number (5.7.10 and later), or when the browser
+     * already has it and its IP address, language or site is different. Only the dates of a cart saved during the
+     * sign-in are put back, so a change the customer made before it, such as on another device, still counts, and so
+     * does one they make to another of their carts meanwhile. A sign-in that doesn't lead to a link is left alone.
+     */
+    private function _keepLastChangedAtSignIn(UserEvent $event): void
+    {
+        // The login page sends the customer back to the link, which is the return URL until they've signed in. Someone
+        // Craft remembers is signed in by their cookie while the link itself loads, without seeing the login page.
+        $url = $event->cookieBased ? Craft::$app->getRequest()->getAbsoluteUrl() : Craft::$app->getUser()->getReturnUrl('');
+
+        if (!preg_match('#abandoned-cart(/recover/|-restore\b)#', urldecode($url))) {
+            return;
+        }
+
+        // When each of the customer's carts last changed. Commerce picks which one to restore, and it may not be the
+        // one the link is for. A replica can be behind, and an old date would hide a change the customer just made.
+        $carts = Craft::$app->getDb()->useMaster(fn() => (new Query())
+            ->select(['o.id', 'elementUpdated' => 'e.dateUpdated', 'orderUpdated' => 'o.dateUpdated'])
+            ->from(['o' => CommerceTable::ORDERS])
+            ->innerJoin(['e' => CraftTable::ELEMENTS], '[[e.id]] = [[o.id]]')
+            ->where(['o.customerId' => $event->identity->getId(), 'o.isCompleted' => false])
+            ->indexBy('id')
+            ->all());
+
+        $putBack = function(ElementEvent $event) use ($carts): void {
+            $dates = $event->element instanceof Order ? $carts[$event->element->id] ?? null : null;
+
+            if ($dates) {
+                try {
+                    $this->_setLastChanged($event->element->id, $dates['elementUpdated'], $dates['orderUpdated']);
+                } catch (Throwable $e) {
+                    Craft::error('Abandoned Cart couldn’t keep the time a customer last changed their cart: ' . $e->getMessage(), __METHOD__);
+                }
+            }
+        };
+
+        // Added now rather than up front, so it's behind Commerce's handler whichever plugin loaded first.
+        $finish = function() use (&$finish, $putBack): void {
+            Event::off(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, $putBack);
+            Event::off(YiiUser::class, YiiUser::EVENT_AFTER_LOGIN, $finish);
+        };
+
+        Event::on(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, $putBack);
+        Event::on(YiiUser::class, YiiUser::EVENT_AFTER_LOGIN, $finish);
+    }
+
+    private function _setLastChanged(int $orderId, string $elementUpdated, string $orderUpdated): void
+    {
+        Db::update(CraftTable::ELEMENTS, ['dateUpdated' => $elementUpdated], ['id' => $orderId], [], false);
+        Db::update(CraftTable::ELEMENTS_SITES, ['dateUpdated' => $elementUpdated], ['elementId' => $orderId], [], false);
+        Db::update(CommerceTable::ORDERS, ['dateUpdated' => $orderUpdated], ['id' => $orderId], [], false);
+    }
+
+    /**
+     * Fills in the details `Carts::getCart()` fills in when the store's settings ask for them and the cart has none, and
+     * returns whether that changed the cart. As in Commerce, addresses are only copied for the cart's own customer,
+     * signed in. The shipping method comes after them, because the address can decide which methods are available.
+     */
+    private function _autoSetCartDetails(Order $order): bool
+    {
+        $userId = Craft::$app->getUser()->getId();
+        $addressesSet = $userId && $userId === $order->getCustomerId() && $order->autoSetAddresses();
+        $shippingMethodSet = $order->autoSetShippingMethod();
+        $paymentSourceSet = $order->autoSetPaymentSource();
+
+        return $addressesSet || $shippingMethodSet || $paymentSourceSet;
     }
 
     /**
