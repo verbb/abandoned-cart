@@ -118,7 +118,8 @@ class SequencesController extends BaseCpController
             'recoveryEnds' => $length($sequence->getRecoveryWindowMinutes()),
             'audiences' => $plugin->getAudiences()->getAllAudiences(),
             'audienceDescription' => $plugin->getAudiences()->describe($sequence),
-            'conditionHtml' => $condition->getBuilderHtml(),
+            // Building it registers its scripts too, and they fail on the default sequence's page, which has no builder.
+            'conditionHtml' => $sequence->isFallback ? null : $condition->getBuilderHtml(),
             'unloadableRuleCount' => $plugin->getAudiences()->countUnloadableRules($sequence),
             'products' => $products,
             'missingProductCount' => $this->_missingProductCount($sequence, $products),

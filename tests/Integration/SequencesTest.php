@@ -94,9 +94,9 @@ function postSequenceForm(Sequence $sequence, array $body, bool $admin = false):
 
 /**
  * Renders a sequence's edit page, as the control panel shows it after a failed save. Anyone but an admin is a user
- * without the Manage sequences permission.
+ * without the Manage sequences permission. `$scripts` is set to the inline JavaScript registered for the page.
  */
-function renderSequenceEditPage(Sequence $sequence, bool $admin = true): string
+function renderSequenceEditPage(Sequence $sequence, bool $admin = true, ?string &$scripts = null): string
 {
     $app = Craft::$app;
     $user = new User(['username' => 'sequences-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => $admin]);
@@ -127,7 +127,10 @@ function renderSequenceEditPage(Sequence $sequence, bool $admin = true): string
         // Craft's control panel chrome needs a session, which the console test app doesn't have, so only the page's own blocks are rendered.
         $layout = $view->getTwig()->createTemplate('{% block main %}{% endblock %}{% block details %}{% endblock %}');
 
-        return $view->renderTemplate($page->template, ['parentLayout' => $layout] + $page->variables, View::TEMPLATE_MODE_CP);
+        $html = $view->renderTemplate($page->template, ['parentLayout' => $layout] + $page->variables, View::TEMPLATE_MODE_CP);
+        $scripts = implode("\n", array_merge(...array_values($view->js ?? [])));
+
+        return $html;
     } finally {
         $app->set('view', $originalView);
         $app->getUser()->setIdentity($originalIdentity);
@@ -863,6 +866,40 @@ function editorDiscountCodes(Sequence $sequence): array
 {
     return sequenceEditorConfig(renderSequenceEditPage($sequence))['discountCodes'];
 }
+
+it('only registers the Custom Rules builder’s scripts on sequence pages that show the builder', function() {
+    // Loaded under the console request, as rendering the page swaps in a web request.
+    Craft::$app->getFormatter();
+
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $default = $sequences->getFallbackSequence();
+    $highValue = saveSequence();
+    $failed = [];
+
+    // A failed save shows the page again with the posted values.
+    foreach ([$default, $highValue] as $sequence) {
+        $posted = $sequences->getSequenceById($sequence->id);
+        $posted->recoveryWindowMinutes = 0;
+
+        expect($sequences->saveSequence($posted))->toBeFalse();
+
+        $failed[] = $posted;
+    }
+
+    // As an admin, as staff who can only view sequences, and after a failed save.
+    foreach ([[$default, true], [$default, false], [$failed[0], true]] as [$sequence, $admin]) {
+        expect(renderSequenceEditPage($sequence, $admin, $scripts))->not->toContain('condition-container')
+            ->and($scripts)->not->toContain('htmx.')
+            ->and($scripts)->not->toContain('menubtn');
+    }
+
+    // The builder is on every other sequence's page, hidden until Custom Rules is chosen, so it still needs its scripts.
+    foreach ([[$highValue, true], [$highValue, false], [$failed[1], true]] as [$sequence, $admin]) {
+        expect(renderSequenceEditPage($sequence, $admin, $scripts))->toContain('condition-container')
+            ->and($scripts)->toContain('htmx.process')
+            ->and($scripts)->toContain('menubtn');
+    }
+});
 
 it('only hands the email editor’s preset wording and discount codes to staff who can manage sequences', function() {
     $this->saveCouponDiscount('Staff Only', ['PRIVATE50']);
