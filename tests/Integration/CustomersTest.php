@@ -360,6 +360,39 @@ it('makes a customer emailable again when they come off Do Not Email', function(
         ->and($customers->removeDoNotEmail($customers->getCustomerById($customer->id)))->toBeFalse();
 });
 
+it('says what a customer’s status is now when they’re no longer on Do Not Email, but not when a handler keeps them there', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $staff = new User(['username' => 'status.switch@example.test', 'email' => 'status.switch@example.test', 'admin' => true]);
+    expect(Craft::$app->getElements()->saveElement($staff, false))->toBeTrue();
+
+    $remove = function(Customer $customer) use ($staff): array {
+        $response = signedInAs($staff, fn() => (new CustomersController('customers', AbandonedCart::$plugin))->actionRemoveDoNotEmail(), ['id' => $customer->id]);
+
+        return [$response->getStatusCode(), $response->data['customerStatus'] ?? null];
+    };
+
+    // The pages with the Can be emailed switch use the status to tell a page that's out of date from a save that failed.
+    $active = $customers->getOrCreateCustomer('already.removed@example.test');
+    $unsubscribed = $customers->getOrCreateCustomer('already.unsubscribed@example.test');
+    $customers->changeStatus($unsubscribed, Customer::STATUS_UNSUBSCRIBED, Customer::SOURCE_UNSUBSCRIBE);
+    $kept = $customers->getOrCreateCustomer('kept.on@example.test');
+    $customers->changeStatus($kept, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+
+    expect($remove($active))->toBe([400, Customer::STATUS_ACTIVE])
+        ->and($remove($unsubscribed))->toBe([400, Customer::STATUS_UNSUBSCRIBED]);
+
+    $cancel = fn(CustomerStatusEvent $event) => $event->isValid = false;
+    $customers->on(Customers::EVENT_BEFORE_CHANGE_STATUS, $cancel);
+
+    try {
+        expect($remove($kept))->toBe([400, null]);
+    } finally {
+        $customers->off(Customers::EVENT_BEFORE_CHANGE_STATUS, $cancel);
+    }
+
+    expect($remove($kept))->toBe([200, null]);
+});
+
 it('deletes a customer with their cart history, and leaves Commerce alone', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $customers = AbandonedCart::$plugin->getCustomers();

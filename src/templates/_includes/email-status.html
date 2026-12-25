@@ -48,19 +48,60 @@
 
     {% if canManageStatus and not unsubscribed %}
         {% js %}
-            $('#ac-email-status').on('change', function() {
-                const on = $(this).data('lightswitch').on;
+            (() => {
                 const id = {{ customer.id }};
+                const $switch = $('#ac-email-status');
+                let saved = {{ customer.status == 'active' ? 'true' : 'false' }};
+                let saving = false;
 
-                Craft.sendActionRequest('POST', on ? 'abandoned-cart/customers/remove-do-not-email' : 'abandoned-cart/customers/do-not-email', {
-                    data: on ? { id } : { ids: [id], note: $('#ac-email-status-note').val() ?? '' },
-                }).then(({ data }) => {
-                    Craft.cp.displaySuccess(data.message);
-                    window.location.reload();
-                }).catch(({ response }) => {
-                    Craft.cp.displayError(response?.data?.message);
+                $switch.on('change', async function() {
+                    // One save at a time, because two at once could finish in either order. A press made during a save is
+                    // picked up by the loop, which stops once what's saved matches the switch.
+                    if (saving) {
+                        return;
+                    }
+
+                    const lightswitch = $switch.data('lightswitch');
+                    let changed = false;
+                    saving = true;
+
+                    while (lightswitch.on !== saved) {
+                        const on = lightswitch.on;
+
+                        try {
+                            const { data } = await Craft.sendActionRequest('POST', on ? 'abandoned-cart/customers/remove-do-not-email' : 'abandoned-cart/customers/do-not-email', {
+                                data: on ? { id } : { ids: [id], note: $('#ac-email-status-note').val() ?? '' },
+                            });
+                            saved = on;
+                            changed = true;
+                            Craft.cp.displaySuccess(data.message);
+                        } catch ({ response }) {
+                            // Only sent when the status has changed since the page was opened, such as by a colleague.
+                            const status = response?.data?.customerStatus;
+
+                            if (status) {
+                                saved = status === 'active';
+                                changed = true;
+                            }
+
+                            // Put the switch back first. When the connection is lost, Craft can't always show the message. If they
+                            // can be emailed already, it's either right or been pressed again, which the loop picks up.
+                            if (status !== 'active') {
+                                lightswitch[saved ? 'turnOn' : 'turnOff'](true);
+                            }
+
+                            Craft.cp.displayError(response?.data?.message);
+                        }
+                    }
+
+                    // The rest of the page describes the old status. Presses are ignored until it's gone.
+                    if (changed) {
+                        window.location.reload();
+                    } else {
+                        saving = false;
+                    }
                 });
-            });
+            })();
         {% endjs %}
     {% endif %}
 {% endif %}

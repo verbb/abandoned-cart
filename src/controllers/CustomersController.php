@@ -208,7 +208,8 @@ class CustomersController extends BaseCpController
         $customer = $customers->getCustomerById((int)$this->request->getRequiredBodyParam('id'));
 
         if (!$customer || $customer->status !== Customer::STATUS_DO_NOT_EMAIL) {
-            return $this->asFailure(Craft::t('abandoned-cart', 'This customer isn’t on Do Not Email.'));
+            // The status changed after the page was opened, so the switch there needs to know what it is now.
+            return $this->asFailure(Craft::t('abandoned-cart', 'This customer isn’t on Do Not Email.'), ['customerStatus' => $customer?->status]);
         }
 
         if (!$customers->removeDoNotEmail($customer)) {

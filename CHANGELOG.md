@@ -47,6 +47,7 @@
 - Fixed addresses added to Do Not Email with Add Address, or from the 4.x blocklist when upgrading, not being linked to the customer’s user account, so their record said Guest and couldn’t be found by name.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
+- Fixed a customer’s Can be emailed switch staying where it was moved when the change couldn’t be saved, so a customer who could still be emailed could look as if they were on Do Not Email.
 - Fixed a cart’s Journey showing the time an email was sent as though it was when the customer clicked it.
 - Fixed clicks imported from 4.x not showing in a cart’s Journey.
 - Fixed the Overview’s Next 24 Hours count, and the Journey on a cart’s page, showing emails that had been deleted from their sequence as still scheduled.
