@@ -714,7 +714,10 @@ class Attempts extends Component
 
         foreach ($this->getAttemptsByRecoveryId($recovery->id) as $attempt) {
             if ($attempt->status === Attempt::STATUS_SCHEDULED && $attempt->position > $sent->position && $attempt->dueAt) {
-                Db::update(Table::ATTEMPTS, ['dueAt' => Db::prepareDateForDb((clone $attempt->dueAt)->modify("-{$seconds} seconds"))], ['id' => $attempt->id]);
+                // Move by elapsed time, not clock time: `modify()` would gain or lose an hour across a daylight saving
+                // change.
+                $due = (clone $attempt->dueAt)->setTimestamp($attempt->dueAt->getTimestamp() - $seconds);
+                Db::update(Table::ATTEMPTS, ['dueAt' => Db::prepareDateForDb($due)], ['id' => $attempt->id]);
             }
         }
     }

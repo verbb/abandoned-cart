@@ -729,7 +729,10 @@ class Recoveries extends Component
             Db::update(Table::RECOVERIES, ['abandonedAt' => Db::prepareDateForDb($to), 'cartTotal' => (float)$row['total']], ['id' => $row['id']]);
 
             foreach ((new Query())->select(['id', 'dueAt'])->from([Table::ATTEMPTS])->where(['recoveryId' => $row['id'], 'status' => Attempt::STATUS_SCHEDULED])->all() as $attempt) {
-                $due = DateTimeHelper::toDateTime($attempt['dueAt'])->modify("+{$seconds} seconds");
+                // Move by elapsed time, not clock time: `modify()` would gain or lose an hour across a daylight saving
+                // change.
+                $due = DateTimeHelper::toDateTime($attempt['dueAt']);
+                $due->setTimestamp($due->getTimestamp() + $seconds);
                 Db::update(Table::ATTEMPTS, ['dueAt' => Db::prepareDateForDb($due)], ['id' => $attempt['id']]);
             }
 
