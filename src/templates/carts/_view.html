@@ -119,9 +119,11 @@
             <li class="ac-journey--abandoned"><strong>{{ 'Abandoned' | t('abandoned-cart') }}</strong><span>{{ recovery.abandonedAt | datetime('short') }}</span></li>
             {% for attempt in attempts %}
                 {% set clickedThis = attempt.id in clicked %}
-                <li class="ac-journey--{{ clickedThis ? 'click' : attempt.status }}">
-                    <strong>{{ clickedThis ? 'Clicked email {position}' | t('abandoned-cart', { position: attempt.position }) : 'Email {position} {status}' | t('abandoned-cart', { position: attempt.position, status: attempt.statusLabel | lower }) }}</strong>
-                    <span>{{ attempt.sentAt ? attempt.sentAt | datetime('short') : (attempt.status == 'scheduled' ? 'Due {date}' | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '') }}</span>
+                {# A scheduled email deleted from its sequence is only cancelled once it's due, so until then it's shown the way it will be afterwards. #}
+                {% set deleted = attempt.status == 'scheduled' and attempt.emailId is null %}
+                <li class="ac-journey--{{ clickedThis ? 'click' : (deleted ? 'cancelled' : attempt.status) }}">
+                    <strong>{{ clickedThis ? 'Clicked email {position}' | t('abandoned-cart', { position: attempt.position }) : 'Email {position} {status}' | t('abandoned-cart', { position: attempt.position, status: (deleted ? 'Not sent' | t('abandoned-cart') : attempt.statusLabel) | lower }) }}</strong>
+                    <span>{{ attempt.sentAt ? attempt.sentAt | datetime('short') : (deleted ? 'the email was deleted from its sequence' | t('abandoned-cart') : (attempt.status == 'scheduled' ? 'Due {date}' | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '')) }}</span>
                     {% if attempt.status == 'failed' and recovery.isActive and canManage %}
                         <form method="post" class="ac-inline-form">
                             {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/retry') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ hiddenInput('attemptId', attempt.id) }}{{ redirectInput(recovery.cpEditUrl) }}

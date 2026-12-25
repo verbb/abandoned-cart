@@ -2,6 +2,8 @@
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\models\Recovery;
+use verbb\abandonedcart\models\Sequence;
+use verbb\abandonedcart\services\Presets;
 
 use craft\elements\User;
 
@@ -103,6 +105,31 @@ it('leaves blocked-domain carts out of the Overview but lists them as skipped', 
         ->and((int)$summary['blockedDomains'])->toBe(1)
         ->and($reports->getOutcomeReasons($start, $end)['skipped'])->not->toHaveKey('blockedDomain')
         ->and(array_column($skippedRows, 'reason'))->toBe(['blockedDomain']);
+});
+
+it('leaves emails deleted from their sequence out of the Overview’s next 24 hours', function() {
+    $plugin = AbandonedCart::$plugin;
+    $presets = $plugin->getPresets();
+    $bigCarts = $this->turnOn($presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_THREE_REMINDERS), [
+        'name' => 'Big Carts',
+        'audienceType' => Sequence::AUDIENCE_CART_VALUE,
+        'audienceSettings' => ['operator' => 'atLeast', 'amount' => 100],
+    ]));
+    $default = $this->turnOn($plugin->getSequences()->getFallbackSequence());
+    $this->createCart('due.default@example.test', idleMinutes: 90);
+    $this->createCart('due.big@example.test', $this->createVariant(150), idleMinutes: 90);
+    $plugin->getRecoveries()->run();
+
+    // Email 1 has gone out to both carts. Emails 2 and 3 of each are due within the day.
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['dueAt' => craft\helpers\Db::prepareDateForDb(new DateTime('+2 hours'))], ['status' => 'scheduled']);
+    $rightNow = fn(): array => array_intersect_key($plugin->getReports()->getRightNow(), ['inRecovery' => true, 'scheduled' => true]);
+
+    expect($rightNow())->toBe(['inRecovery' => 2, 'scheduled' => 4])
+        ->and($plugin->getEmails()->deleteEmail($default->getEmails()[1]))->toBeTrue()
+        ->and($rightNow())->toBe(['inRecovery' => 2, 'scheduled' => 3])
+        // Deleting a sequence deletes its emails. Its carts stay in recovery until their recovery period ends.
+        ->and($plugin->getSequences()->deleteSequence($bigCarts))->toBeTrue()
+        ->and($rightNow())->toBe(['inRecovery' => 2, 'scheduled' => 1]);
 });
 
 it('counts recoveries that ran out after a failed email as failed', function() {

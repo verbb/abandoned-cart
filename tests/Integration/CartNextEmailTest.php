@@ -51,22 +51,41 @@ function nextEmailAsAdmin(User $admin, callable $fn, array $params = []): mixed
 }
 
 /**
- * The text of the cart page's outcome box, rendered from the real template. Craft's `_layouts/cp` chrome needs a web
- * session, so it's swapped for a bare shell through the plugin layout's `parentLayout` variable.
+ * The cart page, rendered from the real template. Craft's `_layouts/cp` chrome needs a web session, so it's swapped for a
+ * bare shell through the plugin layout's `parentLayout` variable.
  */
-function nextEmailCartPage(User $admin, Recovery $recovery): string
+function nextEmailCartHtml(User $admin, Recovery $recovery): string
 {
     return nextEmailAsAdmin($admin, function(CartsController $controller) use ($admin, $recovery): string {
         $response = $controller->actionView($recovery->id);
         $view = Craft::$app->getView();
         $variables = $response->variables + ['currentUser' => $admin];
         $variables['parentLayout'] = $view->getTwig()->createTemplate('{% block main %}{% block content %}{% endblock %}{% endblock %}');
-        $html = $view->renderTemplate($response->template, $variables, View::TEMPLATE_MODE_CP);
 
-        preg_match('#<div class="ac-outcome ac-outcome--\w+">(.*?)<div class="ac-card">#s', $html, $matches);
-
-        return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($matches[1] ?? ''))));
+        return $view->renderTemplate($response->template, $variables, View::TEMPLATE_MODE_CP);
     });
+}
+
+/**
+ * The text of the cart page's outcome box.
+ */
+function nextEmailCartPage(User $admin, Recovery $recovery): string
+{
+    preg_match('#<div class="ac-outcome ac-outcome--\w+">(.*?)<div class="ac-card">#s', nextEmailCartHtml($admin, $recovery), $matches);
+
+    return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($matches[1] ?? ''))));
+}
+
+/**
+ * The class and text of each email in the cart page's Journey.
+ */
+function nextEmailJourney(User $admin, Recovery $recovery): array
+{
+    preg_match('#<ol class="ac-journey">(.*?)</ol>#s', nextEmailCartHtml($admin, $recovery), $matches);
+    preg_match_all('#<li class="ac-journey--(\w+)">(.*?)</li>#s', $matches[1] ?? '', $steps, PREG_SET_ORDER);
+    $steps = array_map(static fn(array $step): string => $step[1] . ': ' . trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($step[2])))), $steps);
+
+    return array_values(array_filter($steps, static fn(string $step): bool => str_contains($step, 'mail ')));
 }
 
 /**
@@ -201,4 +220,29 @@ it('passes over an email deleted from the sequence to the next one that will be 
     expect($summary['sent'])->toBe(1)
         ->and(nextEmailCartPage($admin, $recovery))->toStartWith('All emails sent')
         ->and(nextEmailListDetail($admin, $recovery))->toBe('All emails sent');
+});
+
+it('shows an email deleted from its sequence as not sent in the Journey, before and after the run cancels it', function() {
+    $admin = nextEmailAdmin();
+    $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('deleted.journey@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+    $recovery = nextEmailRecovery('deleted.journey@example.test');
+
+    expect(nextEmailJourney($admin, $recovery)[1])->toStartWith('scheduled: Email 2 scheduled Due ')
+        ->and(AbandonedCart::$plugin->getEmails()->deleteEmail($sequence->getEmails()[1]))->toBeTrue();
+
+    $journey = nextEmailJourney($admin, $recovery);
+
+    expect($journey)->toHaveCount(3)
+        ->and($journey[0])->toStartWith('sent: Email 1 sent ')
+        ->and($journey[1])->toBe('cancelled: Email 2 not sent the email was deleted from its sequence')
+        ->and($journey[2])->toStartWith('scheduled: Email 3 scheduled Due ');
+
+    // The run stores what the page already showed.
+    nextEmailMakeDue($recovery, 2);
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    expect(AbandonedCart::$plugin->getAttempts()->getAttemptsByRecoveryId($recovery->id)[1]->status)->toBe(Attempt::STATUS_CANCELLED)
+        ->and(nextEmailJourney($admin, $recovery)[1])->toBe($journey[1]);
 });

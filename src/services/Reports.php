@@ -717,6 +717,8 @@ class Reports extends Component
             ->from(['a' => Table::ATTEMPTS])
             ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
             ->where(['a.status' => Attempt::STATUS_SCHEDULED, 'r.status' => Recovery::STATUS_ACTIVE])
+            // An email deleted from its sequence is cancelled once it's due, never sent.
+            ->andWhere(['not', ['a.emailId' => null]])
             ->andWhere(['<=', 'a.dueAt', Db::prepareDateForDb(new DateTime('+24 hours'))])
             ->count();
         $failed = (new Query())
