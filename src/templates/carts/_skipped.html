@@ -13,7 +13,7 @@
 {% set canViewOrders = currentUser and currentUser.can('accessPlugin-commerce') and currentUser.can('commerce-manageOrders') %}
 
 {% set explanations = {
-    noConsent: 'The consent field wasn’t switched on for this order, so no email will be sent. You choose which field gives consent in General Settings.' | t('abandoned-cart'),
+    noConsent: 'The consent field wasn’t switched on for this customer, so no email will be sent. You choose which field gives consent in General Settings.' | t('abandoned-cart'),
     doNotEmail: 'This customer is on Do Not Email.' | t('abandoned-cart'),
     unsubscribed: 'This customer unsubscribed from cart reminders.' | t('abandoned-cart'),
     blockedDomain: 'The email address is at a blocked domain ({domain}).' | t('abandoned-cart', { domain: skipped.detail }),

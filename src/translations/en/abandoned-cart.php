@@ -621,7 +621,7 @@ return [
   'the cart was deleted' => 'the cart was deleted',
   'The consent field is in a field layout more than once, so nobody is emailed.' => 'The consent field is in a field layout more than once, so nobody is emailed.',
   'The consent field is missing, so nobody is emailed.' => 'The consent field is missing, so nobody is emailed.',
-  'The consent field wasn’t switched on for this order, so no email will be sent. You choose which field gives consent in General Settings.' => 'The consent field wasn’t switched on for this order, so no email will be sent. You choose which field gives consent in General Settings.',
+  'The consent field wasn’t switched on for this customer, so no email will be sent. You choose which field gives consent in General Settings.' => 'The consent field wasn’t switched on for this customer, so no email will be sent. You choose which field gives consent in General Settings.',
   'The consent field “{handle}” doesn’t exist, so nobody is emailed.' => 'The consent field “{handle}” doesn’t exist, so nobody is emailed.',
   'the customer can’t be emailed' => 'the customer can’t be emailed',
   'The customer completed a different cart from this one.' => 'The customer completed a different cart from this one.',
