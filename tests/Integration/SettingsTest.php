@@ -5,7 +5,10 @@ use verbb\abandonedcart\controllers\SettingsController;
 use verbb\abandonedcart\models\Settings;
 
 use craft\elements\User;
+use craft\events\PluginEvent;
+use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use craft\helpers\StringHelper;
+use craft\services\Plugins;
 use craft\web\Request;
 use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
@@ -183,3 +186,69 @@ it('leaves settings from the config file out of General Settings, so saving the 
         }
     }
 });
+
+it('stores only the stored and posted settings when Craft stores every setting, as versions before 5.8.22 do', function(array $stored, array $configFile, array $posted, array $expected) {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $plugins = Craft::$app->getPlugins();
+    $projectConfig = Craft::$app->getProjectConfig();
+    $path = 'plugins.abandoned-cart.settings';
+    $originalConfig = $projectConfig->get($path);
+    $pluginInfo = new ReflectionProperty(Plugins::class, '_storedPluginInfo');
+    $originalInfo = $pluginInfo->getValue($plugins);
+
+    // What those versions store. It changes nothing on them.
+    $storeEverySetting = static function(PluginEvent $event) use ($projectConfig, $path): void {
+        $projectConfig->set($path, $event->plugin->getSettings()->toArray());
+    };
+
+    try {
+        // Craft reads the stored settings as it loads the plugin, and applies the config file's values over them.
+        $projectConfig->set($path, $stored);
+        $pluginInfo->setValue($plugins, ['abandoned-cart' => ['settings' => $stored] + $originalInfo['abandoned-cart']] + $originalInfo);
+        $settings->setAttributes(array_replace((new Settings())->getAttributes(), $stored, $configFile), false);
+        $plugins->on(Plugins::EVENT_AFTER_SAVE_PLUGIN_SETTINGS, $storeEverySetting);
+
+        $response = postSettingsForm($posted);
+
+        expect($response->getStatusCode())->toBe(200)
+            ->and($projectConfig->get($path))->toBe(ProjectConfigHelper::cleanupConfig($expected));
+    } finally {
+        $plugins->off(Plugins::EVENT_AFTER_SAVE_PLUGIN_SETTINGS, $storeEverySetting);
+        $pluginInfo->setValue($plugins, $originalInfo);
+
+        // The transaction is rolled back, but the project config Craft holds in memory isn't.
+        if ($originalConfig === null) {
+            $projectConfig->remove($path);
+        } else {
+            $projectConfig->set($path, $originalConfig);
+        }
+    }
+})->with([
+    // The last of these has no field on the page.
+    'nothing stored yet' => [
+        [],
+        ['deliveryPaused' => true, 'abandonedAfterMinutes' => 2, 'maxEnrollmentsPerRun' => 7],
+        ['blockedDomains' => 'example.com'],
+        ['blockedDomains' => ['example.com']],
+    ],
+    // Project config leaves out an empty list, so Blocked Domains isn't stored however often the page is saved.
+    'Blocked Domains empty in project config and set in the file' => [
+        ['pluginName' => 'Carts', 'deliveryPaused' => false, 'abandonedAfterMinutes' => 45],
+        ['blockedDomains' => ['example.com']],
+        ['pluginName' => 'Recovery'],
+        ['pluginName' => 'Recovery', 'deliveryPaused' => false, 'abandonedAfterMinutes' => 45],
+    ],
+    'Blocked Domains emptied, with a stored setting in the file' => [
+        ['deliveryPaused' => false, 'blockedDomains' => ['example.com']],
+        ['deliveryPaused' => true, 'abandonedAfterMinutes' => 2],
+        ['blockedDomains' => ''],
+        ['deliveryPaused' => false],
+    ],
+    // Nothing is posted when the file sets every field on the page. Every version of Craft then stores every setting.
+    'nothing stored or posted' => [
+        [],
+        ['deliveryPaused' => true],
+        [],
+        [],
+    ],
+]);

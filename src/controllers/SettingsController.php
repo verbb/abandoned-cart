@@ -6,6 +6,7 @@ use verbb\abandonedcart\helpers\Duration;
 
 use Craft;
 use craft\fields\Lightswitch;
+use craft\services\ProjectConfig;
 
 use yii\web\Response;
 
@@ -79,10 +80,17 @@ class SettingsController extends BaseAdminController
 
         $stored = Craft::$app->getPlugins()->getStoredPluginInfo('abandoned-cart')['settings'] ?? [];
         $attributes = array_intersect_key($settings->toArray(), array_flip(array_keys($posted)));
+        $newSettings = array_replace($stored, $attributes);
 
-        if (!Craft::$app->getPlugins()->savePluginSettings($plugin, array_replace($stored, $attributes))) {
+        if (!Craft::$app->getPlugins()->savePluginSettings($plugin, $newSettings)) {
             return $this->asModelFailure($settings, Craft::t('abandoned-cart', 'Couldn’t save settings.'), 'settings');
         }
+
+        // Craft before 5.8.22 stores every setting on the model, not only the ones it's given, and later versions do when
+        // they're given none. Take the others out again, as they can have the config file's values.
+        $path = ProjectConfig::PATH_PLUGINS . '.abandoned-cart.settings';
+        $projectConfig = Craft::$app->getProjectConfig();
+        $projectConfig->set($path, array_intersect_key($projectConfig->get($path) ?? [], $newSettings));
 
         return $this->asSuccess(Craft::t('abandoned-cart', 'Settings saved.'));
     }
