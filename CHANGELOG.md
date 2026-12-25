@@ -6,6 +6,8 @@
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
 
 ### Fixed
+- Fixed a cart deleted from Commerce’s Orders screen and restored before the next run having its remaining recovery emails moved later, with “Cart changed” in its history. A restored cart whose recovery had ended for another reason, such as being stopped by staff, or that was skipped, is now picked up again only once the customer changes it.
+- Fixed some skipped carts being skipped again on every run for up to a week, so one cart showed as many skipped carts on the Carts screen and in the Overview, and a cart in recovery logging “Cart changed” when it hadn’t. It could happen to any cart with an address.
 - Fixed a cart’s remaining emails moving an hour too early or too late, when the cart changed or an email was sent with Send Now and the move crossed a daylight saving change.
 - Fixed saving a sequence’s page clearing the settings of a custom audience, such as those a preset gave it. A sequence that has already lost its settings needs them set again, for example by creating a new sequence from the preset.
 - Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.

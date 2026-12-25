@@ -1816,6 +1816,197 @@ function restoreTrashedCart(craft\commerce\elements\Order $order): void
     Craft::$app->getElements()->restoreElement(craft\commerce\elements\Order::find()->id($order->id)->status(null)->trashed(true)->one());
 }
 
+it('doesn’t move a cart’s emails later when it’s trashed and restored before the next run', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('restored.before.run@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.before.run@example.test');
+    $before = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $due = fn(Recovery $recovery): array => array_map(fn(Attempt $attempt) => $attempt->dueAt->format(DATE_ATOM), $recovery->getAttempts());
+
+    // Staff delete the cart from Commerce's Orders screen by mistake and restore it straight away.
+    Craft::$app->getElements()->deleteElement($order);
+    restoreTrashedCart($order);
+    $summary = engine()->run();
+    $after = engine()->getRecoveryById($before->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($before->id), 'type');
+
+    expect($summary)->toMatchArray(['ended' => 0, 'enrolled' => 0, 'sent' => 0])
+        ->and($after->status)->toBe(Recovery::STATUS_ACTIVE)
+        ->and($after->abandonedAt->format(DATE_ATOM))->toBe($before->abandonedAt->format(DATE_ATOM))
+        ->and($due($after))->toBe($due($before))
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
+it('keeps one recovery for a cart trashed and restored before the next run, once it’s been idle for Abandoned After again', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('restored.idle.again@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.idle.again@example.test');
+    $before = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $due = fn(Recovery $recovery): array => array_map(fn(Attempt $attempt) => $attempt->dueAt->format(DATE_ATOM), $recovery->getAttempts());
+
+    Craft::$app->getElements()->deleteElement($order);
+    restoreTrashedCart($order);
+
+    // The next run comes an hour after the restore, when the restored cart looks idle for Abandoned After.
+    $summary = engine()->run(new DateTime('+61 minutes'));
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($summary)->toMatchArray(['enrolled' => 0, 'skipped' => 0, 'sent' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->id)->toBe($before->id)
+        ->and($recoveries[0]->status)->toBe(Recovery::STATUS_ACTIVE)
+        ->and($recoveries[0]->abandonedAt->format(DATE_ATOM))->toBe($before->abandonedAt->format(DATE_ATOM))
+        ->and($due($recoveries[0]))->toBe($due($before));
+});
+
+it('doesn’t send a stopped cart’s emails again when it’s trashed and restored', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $order = $this->createCart('restored.stopped@example.test', idleMinutes: 30 * 60);
+    // Email 1 goes out 90 minutes after the cart was abandoned, then staff stop the cart's emails.
+    engine()->run(new DateTime('-1710 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('restored.stopped@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+
+    Craft::$app->getElements()->deleteElement($order);
+    restoreTrashedCart($order);
+
+    // An hour after the restore, email 2 of the original schedule is overdue.
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($later)->toMatchArray(['enrolled' => 0, 'sent' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->endReason)->toBe(Recovery::END_STOPPED);
+});
+
+it('doesn’t enrol a stopped cart again when Commerce updates only the order’s own row', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $order = $this->createCart('order.row.only@example.test', idleMinutes: 30 * 60);
+    engine()->run(new DateTime('-1710 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('order.row.only@example.test');
+    engine()->endRecovery(engine()->getRecoveriesByCustomerId($customer->id)[0], Recovery::END_STOPPED);
+
+    // Such as deleting a payment currency, which stamps the order's own `dateUpdated` but not the element's.
+    craft\helpers\Db::update('{{%commerce_orders}}', ['paymentCurrency' => $order->paymentCurrency], ['id' => $order->id]);
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $recoveries = engine()->getRecoveriesByCustomerId($customer->id);
+
+    expect($later)->toMatchArray(['enrolled' => 0, 'sent' => 0])
+        ->and($recoveries)->toHaveCount(1)
+        ->and($recoveries[0]->endReason)->toBe(Recovery::END_STOPPED);
+});
+
+it('doesn’t move a cart’s emails later when Commerce updates only the order’s own row', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = $this->createCart('order.row.active@example.test', idleMinutes: 90);
+    engine()->run();
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('order.row.active@example.test');
+    $before = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $due = fn(Recovery $recovery): array => array_map(fn(Attempt $attempt) => $attempt->dueAt->format(DATE_ATOM), $recovery->getAttempts());
+
+    // As in the test above, the order's own `dateUpdated` moves and the element's doesn't.
+    craft\helpers\Db::update('{{%commerce_orders}}', ['paymentCurrency' => $order->paymentCurrency], ['id' => $order->id]);
+    engine()->rescheduleChangedCarts();
+    $after = engine()->getRecoveryById($before->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($before->id), 'type');
+
+    expect($after->abandonedAt->format(DATE_ATOM))->toBe($before->abandonedAt->format(DATE_ATOM))
+        ->and($due($after))->toBe($due($before))
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
+it('doesn’t skip a cart again when it’s trashed and restored', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customers->changeStatus($customers->getOrCreateCustomer('restored.skipped@example.test'), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+    $order = $this->createCart('restored.skipped@example.test', idleMinutes: 90);
+    $first = engine()->run();
+
+    Craft::$app->getElements()->deleteElement($order);
+    restoreTrashedCart($order);
+    $later = engine()->run(new DateTime('+61 minutes'));
+    $reasons = (new craft\db\Query())->select(['reason'])->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $order->id])->column();
+
+    expect($first)->toMatchArray(['skipped' => 1])
+        ->and($later)->toMatchArray(['enrolled' => 0, 'skipped' => 0])
+        ->and($reasons)->toBe([SkippedCart::REASON_DO_NOT_EMAIL]);
+});
+
+/**
+ * Gives a cart a shipping and billing address and saves it, with each address save slow enough that the element's
+ * `dateUpdated`, which Craft moves when it saves the order's addresses, ends up later than the order's own.
+ */
+function saveCartWithSlowAddresses(craft\commerce\elements\Order $order): craft\commerce\elements\Order
+{
+    if (!method_exists(craft\services\Elements::class, 'touchOwners')) {
+        test()->markTestSkipped('This Craft version doesn’t move an order’s element date when its addresses are saved.');
+    }
+
+    $address = ['countryCode' => 'US', 'addressLine1' => '1 Main St', 'locality' => 'Springfield', 'administrativeArea' => 'IL', 'postalCode' => '62701'];
+    $order = craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+    $order->setShippingAddress($address);
+    $order->setBillingAddress($address);
+    $slow = static fn() => usleep(600000);
+    yii\base\Event::on(craft\elements\Address::class, craft\base\Element::EVENT_BEFORE_SAVE, $slow);
+
+    try {
+        Craft::$app->getElements()->saveElement($order, false);
+    } finally {
+        yii\base\Event::off(craft\elements\Address::class, craft\base\Element::EVENT_BEFORE_SAVE, $slow);
+    }
+
+    return craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
+}
+
+/**
+ * The element's and the order's own `dateUpdated` for a cart.
+ */
+function cartDates(craft\commerce\elements\Order $order): array
+{
+    return (new craft\db\Query())
+        ->select(['element' => 'e.dateUpdated', 'order' => 'o.dateUpdated'])
+        ->from(['e' => '{{%elements}}'])
+        ->innerJoin(['o' => '{{%commerce_orders}}'], '[[o.id]] = [[e.id]]')
+        ->where(['e.id' => $order->id])
+        ->one();
+}
+
+it('skips a cart once when saving its addresses left its element a second later than the order', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $customers->changeStatus($customers->getOrCreateCustomer('slow.address.skipped@example.test'), Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF);
+    $order = saveCartWithSlowAddresses($this->createCart('slow.address.skipped@example.test'));
+    $dates = cartDates($order);
+
+    $runs = array_map(fn(string $at) => engine()->run(new DateTime($at))['skipped'], ['+61 minutes', '+66 minutes', '+71 minutes']);
+    $rows = (int)(new craft\db\Query())->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $order->id])->count();
+
+    expect($dates['element'] > $dates['order'])->toBeTrue()
+        ->and($runs)->toBe([1, 0, 0])
+        ->and($rows)->toBe(1);
+});
+
+it('doesn’t move a cart’s emails later when saving its addresses left its element a second later than the order', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $order = saveCartWithSlowAddresses($this->createCart('slow.address.enrolled@example.test'));
+    $dates = cartDates($order);
+    engine()->run(new DateTime('+61 minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('slow.address.enrolled@example.test');
+    $before = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    $due = fn(Recovery $recovery): array => array_map(fn(Attempt $attempt) => $attempt->dueAt->format(DATE_ATOM), $recovery->getAttempts());
+
+    engine()->run(new DateTime('+66 minutes'));
+    $after = engine()->getRecoveryById($before->id);
+    $types = array_column(AbandonedCart::$plugin->getActivities()->getActivitiesByRecoveryId($before->id), 'type');
+
+    expect($dates['element'] > $dates['order'])->toBeTrue()
+        ->and($after->abandonedAt->format(DATE_ATOM))->toBe($before->abandonedAt->format(DATE_ATOM))
+        ->and($due($after))->toBe($due($before))
+        ->and($types)->not->toContain(verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED);
+});
+
 it('doesn’t send its emails again when a cart is restored from the trash after its recovery ended', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
     $order = $this->createCart('restored.after.ended@example.test', idleMinutes: 30 * 60);

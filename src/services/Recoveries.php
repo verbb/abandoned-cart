@@ -301,19 +301,14 @@ class Recoveries extends Component
             $earliest = max($earliest, min($starts));
         }
 
+        // A record covers its cart until the customer changes it. That moves both the element's `dateUpdated` and the
+        // order's own, which `abandonedAt` comes from, but each can also move without the customer, so either one
+        // covering the cart is enough. Trashing a cart, restoring it, and saving its addresses (which can leave the
+        // element a second later than the order) only move the element's. Commerce can update the order's row on its own.
         $handled = static fn(string $table): Query => (new Query())
             ->from(['h' => $table])
             ->where('[[h.orderId]] = [[elements.id]]')
-            ->andWhere('[[h.abandonedAt]] >= [[elements.dateUpdated]]');
-
-        // Restoring a cart from the trash isn't the customer leaving it again, so a recovery that ended because the
-        // cart was deleted still covers it until the customer changes it. A restore only moves the element's
-        // `dateUpdated`, while the order's own `dateUpdated` moves when the cart is saved.
-        $deleted = (new Query())
-            ->from(['h' => Table::RECOVERIES])
-            ->where('[[h.orderId]] = [[elements.id]]')
-            ->andWhere(['h.endReason' => Recovery::END_ORDER_REMOVED])
-            ->andWhere('[[h.abandonedAt]] >= [[commerce_orders.dateUpdated]]');
+            ->andWhere(['or', '[[h.abandonedAt]] >= [[elements.dateUpdated]]', '[[h.abandonedAt]] >= [[commerce_orders.dateUpdated]]']);
 
         $query = Order::find()
             ->isCompleted(false)
@@ -326,7 +321,6 @@ class Recoveries extends Component
             ->dateUpdated(['and', '<= ' . $latest->format(DATE_ATOM), '>= ' . $earliest->format(DATE_ATOM)])
             ->andWhere(['not exists', $handled(Table::RECOVERIES)])
             ->andWhere(['not exists', $handled(Table::SKIPPED_CARTS)])
-            ->andWhere(['not exists', $deleted])
             ->orderBy(['elements.dateUpdated' => SORT_ASC, 'elements.id' => SORT_ASC])
             ->limit(AbandonedCart::$plugin->getSettings()->maxEnrollmentsPerRun)
             ->status(null);
@@ -696,12 +690,15 @@ class Recoveries extends Component
     public function rescheduleChangedCarts(): void
     {
         $rows = (new Query())
-            ->select(['r.id', 'r.orderId', 'r.abandonedAt', 'elements.dateUpdated', 'o.total'])
+            ->select(['r.id', 'r.orderId', 'r.abandonedAt', 'o.dateUpdated', 'o.total'])
             ->from(['r' => Table::RECOVERIES])
             ->innerJoin(['elements' => '{{%elements}}'], '[[elements.id]] = [[r.orderId]]')
             ->innerJoin(['o' => '{{%commerce_orders}}'], '[[o.id]] = [[r.orderId]]')
-            // Trashing a cart also moves its `dateUpdated`, but that's staff deleting it, not the customer changing it.
+            // Only a change that moves both dates is the customer's, as in `discover()`. Trashing a cart, restoring it
+            // and saving its addresses only move the element's, and Commerce can update the order's row on its own. A
+            // trashed cart's recovery ends in the sweep instead.
             ->where(['r.status' => Recovery::STATUS_ACTIVE, 'o.isCompleted' => false, 'elements.dateDeleted' => null])
+            ->andWhere('[[o.dateUpdated]] > [[r.abandonedAt]]')
             ->andWhere('[[elements.dateUpdated]] > [[r.abandonedAt]]')
             ->limit(500)
             ->all();
