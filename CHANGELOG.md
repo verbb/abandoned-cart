@@ -46,6 +46,7 @@
 - Fixed a skipped cart’s page saying the consent field wasn’t switched on for the order, when the field is on the customer’s account.
 - Fixed the Sequences list showing “No carts yet” for a sequence that has had carts, but none in the last 30 days.
 - Fixed a sequence’s Emails Sent and Click Rate on the Overview leaving out emails that have since been deleted from the sequence.
+- Fixed the Table view of the Overview’s Recovered Revenue chart showing the current period’s dates beside the previous period’s revenue. The chart’s tooltip now shows the previous day’s date too.
 - Fixed searches on the Carts screen getting slower as cart history built up.
 - Fixed customers without carts being listed first on PostgreSQL when sorting Customers by Last Abandoned, newest first, and carts without an email address when sorting Carts by Customer, Z to A.
 - Fixed Custom Rules not offering the order’s custom fields on Commerce versions before 5.1.1. On those versions, multi-site stores are no longer offered Craft’s Site, Site Group and Language rules, which matched either every cart or none. A sequence that has one saved now matches no carts until you choose another audience for it. Use Commerce’s Order Site rule or the sequence’s Sites setting instead.

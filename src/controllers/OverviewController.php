@@ -68,7 +68,9 @@ class OverviewController extends BaseCpController
         $current = $reports->getSummary($start, $end);
         $previous = $reports->getSummary($previousStart, $start);
         $currentDays = $reports->getDailyRevenue($start, $end);
-        $previousDays = array_values($reports->getDailyRevenue($previousStart, $start));
+        // The chart pairs the two periods' days by position. Where clocks change at midnight, the previous period can also
+        // include the current one's first day, so that one is left off.
+        $previousDays = array_slice($reports->getDailyRevenue($previousStart, $start), 0, count($currentDays));
         $reasons = $reports->getOutcomeReasons($start, $end);
         $allSequences = $sequences->getAllSequences();
         $sequenceStats = $reports->getSequenceStats($start);
@@ -98,7 +100,7 @@ class OverviewController extends BaseCpController
                 'currentLabel' => Craft::t('abandoned-cart', 'Last {count} days', ['count' => $days]),
                 'comparisonLabel' => Craft::t('abandoned-cart', 'Previous {count} days', ['count' => $days]),
                 'rows' => array_map(null, array_keys($currentDays), array_values($currentDays)),
-                'comparisonRows' => array_map(static fn(string $date, int $index) => [$date, $previousDays[$index] ?? null], array_keys($currentDays), array_keys(array_keys($currentDays))),
+                'comparisonRows' => array_map(null, array_keys($previousDays), array_values($previousDays)),
             ],
             'funnelData' => [
                 'cols' => [['id' => 'stage', 'label' => Craft::t('abandoned-cart', 'Stage'), 'type' => 'category'], ['id' => 'carts', 'label' => Craft::t('abandoned-cart', 'Carts'), 'type' => 'number']],
