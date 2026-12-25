@@ -1176,7 +1176,8 @@ it('doesn’t move later emails back when a recovery link applies a discount cod
 
 it('keeps a recovery’s cart value up to date when the customer changes the cart', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
-    $order = $this->createCart('growing.cart@example.test', $this->createVariant(80), idleMinutes: 90);
+    $first = $this->createVariant(80);
+    $order = $this->createCart('growing.cart@example.test', $first, idleMinutes: 90);
     engine()->run();
     $recovery = engine()->getRecoveriesByCustomerId(AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('growing.cart@example.test')->id)[0];
     $load = fn() => craft\commerce\elements\Order::find()->id($order->id)->status(null)->one();
@@ -1198,7 +1199,7 @@ it('keeps a recovery’s cart value up to date when the customer changes the car
 
     // Then removes the first one again.
     $shrunk = $load();
-    $shrunk->removeLineItem(array_values(array_filter($shrunk->getLineItems(), fn($lineItem) => $lineItem->purchasableId === $order->getLineItems()[0]->purchasableId))[0]);
+    $shrunk->removeLineItem(array_values(array_filter($shrunk->getLineItems(), fn($lineItem) => $lineItem->purchasableId === $first->id))[0]);
     Craft::$app->getElements()->saveElement($shrunk, false);
     engine()->rescheduleChangedCarts();
 
