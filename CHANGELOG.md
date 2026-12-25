@@ -24,6 +24,8 @@
 - Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.
 - Fixed sequence presets dropping the decimal part of an email’s delay, so 0.5 days was saved as “Straight away” and 1.5 hours as 1 hour.
 - Fixed a discount code typed into an email’s **Discount Code** field not being saved, and a deleted one being kept, when **Save** or **Add Email** was clicked straight after typing.
+- Fixed the default sequence ignoring a store’s own Three Reminders preset, and the email templates it uses, when deploying project config installs the plugin.
+- Fixed installing the plugin with `craft plugin/install` or from the control panel removing a store’s email templates from project config, and replacing its sequence presets with the built-in ones, when the project config files already had them.
 - Fixed saving General Settings on Craft versions before 5.8.22 still copying settings from `config/abandoned-cart.php` into project config when they weren’t stored there yet, so pausing sending on a development site could also pause it on the live site. Values that were already copied stay, so check `plugins.abandoned-cart.settings` in project config for any that were only meant for one environment.
 - Fixed an error when deploying project config changes where one email template takes over a handle that another one gives up.
 - Fixed a customer being unsubscribed without confirming, when another form in the Page Template’s layout, such as a login form, failed on the unsubscribe page.

@@ -5,6 +5,7 @@ use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\models\EmailTemplate;
 use verbb\abandonedcart\services\EmailTemplates;
+use verbb\abandonedcart\services\Presets;
 
 use Craft;
 use craft\db\Migration;
@@ -342,6 +343,8 @@ class Install extends Migration
 
     public function insertDefaultData(): void
     {
+        $this->_applyIncomingConfig();
+
         $projectConfig = Craft::$app->getProjectConfig();
         $emailTemplates = AbandonedCart::$plugin->getEmailTemplates();
 
@@ -376,6 +379,31 @@ class Install extends Migration
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Craft only applies incoming project config once the plugin is installed. The default sequence is made during the
+     * install, so the store's own Three Reminders preset, and the email templates it uses, are applied ahead of that.
+     */
+    private function _applyIncomingConfig(): void
+    {
+        $projectConfig = Craft::$app->getProjectConfig();
+        $forceUpdate = $projectConfig->forceUpdate;
+
+        // When an install fails, Craft can keep these config changes but not the template rows. Forcing the update adds
+        // the rows again on the next try, where the config would otherwise look unchanged.
+        $projectConfig->forceUpdate = true;
+
+        try {
+            foreach ([EmailTemplates::CONFIG_KEY, Presets::CONFIG_KEY] as $configKey) {
+                // Applied by UID, so each one reaches its handler.
+                foreach (array_keys((array)$projectConfig->get($configKey, true)) as $uid) {
+                    $projectConfig->processConfigChanges($configKey . '.' . $uid, true);
+                }
+            }
+        } finally {
+            $projectConfig->forceUpdate = $forceUpdate;
+        }
+    }
 
     private static function _tables(): array
     {

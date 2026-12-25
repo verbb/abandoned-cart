@@ -6,7 +6,6 @@ use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\helpers\Duration;
 use verbb\abandonedcart\models\Attempt;
 use verbb\abandonedcart\models\Recovery;
-use verbb\abandonedcart\services\Presets;
 use verbb\abandonedcart\services\State;
 
 use Craft;
@@ -203,6 +202,8 @@ class OverviewController extends BaseCpController
 
         $changed = static fn($model): bool => $model->dateCreated && $model->dateUpdated && $model->dateUpdated->getTimestamp() - $model->dateCreated->getTimestamp() > 60;
 
+        // Adding or deleting an email changes the sequence's date too. The number of emails can't show it, because the install
+        // may have used the store's own Three Reminders preset, with any number of them.
         if ($changed($fallback)) {
             return true;
         }
@@ -213,8 +214,7 @@ class OverviewController extends BaseCpController
             }
         }
 
-        // Adding or removing an email also counts.
-        return count($fallback->getEmails()) !== count(AbandonedCart::$plugin->getPresets()->getBuiltInPresetByHandle(Presets::PRESET_THREE_REMINDERS)?->emails ?? []);
+        return false;
     }
 
     /**

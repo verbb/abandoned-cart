@@ -4,6 +4,8 @@ namespace verbb\abandonedcart\services;
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\db\Table;
 use verbb\abandonedcart\events\SequenceEvent;
+use verbb\abandonedcart\models\Email;
+use verbb\abandonedcart\models\Preset;
 use verbb\abandonedcart\models\Sequence;
 use verbb\abandonedcart\records\Sequence as SequenceRecord;
 use verbb\abandonedcart\records\SequenceVersion as SequenceVersionRecord;
@@ -209,19 +211,36 @@ class Sequences extends Component
         }
 
         $presets = AbandonedCart::$plugin->getPresets();
-        $preset = $presets->getPresetByHandle(Presets::PRESET_THREE_REMINDERS) ?? $presets->getBuiltInPresetByHandle(Presets::PRESET_THREE_REMINDERS);
-
-        if (!$preset) {
-            throw new RuntimeException('The Three Reminders preset is needed to create the default sequence.');
-        }
-
-        $sequence = $presets->createSequenceFromPreset($preset, [
+        $preset = $presets->getPresetByHandle(Presets::PRESET_THREE_REMINDERS);
+        $config = [
             'name' => Craft::t('abandoned-cart', 'All Other Carts'),
             'handle' => 'everyoneElse',
             'isFallback' => true,
             'audienceType' => Sequence::AUDIENCE_ALL,
             'audienceSettings' => [],
-        ]);
+        ];
+
+        // A deployed preset may have been saved before 5.2.0, which didn't check that its copy fits an email, or edited by
+        // hand. The plugin still has to install, so a preset that can't make a sequence is passed over.
+        if ($preset) {
+            $check = new Preset(['emails' => array_slice($preset->emails, 0, Email::MAX_PER_SEQUENCE)]);
+            $check->validateEmails('emails');
+            $sequence = new Sequence(array_merge($preset->overrides, $config));
+            $sequence->validate();
+
+            if ($errors = [...$check->getErrorSummary(true), ...$sequence->getErrorSummary(true)]) {
+                AbandonedCart::error('The default sequence uses the built-in Three Reminders, because the store’s preset can’t make one: ' . implode(' ', $errors));
+                $preset = null;
+            }
+        }
+
+        $preset ??= $presets->getBuiltInPresetByHandle(Presets::PRESET_THREE_REMINDERS);
+
+        if (!$preset) {
+            throw new RuntimeException('The Three Reminders preset is needed to create the default sequence.');
+        }
+
+        $sequence = $presets->createSequenceFromPreset($preset, $config);
 
         if (!$sequence->id) {
             throw new RuntimeException('Unable to create the default sequence: ' . implode(' ', $sequence->getFirstErrors()));
