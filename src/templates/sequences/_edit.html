@@ -65,6 +65,20 @@
                 {% endfor %}
             </div>
 
+            {# An audience a plugin or module no longer registers has no card, and the sequence can't be saved with it, so say why. Choosing a card hides this. #}
+            {% if audiences[sequence.audienceType] is not defined %}
+                <div class="ac-audience-detail" data-ac-audience-detail="{{ sequence.audienceType }}">
+                    <p class="warning has-icon">
+                        <span class="icon" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                        <span>
+                            {{ 'This sequence’s audience, “{audience}”, is no longer available. The plugin or module that added it may have been turned off or removed, and without it this sequence matches no new carts.' | t('abandoned-cart', { audience: sequence.audienceType }) }}
+                            {% if canManage %}{{ 'Choose another audience to save any changes, including switching the sequence off.' | t('abandoned-cart') }}{% endif %}
+                        </span>
+                    </p>
+                </div>
+            {% endif %}
+
             <div class="ac-audience-detail" data-ac-audience-detail="all"{% if sequence.audienceType != 'all' %} hidden{% endif %}>
                 <p class="light">{{ 'No rules. Every cart can get this sequence, so carts it takes never reach sequences further down.' | t('abandoned-cart') }}</p>
             </div>
