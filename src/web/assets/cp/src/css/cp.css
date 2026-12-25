@@ -274,6 +274,11 @@
     font-size: 13px;
 }
 
+/* While a card is creating its sequence, no card can start another one. */
+.ac-presets[aria-busy="true"] .ac-preset__button {
+    cursor: progress;
+}
+
 /* Sequence editor */
 .ac-audiences {
     display: grid;

@@ -1,7 +1,7 @@
 import '../css/cp.css';
 import './safeCustomElementDefine.js';
 import { registerPluginKit } from './pluginKit.js';
-import { mountSequenceList } from './sequences.js';
+import { mountPresetPicker, mountSequenceList } from './sequences.js';
 import { mountSequenceEditor } from './sequenceEditor.js';
 import { mountDataTables } from './dataTables.js';
 import { mountPresetEditor } from './presets.js';
@@ -36,6 +36,7 @@ function mountRowToggles(): void {
 function mount(): void {
     mountRowToggles();
     mountSequenceList();
+    mountPresetPicker();
     mountSequenceEditor();
     mountDataTables();
     mountPresetEditor();
