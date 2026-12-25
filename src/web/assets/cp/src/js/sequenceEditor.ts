@@ -60,6 +60,19 @@ function cartPicker(picker: PkCombobox): PkCombobox {
     return picker;
 }
 
+/**
+ * Stops the combobox showing the last listed option's label for a value that isn't in its list, or one emptied from here.
+ * Going back into the box and leaving it would then make that old label the value again. Listing the new value would fix
+ * the label too, but what's typed is matched to the list in any letter case, so its spelling couldn't be changed after.
+ *
+ * This is a workaround, because Plugin Kit's combobox keeps the label in a private field. The square brackets let us reach
+ * it, and the type check fails if it's renamed. Remove this once the combobox forgets the label itself.
+ */
+function forgetLastLabel(picker: PkCombobox): void {
+    picker['selectedOptionMeta'] = null;
+    picker.requestUpdate();
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag);
 
@@ -268,7 +281,10 @@ class EmailPanel {
         }
 
         picker.value = current;
-        picker.addEventListener('pk-change', () => this.schedulePreview());
+        picker.addEventListener('pk-change', () => {
+            forgetLastLabel(picker);
+            this.schedulePreview();
+        });
         this.discountPicker = picker;
 
         return field(
@@ -383,7 +399,10 @@ class EmailPanel {
             const input = this.form.elements.namedItem(name) as HTMLInputElement | null;
             if (input) input.value = String(preset[name] ?? '');
         }
-        if (this.discountPicker) this.discountPicker.value = String(preset.discountCode ?? '');
+        if (this.discountPicker) {
+            this.discountPicker.value = String(preset.discountCode ?? '');
+            forgetLastLabel(this.discountPicker);
+        }
         this.schedulePreview(0);
     }
 

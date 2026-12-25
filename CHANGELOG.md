@@ -28,6 +28,7 @@
 - Fixed saving a sequence’s page clearing the settings of a custom audience, such as those a preset gave it. A sequence that has already lost its settings needs them set again, for example by creating a new sequence from the preset.
 - Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.
 - Fixed sequence presets dropping the decimal part of an email’s delay, so 0.5 days was saved as “Straight away” and 1.5 hours as 1 hour.
+- Fixed the email editor’s **Discount Code** field still showing the old code after typing one that isn’t listed, or after using **Start From**, so an email could be saved with the old code, or with none.
 - Fixed a discount code typed into an email’s **Discount Code** field not being saved, and a deleted one being kept, when **Save** or **Add Email** was clicked straight after typing.
 - Fixed the default sequence ignoring a store’s own Three Reminders preset, and the email templates it uses, when deploying project config installs the plugin.
 - Fixed installing the plugin with `craft plugin/install` or from the control panel removing a store’s email templates from project config, and replacing its sequence presets with the built-in ones, when the project config files already had them.
