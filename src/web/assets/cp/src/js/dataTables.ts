@@ -217,6 +217,12 @@ function mount(container: HTMLElement): void {
                 const response = await Craft.sendActionRequest<{sourceCounts: Record<string, string>}>('POST', 'abandoned-cart/customers/do-not-email', { data: { ids } });
                 updateCustomerCounts(response.data.sourceCounts);
                 Craft.cp.displaySuccess(response.data.message);
+
+                // `refresh()` keeps the selection, so customers this view no longer lists would stay selected and be
+                // counted by the next confirmation. Add to Do Not Email has nothing more to do for the customers just
+                // sent, so deselect them all, rather than keeping the ones still listed as Craft does. Anyone ticked
+                // while the request was running stays selected.
+                table.selectedKeys = (table.selectedKeys ?? []).filter((key) => !ids.includes(key));
                 await table.refresh();
             } catch (error) {
                 Craft.cp.displayError(errorMessage(error));
