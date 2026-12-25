@@ -79,6 +79,30 @@ it('accepts the internationalised addresses Craft accepts, in Unicode or punycod
         ->and(Customer::isValidEmail('kunde@'))->toBeFalse();
 });
 
+it('never has Craft convert an address with nothing on one side of the @, which versions before 5.8.21 can’t do', function(string $email) {
+    // Craft would convert the other side, so an address that comes back in punycode was never passed to it. On older
+    // versions passing it gives an error on PHP 8.4 and later.
+    expect(Customer::normalizeEmail($email))->toBe($email)
+        ->and(Customer::isValidEmail($email))->toBeFalse();
+})->with(['@xn--mnchen-3ya.de', 'xn--jrg-sna@', '@', '']);
+
+it('matches a blocked domain in any form it can be entered in', function() {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $settings->blockedDomains = [' Supplier.TEST ', '@supplier.test', '@ shop.supplier.test', 'xn--mnchen-3ya.de', 'München.de', '@mail.XN--MNCHEN-3YA.de', '', ' @ '];
+    $blocked = $settings->getBlockedDomains();
+    $isBlocked = static fn(string $email): bool => in_array((new Customer(['email' => $email]))->getDomain(), $blocked, true);
+
+    expect($blocked)->toBe(['supplier.test', 'shop.supplier.test', 'münchen.de', 'mail.münchen.de'])
+        ->and($isBlocked('Jo@SUPPLIER.test'))->toBeTrue()
+        ->and($isBlocked('kunde@münchen.de'))->toBeTrue()
+        ->and($isBlocked('Kunde@XN--mnchen-3ya.de'))->toBeTrue()
+        ->and($isBlocked('kunde@mail.xn--mnchen-3ya.de'))->toBeTrue()
+        // Only the domain itself is blocked, not its subdomains.
+        ->and($isBlocked('jo@old.supplier.test'))->toBeFalse()
+        ->and($isBlocked('jo@example.test'))->toBeFalse()
+        ->and($isBlocked(''))->toBeFalse();
+});
+
 it('keeps finding a customer stored in punycode form, and saves them without a clash', function() {
     $customers = AbandonedCart::$plugin->getCustomers();
     // Before internationalised addresses were accepted, staff could only add the punycode form to Do Not Email.

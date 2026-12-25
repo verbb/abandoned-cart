@@ -83,11 +83,12 @@ class Settings extends Model
     public function getBlockedDomains(): array
     {
         // Normalised as a customer's email is, so a domain entered in Unicode or punycode (`xn--`) form, in any case,
-        // matches the customer's domain.
+        // matches the customer's domain. The `a` makes it a whole address, because one with nothing before the `@`
+        // isn't converted.
         $domains = array_map(static function(string $domain): string {
-            $email = Customer::normalizeEmail('@' . trim(ltrim(trim($domain), '@')));
+            $email = Customer::normalizeEmail('a@' . trim(ltrim(trim($domain), '@')));
 
-            return substr($email, 1);
+            return substr($email, 2);
         }, $this->blockedDomains);
 
         return array_values(array_unique(array_filter($domains)));

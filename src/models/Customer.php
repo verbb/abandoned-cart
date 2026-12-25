@@ -53,7 +53,15 @@ class Customer extends Model
      */
     public static function normalizeEmail(string $email): string
     {
-        return mb_strtolower(StringHelper::idnToUtf8Email(trim($email)));
+        $email = trim($email);
+
+        // Craft before 5.8.21 can't convert an address with nothing on one side of the `@`, or a blank one. PHP 8.4 and
+        // later throw an error for the empty part. It's never a valid address, so it's left for validation to refuse.
+        if (!in_array('', explode('@', $email, 2), true)) {
+            $email = StringHelper::idnToUtf8Email($email);
+        }
+
+        return mb_strtolower($email);
     }
 
     /**
