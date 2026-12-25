@@ -382,14 +382,11 @@ class Reports extends Component
 
             // The page can only hold rows within the first `offset + pageSize` of each part in the same order.
             $part
-                ->orderBy([
-                    match ($sort) {
-                        'cartTotal' => "{$alias}.cartTotal",
-                        'customer' => $partEmails[$key],
-                        default => "{$alias}.abandonedAt",
-                    } => $sortDirection,
-                    "{$alias}.id" => SORT_DESC,
-                ])
+                ->orderBy(match ($sort) {
+                    'cartTotal' => ["{$alias}.cartTotal" => $sortDirection],
+                    'customer' => [$this->_orderEmptyLowest($partEmails[$key], $sortDirection)],
+                    default => ["{$alias}.abandonedAt" => $sortDirection],
+                } + ["{$alias}.id" => SORT_DESC])
                 ->limit($limit);
         }
 
@@ -403,17 +400,17 @@ class Reports extends Component
             $union->union($part, true);
         }
 
-        $sortColumn = match ($sort) {
-            'cartTotal' => 'u.cartTotal',
-            'customer' => $email,
-            default => 'u.abandonedAt',
+        $order = match ($sort) {
+            'cartTotal' => ['u.cartTotal' => $sortDirection],
+            'customer' => [$this->_orderEmptyLowest($email, $sortDirection)],
+            default => ['u.abandonedAt' => $sortDirection],
         };
         $rows = (new Query())
             ->select(['u.*', 'email' => new Expression($email), 'customerUserId' => 'c.userId'])
             ->from(['u' => $union])
             ->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[u.customerId]]')
             ->leftJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[u.orderId]] AND [[u.customerId]] IS NULL')
-            ->orderBy([$sortColumn => $sortDirection, 'u.id' => SORT_DESC])
+            ->orderBy($order + ['u.id' => SORT_DESC])
             ->offset($offset)
             ->limit($pageSize)
             ->all();
@@ -546,6 +543,7 @@ class Reports extends Component
             default => new Expression($cartsExpression),
         };
 
+        $sortDirection = $direction === 'asc' ? SORT_ASC : SORT_DESC;
         $offset = max(0, $page - 1) * $pageSize;
         $rows = (clone $query)
             ->select([
@@ -560,8 +558,8 @@ class Reports extends Component
                 'listTotal' => new Expression('COUNT(*) OVER()'),
             ])
             ->orderBy($sortColumn instanceof Expression
-                ? [new Expression($sortColumn->expression . ($direction === 'asc' ? ' ASC' : ' DESC')), 'c.id' => SORT_DESC]
-                : [$sortColumn => $direction === 'asc' ? SORT_ASC : SORT_DESC, 'c.id' => SORT_DESC])
+                ? [$this->_orderEmptyLowest($sortColumn->expression, $sortDirection), 'c.id' => SORT_DESC]
+                : [$sortColumn => $sortDirection, 'c.id' => SORT_DESC])
             ->offset($offset)
             ->limit($pageSize)
             ->all();
@@ -949,6 +947,22 @@ class Reports extends Component
     private function _caseInsensitiveLike(): string
     {
         return Craft::$app->getDb()->getIsPgsql() ? 'ilike' : 'like';
+    }
+
+    /**
+     * Sorts a list by an expression that some rows have no value for, such as a customer with no carts. Those rows come
+     * after the others when the highest comes first, and before them the other way round. MySQL does that by itself, but
+     * PostgreSQL does the opposite.
+     */
+    private function _orderEmptyLowest(string $expression, int $direction): Expression
+    {
+        $order = $direction === SORT_ASC ? 'ASC' : 'DESC';
+
+        if (Craft::$app->getDb()->getIsPgsql()) {
+            $order .= $direction === SORT_ASC ? ' NULLS FIRST' : ' NULLS LAST';
+        }
+
+        return new Expression("{$expression} {$order}");
     }
 
     private function _applyListFilters(Query $query, string $alias, array $filters): void

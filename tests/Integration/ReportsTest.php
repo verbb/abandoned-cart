@@ -343,17 +343,10 @@ function expectedCartList(string $status, string $search, string $sort, string $
         'customer' => static fn(array $row) => $row['email'],
         default => static fn(array $row) => $row['abandonedAt'],
     };
-    // MySQL sorts NULL first and PostgreSQL last, as the database does for the list.
-    $nullsLast = Craft::$app->getDb()->getIsPgsql();
 
-    usort($rows, static function(array $a, array $b) use ($key, $direction, $nullsLast): int {
-        [$x, $y] = [$key($a), $key($b)];
-        $order = match (true) {
-            $x === $y => 0,
-            $x === null => $nullsLast ? 1 : -1,
-            $y === null => $nullsLast ? -1 : 1,
-            default => $x <=> $y,
-        };
+    usort($rows, static function(array $a, array $b) use ($key, $direction): int {
+        // A cart without an email address sorts before every address, on each database.
+        $order = $key($a) <=> $key($b);
 
         return ($direction === 'asc' ? $order : -$order) ?: (int)$b['id'] <=> (int)$a['id'];
     });
