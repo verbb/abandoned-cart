@@ -238,10 +238,9 @@ class EmailPanel {
 
     /**
      * Commerce coupon codes to choose from, each with its discount's name. A code that isn't listed, such as one
-     * from another plugin, can still be typed. The hidden input carries the value into the form.
+     * from another plugin, can still be typed. `values()` reads the code from the picker itself.
      */
     private buildDiscountPicker(current: string): HTMLElement {
-        const hidden = el('input', { type: 'hidden', name: 'discountCode', value: current });
         const picker = document.createElement('pk-combobox') as PkCombobox;
         picker.allowCustomValue = true;
         picker.withClear = true;
@@ -269,17 +268,12 @@ class EmailPanel {
         }
 
         picker.value = current;
-        picker.addEventListener('pk-change', () => {
-            hidden.value = picker.value;
-            this.schedulePreview();
-        });
+        picker.addEventListener('pk-change', () => this.schedulePreview());
         this.discountPicker = picker;
-
-        const wrapper = el('div', {}, picker, hidden);
 
         return field(
             t('Discount Code'),
-            wrapper,
+            el('div', {}, picker),
             t('A Commerce coupon code to apply when the customer returns.'),
             t('Discounts work best in the last email, so customers who’d buy anyway don’t learn to wait for one.'),
         );
@@ -385,7 +379,7 @@ class EmailPanel {
     }
 
     private applyStart(preset: StartPreset): void {
-        for (const name of ['subject', 'previewText', 'heading', 'message', 'buttonLabel', 'discountCode'] as const) {
+        for (const name of ['subject', 'previewText', 'heading', 'message', 'buttonLabel'] as const) {
             const input = this.form.elements.namedItem(name) as HTMLInputElement | null;
             if (input) input.value = String(preset[name] ?? '');
         }
@@ -410,9 +404,13 @@ class EmailPanel {
             position: this.email.position,
             orderId: this.cartPicker?.value || null,
             delay: { value: data.get('delay[value]'), unit: data.get('delay[unit]') },
+            // Read from the picker, not copied over on `pk-change`. A click outside the open list (such as on Save)
+            // makes the typed code the picker's value straight away, but `pk-change` only follows once the list's
+            // closing animation ends, after the click has already saved.
+            discountCode: this.discountPicker?.value ?? '',
         };
 
-        for (const name of ['subject', 'previewText', 'heading', 'message', 'buttonLabel', 'discountCode', 'emailTemplateId']) {
+        for (const name of ['subject', 'previewText', 'heading', 'message', 'buttonLabel', 'emailTemplateId']) {
             values[name] = data.get(name) ?? '';
         }
 
