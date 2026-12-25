@@ -113,6 +113,142 @@ it('refuses a blank or zero recovery period, which would stop every cart being e
     expect((new Settings(['recoveryWindowMinutes' => 1]))->validate(['recoveryWindowMinutes']))->toBeTrue();
 });
 
+/**
+ * Whether a General Settings field is disabled. JavaScript draws Return Page and Page Template, from input settings that
+ * only include `disabled` when it's on.
+ */
+function generalSettingsFieldDisabled(string $html, string $js, string $setting): bool
+{
+    if (in_array($setting, ['returnUrl', 'customerPageTemplate'], true)) {
+        expect(preg_match('/"name":"settings\[' . $setting . '\]"[^}]*/', $js, $input))->toBe(1);
+
+        return str_contains($input[0], '"disabled":true');
+    }
+
+    if (str_ends_with($setting, 'Minutes')) {
+        return generalSettingsControlDisabled($html, "settings[$setting][value]") && generalSettingsControlDisabled($html, "settings[$setting][unit]");
+    }
+
+    return generalSettingsControlDisabled($html, "settings[$setting]");
+}
+
+it('never stores a setting that the config file sets to null for this environment', function(array $nulls, ?string $refused) {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $projectConfig = Craft::$app->getProjectConfig();
+    $path = 'plugins.abandoned-cart.settings';
+    $originalConfig = $projectConfig->get($path);
+    $pluginInfo = new ReflectionProperty(craft\services\Plugins::class, '_storedPluginInfo');
+    $originalInfo = $pluginInfo->getValue(Craft::$app->getPlugins());
+    $configFile = Craft::$app->getPath()->getConfigPath() . '/abandoned-cart.php';
+    $originalFile = file_exists($configFile) ? file_get_contents($configFile) : null;
+
+    $writeConfigFile = static function(string $contents) use ($configFile): void {
+        file_put_contents($configFile, $contents);
+
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($configFile, true);
+        }
+    };
+
+    // Every field on the page has a value that saving the null, or what it's converted to, would change.
+    $stored = [
+        'pluginName' => 'Carts',
+        'abandonedAfterMinutes' => 45,
+        'returnUrl' => 'stored/cart',
+        'recoveryWindowMinutes' => 4320,
+        'attributionWindowMinutes' => 1440,
+        'contactLimitMinutes' => 2880,
+        'consentFieldHandle' => 'marketingOptIn',
+        'returningCustomersOnly' => true,
+        'blockedDomains' => ['blocked.test'],
+        'customerPageTemplate' => '_layouts/site',
+        'deliveryPaused' => true,
+        'historyRetentionDays' => 90,
+    ];
+    $nulls = array_fill_keys($nulls, null);
+
+    try {
+        // One file for every environment. What it sets for the live site isn't set here.
+        $writeConfigFile("<?php\nreturn " . var_export([
+            '*' => [],
+            Craft::$app->getConfig()->env => $nulls,
+            'production' => ['pluginName' => 'Live', 'historyRetentionDays' => 60],
+        ], true) . ";\n");
+
+        // Craft reads the stored settings as it loads the plugin, and applies the config file's values over them.
+        $projectConfig->set($path, $stored);
+        $pluginInfo->setValue(Craft::$app->getPlugins(), ['abandoned-cart' => ['settings' => $stored] + $originalInfo['abandoned-cart']] + $originalInfo);
+        $settings->setAttributes(array_replace($stored, $nulls), false);
+
+        // Everything a page without disabled fields posts, with each null as the page shows it.
+        $response = postSettingsForm([
+            'pluginName' => 'Recovery',
+            'abandonedAfterMinutes' => ['value' => '30', 'unit' => 'minutes'],
+            'returnUrl' => '',
+            'recoveryWindowMinutes' => ['value' => '2', 'unit' => 'days'],
+            'attributionWindowMinutes' => ['value' => '0', 'unit' => 'hours'],
+            'contactLimitMinutes' => ['value' => '0', 'unit' => 'hours'],
+            'consentFieldHandle' => '',
+            'returningCustomersOnly' => '',
+            'blockedDomains' => '',
+            'customerPageTemplate' => '',
+            'deliveryPaused' => '',
+            'historyRetentionDays' => '210',
+        ]);
+        $saved = $projectConfig->get($path) ?? [];
+        $saved = array_map(static fn(string $setting): mixed => $saved[$setting] ?? null, array_combine(array_keys($stored), array_keys($stored)));
+
+        // Craft applies the file again on the next request.
+        $settings->setAttributes($nulls, false);
+        Craft::$app->getView()->startJsBuffer();
+        $html = renderGeneralSettingsPage();
+        $js = (string)Craft::$app->getView()->clearJsBuffer(false);
+
+        if ($refused === null) {
+            expect($response->getStatusCode())->toBe(200)
+                ->and($saved)->toBe(array_replace($stored, ['pluginName' => 'Recovery', 'abandonedAfterMinutes' => 30, 'recoveryWindowMinutes' => 2880, 'historyRetentionDays' => 210]));
+        } else {
+            // The value the plugin is running with isn't valid, so nothing saves until the file is corrected. The error is
+            // on the disabled field, beside the warning that names the file.
+            expect($response->getStatusCode())->toBe(400)
+                ->and(array_keys($response->data['errors']))->toBe([$refused])
+                ->and($saved)->toBe($stored)
+                ->and($html)->toContain('id="settings-' . $refused . '-errors"');
+        }
+
+        foreach (array_keys($stored) as $setting) {
+            $isInFile = array_key_exists($setting, $nulls);
+
+            expect([$setting, generalSettingsFieldDisabled($html, $js, $setting)])->toBe([$setting, $isInFile])
+                ->and([$setting, str_contains($html, "This is being overridden by the <code>$setting</code> setting")])->toBe([$setting, $isInFile]);
+        }
+    } finally {
+        if ($originalFile === null) {
+            @unlink($configFile);
+        } else {
+            $writeConfigFile($originalFile);
+        }
+
+        $pluginInfo->setValue(Craft::$app->getPlugins(), $originalInfo);
+
+        // The transaction is rolled back, but the project config Craft holds in memory isn't.
+        if ($originalConfig === null) {
+            $projectConfig->remove($path);
+        } else {
+            $projectConfig->set($path, $originalConfig);
+        }
+    }
+})->with([
+    'settings that can be blank, off or zero' => [
+        ['returnUrl', 'attributionWindowMinutes', 'contactLimitMinutes', 'consentFieldHandle', 'returningCustomersOnly', 'blockedDomains', 'customerPageTemplate', 'deliveryPaused'],
+        null,
+    ],
+    'Plugin Name, which is required' => [['pluginName'], 'pluginName'],
+    'Abandoned After, which can’t be zero' => [['abandonedAfterMinutes'], 'abandonedAfterMinutes'],
+    'Recovery Ends After, which can’t be zero' => [['recoveryWindowMinutes'], 'recoveryWindowMinutes'],
+    'Keep History For, which has a minimum' => [['historyRetentionDays'], 'historyRetentionDays'],
+]);
+
 it('leaves settings from the config file out of General Settings, so saving the page doesn’t copy them into project config', function() {
     $plugin = AbandonedCart::$plugin;
     $projectConfig = Craft::$app->getProjectConfig();

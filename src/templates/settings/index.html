@@ -1,7 +1,6 @@
 {% extends 'abandoned-cart/_layouts/settings' %}
 
 {% import '_includes/forms' as forms %}
-{% import 'verbb-base/_macros' as macros %}
 {% import 'abandoned-cart/_macros' as acMacros %}
 
 {% requireAdmin false %}
@@ -30,7 +29,7 @@
         value: settings.pluginName,
         required: true,
         errors: settings.getErrors('pluginName'),
-        warning: macros.configWarning('pluginName', 'abandoned-cart'),
+        warning: acMacros.configWarning('pluginName', configFileSettings),
     }) }}
 
     <hr>
@@ -44,7 +43,7 @@
         name: 'abandonedAfterMinutes',
         minutes: settings.abandonedAfterMinutes,
         errors: settings.getErrors('abandonedAfterMinutes'),
-        warning: macros.configWarning('abandonedAfterMinutes', 'abandoned-cart'),
+        warning: acMacros.configWarning('abandonedAfterMinutes', configFileSettings),
     }) }}
 
     {{ forms.autosuggestField({
@@ -57,7 +56,7 @@
         suggestEnvVars: true,
         suggestions: [],
         errors: settings.getErrors('returnUrl'),
-        warning: macros.configWarning('returnUrl', 'abandoned-cart'),
+        warning: acMacros.configWarning('returnUrl', configFileSettings),
     }) }}
 
     {{ acMacros.durationField({
@@ -68,7 +67,7 @@
         minutes: settings.recoveryWindowMinutes,
         units: ['hours', 'days'],
         errors: settings.getErrors('recoveryWindowMinutes'),
-        warning: macros.configWarning('recoveryWindowMinutes', 'abandoned-cart'),
+        warning: acMacros.configWarning('recoveryWindowMinutes', configFileSettings),
     }) }}
 
     {{ acMacros.durationField({
@@ -80,7 +79,7 @@
         units: ['hours', 'days'],
         suffix: 'after an email' | t('abandoned-cart'),
         errors: settings.getErrors('attributionWindowMinutes'),
-        warning: macros.configWarning('attributionWindowMinutes', 'abandoned-cart'),
+        warning: acMacros.configWarning('attributionWindowMinutes', configFileSettings),
     }) }}
 
     {{ acMacros.durationField({
@@ -91,7 +90,7 @@
         minutes: settings.contactLimitMinutes,
         units: ['hours', 'days'],
         errors: settings.getErrors('contactLimitMinutes'),
-        warning: macros.configWarning('contactLimitMinutes', 'abandoned-cart'),
+        warning: acMacros.configWarning('contactLimitMinutes', configFileSettings),
     }) }}
 
     <hr>
@@ -105,7 +104,7 @@
         name: 'consentFieldHandle',
         value: settings.consentFieldHandle,
         options: consentFieldOptions,
-        warning: macros.configWarning('consentFieldHandle', 'abandoned-cart'),
+        warning: acMacros.configWarning('consentFieldHandle', configFileSettings),
     }) }}
 
     {{ forms.lightswitchField({
@@ -115,7 +114,7 @@
         id: 'returningCustomersOnly',
         name: 'returningCustomersOnly',
         on: settings.returningCustomersOnly,
-        warning: macros.configWarning('returningCustomersOnly', 'abandoned-cart'),
+        warning: acMacros.configWarning('returningCustomersOnly', configFileSettings),
     }) }}
 
     {{ forms.textareaField({
@@ -127,7 +126,7 @@
         value: settings.getBlockedDomains() | join("\n"),
         rows: 3,
         class: 'code',
-        warning: macros.configWarning('blockedDomains', 'abandoned-cart'),
+        warning: acMacros.configWarning('blockedDomains', configFileSettings),
     }) }}
 
     <hr>
@@ -142,7 +141,7 @@
         value: settings.customerPageTemplate,
         suggestions: craft.cp.getTemplateSuggestions(),
         class: 'code',
-        warning: macros.configWarning('customerPageTemplate', 'abandoned-cart'),
+        warning: acMacros.configWarning('customerPageTemplate', configFileSettings),
     }) }}
 
     <hr>
@@ -155,7 +154,7 @@
         id: 'deliveryPaused',
         name: 'deliveryPaused',
         on: settings.getDeliveryPaused(),
-        warning: macros.configWarning('deliveryPaused', 'abandoned-cart'),
+        warning: acMacros.configWarning('deliveryPaused', configFileSettings),
     }) }}
 
     {{ forms.textField({
@@ -169,6 +168,6 @@
         size: 6,
         value: settings.historyRetentionDays,
         errors: settings.getErrors('historyRetentionDays'),
-        warning: macros.configWarning('historyRetentionDays', 'abandoned-cart'),
+        warning: acMacros.configWarning('historyRetentionDays', configFileSettings),
     }) }}
 {% endblock %}

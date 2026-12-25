@@ -68,6 +68,13 @@
     {% endembed %}
 {% endmacro %}
 
+{% macro configWarning(setting, configFileSettings) -%}
+    {# Says why a setting's field is disabled. Unlike Verbb Base's macro, it covers a setting the config file sets to null. #}
+    {%- if setting in configFileSettings -%}
+        {{ 'This is being overridden by the `{setting}` setting in the `config/abandoned-cart.php` file.' | t('abandoned-cart', { setting: setting }) }}
+    {%- endif -%}
+{%- endmacro %}
+
 {% macro statusLabel(status, label) %}
     <pk-status-label status="{{ status }}">{{ label }}</pk-status-label>
 {% endmacro %}

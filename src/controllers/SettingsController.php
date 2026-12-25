@@ -100,13 +100,13 @@ class SettingsController extends BaseAdminController
     // =========================================================================
 
     /**
-     * The settings `config/abandoned-cart.php` sets for this environment, which Craft applies over the stored ones.
-     * Null values are left out, as the fields' override warning leaves them out.
+     * The settings `config/abandoned-cart.php` sets for this environment, which Craft applies over the stored ones. One
+     * that's set to null is included, because Craft applies that too.
      */
     private function _getConfigFileSettings(): array
     {
         $config = Craft::$app->getConfig()->getConfigFromFile('abandoned-cart');
 
-        return is_array($config) ? array_keys(array_filter($config, static fn($value): bool => $value !== null)) : [];
+        return is_array($config) ? array_keys($config) : [];
     }
 }

@@ -677,6 +677,7 @@ return [
   'This customer is on Do Not Email.' => 'This customer is on Do Not Email.',
   'This customer unsubscribed from cart reminders.' => 'This customer unsubscribed from cart reminders.',
   'This handle is already in use.' => 'This handle is already in use.',
+  'This is being overridden by the `{setting}` setting in the `config/abandoned-cart.php` file.' => 'This is being overridden by the `{setting}` setting in the `config/abandoned-cart.php` file.',
   'This is our last reminder. Return to your cart and the code below is applied to your order.' => 'This is our last reminder. Return to your cart and the code below is applied to your order.',
   'This is our last reminder. Your cart is saved for now, so you can pick up where you left off.' => 'This is our last reminder. Your cart is saved for now, so you can pick up where you left off.',
   'This link has expired' => 'This link has expired',
