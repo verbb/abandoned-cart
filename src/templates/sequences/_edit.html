@@ -86,7 +86,10 @@
             <div class="ac-audience-detail" data-ac-audience-detail="returning"{% if sequence.audienceType != 'returning' %} hidden{% endif %}>
                 <div class="ac-inline">
                     <span>{{ 'Customer has at least' | t('abandoned-cart') }}</span>
-                    {{ forms.select({ name: 'audienceSettings[minOrders]', value: settings.minOrders ?? 1, options: [1, 2, 3, 5, 10] }) }}
+                    {# Each option posts its own number. A number set another way, such as by a preset, is listed too, so
+                       saving the page keeps it. #}
+                    {% set minOrders = max(1, (settings.minOrders ?? 1) | integer) %}
+                    {{ forms.select({ name: 'audienceSettings[minOrders]', value: minOrders, options: [1, 2, 3, 5, 10] | merge([minOrders]) | unique | sort | map(count => { label: count, value: count }) }) }}
                     <span>{{ 'completed orders' | t('abandoned-cart') }}</span>
                 </div>
             </div>

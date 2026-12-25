@@ -583,6 +583,66 @@ it('refuses a zero recovery period override, but lets a blank one use the Recove
 });
 
 /**
+ * The Returning Customers menu on a sequence's page, as its options' values and labels, and the value it has selected.
+ */
+function returningMinOrdersMenu(string $html): array
+{
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8">' . $html);
+    libxml_clear_errors();
+    $options = [];
+    $selected = null;
+
+    foreach ((new DOMXPath($doc))->query('//select[@name="audienceSettings[minOrders]"]/option') as $option) {
+        $options[$option->getAttribute('value')] = trim($option->textContent);
+
+        if ($option->hasAttribute('selected')) {
+            $selected = $option->getAttribute('value');
+        }
+    }
+
+    return ['options' => $options, 'selected' => $selected];
+}
+
+it('saves the number of orders chosen for Returning Customers, and shows it when the page opens again', function() {
+    // Loaded under the console request, as rendering the page swaps in a web request.
+    Craft::$app->getFormatter();
+
+    $sequence = saveSequence(['name' => 'Returning Customers', 'audienceType' => Sequence::AUDIENCE_RETURNING, 'audienceSettings' => ['minOrders' => 1]]);
+    $sequences = AbandonedCart::$plugin->getSequences();
+
+    // A sequence switched to Returning Customers has no number yet, and opens on 1, as matching counts it.
+    $blank = saveSequence(['name' => 'Returning Customers Blank', 'audienceType' => Sequence::AUDIENCE_RETURNING, 'audienceSettings' => []]);
+
+    expect(returningMinOrdersMenu(renderSequenceEditPage($blank)))->toBe(['options' => ['1' => '1', '2' => '2', '3' => '3', '5' => '5', '10' => '10'], 'selected' => '1'])
+        ->and(returningMinOrdersMenu(renderSequenceEditPage($sequence))['selected'])->toBe('1');
+
+    foreach (['2', '3', '5', '10', '1'] as $label) {
+        $menu = returningMinOrdersMenu(renderSequenceEditPage($sequences->getSequenceById($sequence->id)));
+        $value = array_search($label, $menu['options'], true);
+        postSequenceForm($sequence, ['audienceType' => Sequence::AUDIENCE_RETURNING, 'audienceSettings' => ['minOrders' => $value]]);
+        $saved = $sequences->getSequenceById($sequence->id);
+
+        expect($saved->audienceSettings)->toBe(['minOrders' => (int)$label])
+            ->and(returningMinOrdersMenu(renderSequenceEditPage($saved))['selected'])->toBe($label);
+    }
+});
+
+it('keeps a Returning Customers number the menu doesn’t list when the page is saved', function() {
+    Craft::$app->getFormatter();
+
+    $sequence = saveSequence(['name' => 'Loyal Customers', 'audienceType' => Sequence::AUDIENCE_RETURNING, 'audienceSettings' => ['minOrders' => 4]]);
+    $menu = returningMinOrdersMenu(renderSequenceEditPage($sequence));
+
+    // Renaming the sequence leaves the menu as it is, so the browser posts the option the page selected.
+    postSequenceForm($sequence, ['name' => 'Loyal Customers Renamed', 'audienceType' => Sequence::AUDIENCE_RETURNING, 'audienceSettings' => ['minOrders' => $menu['selected'] ?? array_key_first($menu['options'])]]);
+
+    expect($menu)->toBe(['options' => ['1' => '1', '2' => '2', '3' => '3', '4' => '4', '5' => '5', '10' => '10'], 'selected' => '4'])
+        ->and(AbandonedCart::$plugin->getSequences()->getSequenceById($sequence->id)->audienceSettings)->toBe(['minOrders' => 4]);
+});
+
+/**
  * Reads the Override Recovery Defaults durations from a rendered sequence page, as a browser would post them.
  */
 function overrideDurationFields(string $html): array
