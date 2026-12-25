@@ -4,6 +4,7 @@
 
 ### Changed
 - Improved how quickly recovery and unsubscribe links in emails open on stores with a long cart history or many customers.
+- Improved how quickly the Overview loads for a short date range on stores with a long history of recovered carts.
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
 
 ### Fixed
