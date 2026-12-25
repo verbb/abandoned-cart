@@ -37,6 +37,9 @@ abstract class BaseCpController extends Controller
             ->isCompleted(false)
             ->hasLineItems(true)
             ->email(':notempty:')
+            // Like discovery, this finds the carts through Commerce's index on the order status, which is only set
+            // when an order is completed. Without it, each search reads every order the store has taken.
+            ->andWhere(['commerce_orders.orderStatusId' => null])
             ->status(null);
     }
 }

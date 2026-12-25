@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
+
 ### Fixed
 - Fixed a cart’s remaining emails moving an hour too early or too late, when the cart changed or an email was sent with Send Now and the move crossed a daylight saving change.
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
