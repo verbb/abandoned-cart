@@ -8,7 +8,7 @@ You'll need Abandoned Cart installed on a site running Craft Commerce, Craft's e
 
 Open **Abandoned Carts → Overview**. On a new install, until the first cart enters recovery, the Overview shows a setup checklist, and each step ticks itself off once it's done. Its first step summarises how emails will be sent, and stays unticked with the reason if something would stop them, such as a missing sender address or **Pause All Sending** being on.
 
-![The Overview's setup checklist, with four steps to check the sending details, review the emails, send a test and turn on recovery, beside a summary of carts abandoned in the last 30 days](../../screenshots/overview-first-run.png)
+![The Overview's setup checklist, with five steps to check the sending details, review the emails, send a test, turn on recovery and email the first abandoned cart, beside a How It Works summary](../../screenshots/overview-first-run.png)
 
 Recovery emails go out through Craft's mailer, using the sender name and address from Craft's **Settings → Email**. A site with its own sender under **Site Overrides** there uses it for its carts, and the checklist lists it too. If the address shown isn't the one customers should see, change it there.
 

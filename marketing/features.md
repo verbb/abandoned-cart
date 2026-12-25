@@ -9,7 +9,7 @@ A customer fills a cart, gets distracted and wanders off. Abandoned Cart follows
 
 There's nothing to build first. A three-email sequence comes ready to go, and the Overview walks you through a test send before you switch it on. Only carts abandoned from then on are emailed, so old carts are left alone.
 
-![The Overview's setup checklist beside the value left in abandoned carts over the last 30 days.](../screenshots/overview-first-run.png)
+![The Overview's setup checklist, with the first of five steps done, beside a summary of how recovery works.](../screenshots/overview-first-run.png)
 <!-- feature-section-end -->
 
 <!-- feature-section media-size="medium" -->
