@@ -63,6 +63,7 @@ it('creates a switched-off copy and notes anything the site doesn’t have', fun
         'emails' => [
             ['subject' => 'Your cart is saved', 'delayMinutes' => 120],
             ['subject' => 'On us: free shipping', 'delayMinutes' => 2880, 'discountCode' => 'FREESHIP', 'emailTemplate' => 'missing'],
+            ['subject' => 'Last chance', 'delayMinutes' => 4320, 'emailTemplate' => 'missing'],
         ],
     ]);
     $notices = [];
@@ -79,8 +80,9 @@ it('creates a switched-off copy and notes anything the site doesn’t have', fun
         ->and(array_map(fn(Email $email) => [$email->subject, $email->delayMinutes, $email->discountCode, $email->emailTemplateId], $emails))->toBe([
             ['Your cart is saved', 120, null, null],
             ['On us: free shipping', 2880, 'FREESHIP', null],
+            ['Last chance', 4320, null, null],
         ])
-        ->and($notices)->toHaveCount(1);
+        ->and($notices)->toHaveCount(2);
 });
 
 it('keeps the built-in presets in project config, where Settings can change them', function() {

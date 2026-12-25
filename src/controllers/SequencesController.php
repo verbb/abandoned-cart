@@ -151,8 +151,9 @@ class SequencesController extends BaseCpController
             return $this->asFailure(Craft::t('abandoned-cart', 'Couldn’t create the sequence: {error}', ['error' => implode(' ', $sequence->getFirstErrors())]));
         }
 
-        foreach ($notices as $notice) {
-            Craft::$app->getSession()->setNotice($notice);
+        // Craft keeps one notice per request, so join them rather than letting each email’s notice replace the last.
+        if ($notices) {
+            Craft::$app->getSession()->setNotice(implode(' ', $notices));
         }
 
         return $this->redirect($sequence->getCpEditUrl());
