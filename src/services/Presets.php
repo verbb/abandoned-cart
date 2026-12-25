@@ -312,7 +312,7 @@ class Presets extends Component
             'subject' => Craft::t('abandoned-cart', 'Still thinking it over?'),
             'previewText' => Craft::t('abandoned-cart', 'Your items are still waiting.'),
             'heading' => Craft::t('abandoned-cart', 'Still thinking it over?'),
-            'message' => Craft::t('abandoned-cart', 'A quick reminder that the items in your cart are still available.'),
+            'message' => Craft::t('abandoned-cart', 'A quick reminder that your cart is still here if you’d like to finish your order.'),
             'buttonLabel' => Craft::t('abandoned-cart', 'View your cart'),
         ];
         $lastReminder = [

@@ -67,7 +67,7 @@ return [
   'A plugin or module excluded this cart{reason}.' => 'A plugin or module excluded this cart{reason}.',
   'Apply' => 'Apply',
   'A preset can have up to {max} emails.' => 'A preset can have up to {max} emails.',
-  'A quick reminder that the items in your cart are still available.' => 'A quick reminder that the items in your cart are still available.',
+  'A quick reminder that your cart is still here if you’d like to finish your order.' => 'A quick reminder that your cart is still here if you’d like to finish your order.',
   'A recovered order counts for the last email clicked, or else the last one sent' => 'A recovered order counts for the last email clicked, or else the last one sent',
   'Are you sure you want to delete “{email}”? This also deletes their cart history and email activity, and can’t be undone.' => 'Are you sure you want to delete “{email}”? This also deletes their cart history and email activity, and can’t be undone.',
   'A sample cart' => 'A sample cart',

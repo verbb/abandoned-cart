@@ -145,6 +145,19 @@ it('says the discount preset’s code is applied when the customer returns', fun
         ->and($last['message'])->toContain('applied');
 });
 
+it('doesn’t tell customers their items can still be bought, which nothing checks before an email is sent', function() {
+    $copy = [];
+
+    foreach ((new Presets())->getBuiltInPresets() as $preset) {
+        foreach ($preset->emails as $email) {
+            array_push($copy, $email['subject'], $email['previewText'] ?? '', $email['heading'] ?? '', $email['message']);
+        }
+    }
+
+    expect($copy)->not->toBeEmpty()
+        ->and(preg_grep('/\b(available|in stock)\b/i', $copy))->toBe([]);
+});
+
 it('doesn’t save a preset with email copy too long for a sequence, but still lists one already saved', function() {
     $presets = AbandonedCart::$plugin->getPresets();
     $preset = new Preset(['name' => 'Long Copy', 'handle' => 'longCopy', 'emails' => [

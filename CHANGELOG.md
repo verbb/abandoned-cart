@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- The second email in new installs’ standard sequences no longer says the items in the cart are still available, because that isn’t checked before it’s sent. Emails and presets you already have aren’t changed, so check the second email if you use the standard wording.
 - Improved how quickly recovery and unsubscribe links in emails open on stores with a long cart history or many customers.
 - Improved how quickly the Overview loads for a short date range on stores with a long history of recovered carts.
 - Improved how quickly the Overview loads for the last 90 days on MySQL, on stores with tens of thousands of abandoned carts.
