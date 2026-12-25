@@ -26,37 +26,39 @@
     <p class="light ac-settings-intro">{{ 'The starting points offered by New Sequence. A sequence made from a preset is a copy, so changing a preset doesn’t change sequences you’ve already made.' | t('abandoned-cart') }}</p>
 
     {% if presets %}
-        <table class="data fullwidth ac-preset-table" data-ac-presets-table>
-            <thead>
-                <tr>
-                    <th scope="col">{{ 'Name' | t('app') }}</th>
-                    <th scope="col">{{ 'Handle' | t('app') }}</th>
-                    <th scope="col">{{ 'Audience' | t('abandoned-cart') }}</th>
-                    <th scope="col">{{ 'Emails' | t('abandoned-cart') }}</th>
-                    {% if not readOnly %}
-                        <td class="thin"></td>
-                        <td class="thin"></td>
-                    {% endif %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for preset in presets %}
-                    <tr data-id="{{ preset.uid }}" data-name="{{ preset.name }}">
-                        <th scope="row">
-                            <a href="{{ preset.cpEditUrl }}">{{ preset.name }}</a>
-                            {% if preset.description %}<div class="light ac-preset-table__description">{{ preset.description }}</div>{% endif %}
-                        </th>
-                        <td><code>{{ preset.handle }}</code></td>
-                        <td>{{ audienceLabels[preset.audienceType] ?? preset.audienceType }}</td>
-                        <td>{{ _self.timeline(preset) }}</td>
+        <div class="ac-table-scroll">
+            <table class="data fullwidth ac-preset-table" data-ac-presets-table>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ 'Name' | t('app') }}</th>
+                        <th scope="col">{{ 'Handle' | t('app') }}</th>
+                        <th scope="col">{{ 'Audience' | t('abandoned-cart') }}</th>
+                        <th scope="col">{{ 'Emails' | t('abandoned-cart') }}</th>
                         {% if not readOnly %}
-                            <td class="thin"><a class="move icon" title="{{ 'Reorder' | t('app') }}" role="button"></a></td>
-                            <td class="thin"><a class="delete icon" title="{{ 'Delete' | t('app') }}" role="button"></a></td>
+                            <td class="thin"></td>
+                            <td class="thin"></td>
                         {% endif %}
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for preset in presets %}
+                        <tr data-id="{{ preset.uid }}" data-name="{{ preset.name }}">
+                            <th scope="row">
+                                <a href="{{ preset.cpEditUrl }}">{{ preset.name }}</a>
+                                {% if preset.description %}<div class="light ac-preset-table__description">{{ preset.description }}</div>{% endif %}
+                            </th>
+                            <td><code>{{ preset.handle }}</code></td>
+                            <td>{{ audienceLabels[preset.audienceType] ?? preset.audienceType }}</td>
+                            <td>{{ _self.timeline(preset) }}</td>
+                            {% if not readOnly %}
+                                <td class="thin"><a class="move icon" title="{{ 'Reorder' | t('app') }}" role="button"></a></td>
+                                <td class="thin"><a class="delete icon" title="{{ 'Delete' | t('app') }}" role="button"></a></td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% endif %}
 
     {# Also shown in place of the table once its last preset is deleted. #}
@@ -69,29 +71,31 @@
     {% if pluginPresets %}
         <h2 class="ac-settings-subhead">{{ 'Added by Plugins' | t('abandoned-cart') }}</h2>
         <p class="light">{{ 'These come from a plugin or module, so they’re changed in its code rather than here.' | t('abandoned-cart') }}</p>
-        <table class="data fullwidth ac-preset-table">
-            <thead>
-                <tr>
-                    <th scope="col">{{ 'Name' | t('app') }}</th>
-                    <th scope="col">{{ 'Handle' | t('app') }}</th>
-                    <th scope="col">{{ 'Audience' | t('abandoned-cart') }}</th>
-                    <th scope="col">{{ 'Emails' | t('abandoned-cart') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for preset in pluginPresets %}
+        <div class="ac-table-scroll">
+            <table class="data fullwidth ac-preset-table">
+                <thead>
                     <tr>
-                        <th scope="row">
-                            {{ preset.name }}
-                            {% if preset.description %}<div class="light ac-preset-table__description">{{ preset.description }}</div>{% endif %}
-                        </th>
-                        <td><code>{{ preset.handle }}</code></td>
-                        <td>{{ audienceLabels[preset.audienceType] ?? preset.audienceType }}</td>
-                        <td>{{ _self.timeline(preset) }}</td>
+                        <th scope="col">{{ 'Name' | t('app') }}</th>
+                        <th scope="col">{{ 'Handle' | t('app') }}</th>
+                        <th scope="col">{{ 'Audience' | t('abandoned-cart') }}</th>
+                        <th scope="col">{{ 'Emails' | t('abandoned-cart') }}</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for preset in pluginPresets %}
+                        <tr>
+                            <th scope="row">
+                                {{ preset.name }}
+                                {% if preset.description %}<div class="light ac-preset-table__description">{{ preset.description }}</div>{% endif %}
+                            </th>
+                            <td><code>{{ preset.handle }}</code></td>
+                            <td>{{ audienceLabels[preset.audienceType] ?? preset.audienceType }}</td>
+                            <td>{{ _self.timeline(preset) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% endif %}
 
     {% if presets and not readOnly %}

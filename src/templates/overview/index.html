@@ -97,53 +97,55 @@
         </div>
         {% set bestRate = sequences | map(item => item.stats.rate ?? 0) | reduce((carry, v) => max(carry, v), 0) %}
         {% set meterMax = max(0.05, (bestRate * 20) | round(0, 'ceil') / 20) %}
-        <table class="fullwidth ac-performance">
-            <thead>
-                <tr>
-                    <th scope="col">{{ 'Sequence' | t('abandoned-cart') }}</th>
-                    <th scope="col" class="ac-num">{{ 'Carts' | t('abandoned-cart') }}</th>
-                    <th scope="col" class="ac-num">{{ 'Emails Sent' | t('abandoned-cart') }}</th>
-                    <th scope="col" class="ac-num">{{ 'Click Rate' | t('abandoned-cart') }}</th>
-                    <th scope="col" class="ac-num">{{ 'Recovered' | t('abandoned-cart') }}</th>
-                    <th scope="col" class="ac-num">{{ 'Revenue' | t('abandoned-cart') }}</th>
-                </tr>
-            </thead>
-            {% for item in sequences %}
-                {# Deleted emails have no row of their own, but their sends and clicks still count towards the sequence. #}
-                {% set sent = item.emailStats | column('sent') | reduce((carry, v) => carry + v, item.deletedEmailStats.sent) %}
-                {% set clicked = item.emailStats | column('clicked') | reduce((carry, v) => carry + v, item.deletedEmailStats.clicked) %}
-                <tbody>
-                    <tr class="ac-performance__sequence">
-                        <th scope="row">
-                            <button type="button" class="ac-toggle-row" aria-expanded="false" data-ac-toggle-rows="ac-seq-{{ item.sequence.id }}">{{ svg('@appicons/chevron-right.svg') }}<span>{{ item.sequence.name }}</span></button>
-                            {% if not item.sequence.enabled %}<pk-status-label status="inactive" class="ac-inline-label">{{ 'Off' | t('abandoned-cart') }}</pk-status-label>{% endif %}
-                        </th>
-                        <td class="ac-num">{{ item.stats.entered ?? 0 }}</td>
-                        <td class="ac-num">{{ sent }}</td>
-                        <td class="ac-num">{{ sent ? formatter.asPercent(clicked / sent, 0) : '—' }}</td>
-                        <td class="ac-num">
-                            {% if item.stats %}
-                                <span class="ac-rate">{{ formatter.asPercent(item.stats.rate, 1) }}<pk-meter class="ac-rate__meter" value="{{ item.stats.rate }}" max="{{ meterMax }}" format="percent" label="{{ '{name} recovery rate' | t('abandoned-cart', { name: item.sequence.name }) }}"></pk-meter></span>
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-                        <td class="ac-num">{{ formatter.asCurrency(item.stats.revenue ?? 0, currency) }}</td>
+        <div class="ac-table-scroll">
+            <table class="fullwidth ac-performance">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ 'Sequence' | t('abandoned-cart') }}</th>
+                        <th scope="col" class="ac-num">{{ 'Carts' | t('abandoned-cart') }}</th>
+                        <th scope="col" class="ac-num">{{ 'Emails Sent' | t('abandoned-cart') }}</th>
+                        <th scope="col" class="ac-num">{{ 'Click Rate' | t('abandoned-cart') }}</th>
+                        <th scope="col" class="ac-num">{{ 'Recovered' | t('abandoned-cart') }}</th>
+                        <th scope="col" class="ac-num">{{ 'Revenue' | t('abandoned-cart') }}</th>
                     </tr>
-                    {% for step in item.emails | slice(1) %}
-                        {% set stats = item.emailStats[step.emailId] ?? null %}
-                        <tr class="ac-performance__email" data-ac-row-group="ac-seq-{{ item.sequence.id }}" hidden>
-                            <td>{{ loop.index }} · {{ step.subject }} <span class="light">· {{ step.detail | lower }}</span></td>
-                            <td></td>
-                            <td class="ac-num">{{ stats.sent ?? 0 }}</td>
-                            <td class="ac-num">{{ stats and stats.sent ? formatter.asPercent(stats.clickRate, 0) : '—' }}</td>
-                            <td class="ac-num">{{ stats.recovered ?? 0 }}</td>
-                            <td class="ac-num">{{ formatter.asCurrency(stats.revenue ?? 0, currency) }}</td>
+                </thead>
+                {% for item in sequences %}
+                    {# Deleted emails have no row of their own, but their sends and clicks still count towards the sequence. #}
+                    {% set sent = item.emailStats | column('sent') | reduce((carry, v) => carry + v, item.deletedEmailStats.sent) %}
+                    {% set clicked = item.emailStats | column('clicked') | reduce((carry, v) => carry + v, item.deletedEmailStats.clicked) %}
+                    <tbody>
+                        <tr class="ac-performance__sequence">
+                            <th scope="row">
+                                <button type="button" class="ac-toggle-row" aria-expanded="false" data-ac-toggle-rows="ac-seq-{{ item.sequence.id }}">{{ svg('@appicons/chevron-right.svg') }}<span>{{ item.sequence.name }}</span></button>
+                                {% if not item.sequence.enabled %}<pk-status-label status="inactive" class="ac-inline-label">{{ 'Off' | t('abandoned-cart') }}</pk-status-label>{% endif %}
+                            </th>
+                            <td class="ac-num">{{ item.stats.entered ?? 0 }}</td>
+                            <td class="ac-num">{{ sent }}</td>
+                            <td class="ac-num">{{ sent ? formatter.asPercent(clicked / sent, 0) : '—' }}</td>
+                            <td class="ac-num">
+                                {% if item.stats %}
+                                    <span class="ac-rate">{{ formatter.asPercent(item.stats.rate, 1) }}<pk-meter class="ac-rate__meter" value="{{ item.stats.rate }}" max="{{ meterMax }}" format="percent" label="{{ '{name} recovery rate' | t('abandoned-cart', { name: item.sequence.name }) }}"></pk-meter></span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td class="ac-num">{{ formatter.asCurrency(item.stats.revenue ?? 0, currency) }}</td>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            {% endfor %}
-        </table>
+                        {% for step in item.emails | slice(1) %}
+                            {% set stats = item.emailStats[step.emailId] ?? null %}
+                            <tr class="ac-performance__email" data-ac-row-group="ac-seq-{{ item.sequence.id }}" hidden>
+                                <td>{{ loop.index }} · {{ step.subject }} <span class="light">· {{ step.detail | lower }}</span></td>
+                                <td></td>
+                                <td class="ac-num">{{ stats.sent ?? 0 }}</td>
+                                <td class="ac-num">{{ stats and stats.sent ? formatter.asPercent(stats.clickRate, 0) : '—' }}</td>
+                                <td class="ac-num">{{ stats.recovered ?? 0 }}</td>
+                                <td class="ac-num">{{ formatter.asCurrency(stats.revenue ?? 0, currency) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endfor %}
+            </table>
+        </div>
     </div>
 
     <div class="ac-grid ac-grid--2">
