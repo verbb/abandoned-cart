@@ -39,7 +39,7 @@
         </pk-setup-step>
 
         <pk-setup-step heading="{{ 'Review your emails' | t('abandoned-cart') }}"{{ emailsReviewed ? ' done' }}>
-            {{ '{count, plural, =1{Your default sequence has 1 email} other{Your default sequence has # emails}}, using the bundled design.' | t('abandoned-cart', { count: emailCount }) }}
+            {{ '{count, plural, =1{Your default sequence has 1 email.} other{Your default sequence has # emails.}}' | t('abandoned-cart', { count: emailCount }) }}
             {% if fallback %}
                 <a slot="action" class="btn" href="{{ fallback.cpEditUrl }}">{{ 'Review the emails' | t('abandoned-cart') }}</a>
             {% endif %}

@@ -59,7 +59,7 @@
 {% block blockContent %}
     {% if isFresh %}
         <pk-alert class="ac-alert" variant="info" appearance="raised" heading="{{ 'Your default sequence is ready' | t('abandoned-cart') }}">
-            {{ 'It has three reminders and catches every abandoned cart. Check its emails and turn it on when you’re ready. Add more sequences later if some carts need different emails.' | t('abandoned-cart') }}
+            {{ 'Check its emails and turn it on when you’re ready. Add more sequences later if some carts need different emails.' | t('abandoned-cart') }}
         </pk-alert>
     {% else %}
         <pk-alert class="ac-alert" variant="info" appearance="raised" heading="{{ 'Each abandoned cart gets one sequence' | t('abandoned-cart') }}">
