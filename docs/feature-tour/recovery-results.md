@@ -41,7 +41,7 @@ The info icon beside the heading says how many carts were skipped before any ema
 
 The **Sequence Performance** table compares your sequences for the chosen period: carts entered, emails sent, click rate, recovery rate and revenue. **Emails Sent** and **Click Rate** count the emails sent during the period, as **Revenue per Email Sent** does, while recoveries and revenue count carts abandoned in it, so a later email's sends can include carts left just before the period. Here the recovery rate is the share of carts that entered the sequence and were recovered, so it can differ from the headline **Recovery Rate**, which only counts carts that were sent an email. Counting this way means a sequence for high-value carts can be compared fairly with your default sequence. A bar beside each rate helps you compare sequences at a glance.
 
-Expand a sequence to compare its emails, with each one's sends, click rate, recoveries credited to it and revenue. This shows where customers come back and whether a later email earns its place. A sequence that's switched off is still listed, with an **Off** label, so its earlier results stay visible.
+Expand a sequence to compare its emails, with each one's sends, click rate, recoveries credited to it and revenue. This shows where customers come back and whether a later email earns its place. An email you've deleted isn't listed, but its results still count towards the sequence, so the emails listed can add up to less than the sequence's own figures. A sequence that's switched off is still listed, with an **Off** label, so its earlier results stay visible.
 
 ## Recent Recoveries
 

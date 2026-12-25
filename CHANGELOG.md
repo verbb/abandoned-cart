@@ -26,6 +26,7 @@
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed a cart’s page saying Commerce no longer has the cart when its items had all been removed.
 - Fixed the Sequences list showing “No carts yet” for a sequence that has had carts, but none in the last 30 days.
+- Fixed a sequence’s Emails Sent and Click Rate on the Overview leaving out emails that have since been deleted from the sequence.
 - Fixed searches on the Carts screen getting slower as cart history built up.
 - Fixed changing the order of sequences setting a new **Last Changed** date on every sequence in the list, including those that hadn’t moved.
 - Fixed double-clicking a preset or **Blank Sequence** in the New Sequence dialog creating the sequence twice.

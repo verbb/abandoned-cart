@@ -109,8 +109,9 @@
                 </tr>
             </thead>
             {% for item in sequences %}
-                {% set sent = item.emailStats | column('sent') | reduce((carry, v) => carry + v, 0) %}
-                {% set clicked = item.emailStats | column('clicked') | reduce((carry, v) => carry + v, 0) %}
+                {# Deleted emails have no row of their own, but their sends and clicks still count towards the sequence. #}
+                {% set sent = item.emailStats | column('sent') | reduce((carry, v) => carry + v, item.deletedEmailStats.sent) %}
+                {% set clicked = item.emailStats | column('clicked') | reduce((carry, v) => carry + v, item.deletedEmailStats.clicked) %}
                 <tbody>
                     <tr class="ac-performance__sequence">
                         <th scope="row">

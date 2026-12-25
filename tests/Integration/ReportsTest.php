@@ -23,6 +23,7 @@ function runEveryReport(): array
         'any' => $reports->hasAnyRecoveries(),
         'active' => $reports->countActiveRecoveries(),
         'sequenceStats' => $reports->getSequenceStats($start),
+        'deletedEmailStats' => $reports->getDeletedEmailStats($start),
         'rightNow' => $reports->getRightNow(),
         'summary' => $reports->getSummary($start, $end),
         'daily' => $reports->getDailyRevenue($start, $end),

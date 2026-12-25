@@ -156,6 +156,44 @@ class Reports extends Component
     }
 
     /**
+     * Sends and clicks since a date from emails that have been deleted, keyed by sequence ID.
+     *
+     * Deleting an email clears `emailId` on the attempts it made, so getEmailStats() can't count them. Their recoveries
+     * keep their sequence, so they still count towards it.
+     */
+    public function getDeletedEmailStats(DateTime $since): array
+    {
+        // Starting from the empty `emailId` avoids joining every email sent in the period to its recovery. The status is a
+        // range because with `status = 'sent'`, MySQL can read every email ever sent. BETWEEN doesn't help, because MySQL
+        // turns it back into `=`. For longer periods, MySQL can still read all the attempts that lost their email, however
+        // old they are.
+        $rows = (new Query())
+            ->select([
+                'r.sequenceId',
+                'sent' => 'COUNT(DISTINCT [[a.id]])',
+                'clicked' => 'COUNT(DISTINCT [[v.attemptId]])',
+            ])
+            ->from(['a' => Table::ATTEMPTS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
+            ->leftJoin(['v' => Table::VISITS], ['and', '[[v.attemptId]] = [[a.id]]', ['v.result' => 'restored']])
+            ->where(['a.emailId' => null])
+            ->andWhere(['>=', 'a.status', Attempt::STATUS_SENT])
+            ->andWhere(['<=', 'a.status', Attempt::STATUS_SENT])
+            ->andWhere(['>=', 'a.sentAt', Db::prepareDateForDb($since)])
+            ->andWhere(['not', ['r.sequenceId' => null]])
+            ->groupBy(['r.sequenceId'])
+            ->all();
+
+        $stats = [];
+
+        foreach ($rows as $row) {
+            $stats[(int)$row['sequenceId']] = ['sent' => (int)$row['sent'], 'clicked' => (int)$row['clicked']];
+        }
+
+        return $stats;
+    }
+
+    /**
      * IDs of the given emails that have been sent at least once, at any time.
      *
      * @param Email[] $emails

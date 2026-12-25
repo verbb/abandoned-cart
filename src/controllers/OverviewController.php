@@ -75,6 +75,7 @@ class OverviewController extends BaseCpController
         $sequenceStats = $reports->getSequenceStats($start);
         $emails = $plugin->getEmails()->getEmailsBySequenceIds(array_column($allSequences, 'id'));
         $emailStats = $reports->getEmailStats($emails, $start);
+        $deletedEmailStats = $reports->getDeletedEmailStats($start);
         $emailsBySequence = [];
         $statsBySequence = [];
 
@@ -121,6 +122,7 @@ class OverviewController extends BaseCpController
                 'stats' => $sequenceStats[$sequence->id] ?? null,
                 'emails' => $this->_schedule($sequence, $emailsBySequence[$sequence->id] ?? []),
                 'emailStats' => $statsBySequence[$sequence->id] ?? [],
+                'deletedEmailStats' => $deletedEmailStats[$sequence->id] ?? ['sent' => 0, 'clicked' => 0],
             ], $allSequences),
             'recent' => $reports->getRecentRecoveries(),
             'frequent' => $reports->countFrequentAbandoners(new DateTime('-30 days')),
