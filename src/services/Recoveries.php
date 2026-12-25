@@ -153,6 +153,16 @@ class Recoveries extends Component
             return ['commerceUnavailable' => true];
         }
 
+        // Cron and queue workers carry on between new files arriving and `craft up` finishing. An email claimed then can
+        // hit a column this plugin or Commerce hasn't added yet, and would be marked failed as an interrupted send. Craft
+        // makes the same check to answer control panel and site requests with an update page or a 503 meanwhile, so only
+        // the console command reports this.
+        if ($this->_isUpdatePending()) {
+            Craft::warning('Abandoned Cart skipped a run because Craft or a plugin has pending migrations.', __METHOD__);
+
+            return ['updatePending' => true];
+        }
+
         $now ??= new DateTime();
         $started = microtime(true);
         $mutex = Craft::$app->getMutex();
@@ -248,8 +258,8 @@ class Recoveries extends Component
 
     public function queueRunIfDue(): void
     {
-        // A queued run would only be skipped while Commerce is disabled.
-        if (!$this->_isCommerceEnabled()) {
+        // A queued run would only be skipped while Commerce is disabled or migrations are pending.
+        if (!$this->_isCommerceEnabled() || $this->_isUpdatePending()) {
             return;
         }
 
@@ -1117,6 +1127,15 @@ class Recoveries extends Component
     private function _isCommerceEnabled(): bool
     {
         return Commerce::getInstance() !== null;
+    }
+
+    /**
+     * Whether Craft's or an enabled plugin's files are newer than its tables, by the schema versions Craft stores once
+     * migrations finish. Craft loads those as it starts, so this doesn't query. Older files on newer tables don't count.
+     */
+    private function _isUpdatePending(): bool
+    {
+        return Craft::$app->getUpdates()->getIsUpdatePending();
     }
 
     /**

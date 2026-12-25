@@ -22,6 +22,8 @@ Only one run happens at a time. If a run starts while another is still working, 
 
 Abandoned Cart can't load carts while Craft Commerce is disabled, so it doesn't run then. The command and **Run Now** say the run was skipped, and requests don't queue runs. Emails that are due wait, and go out from the first run after Commerce is enabled again, except those whose cart has reached the end of its recovery period in the meantime.
 
+Runs are also skipped while an update to Craft or a plugin is waiting for `php craft up`. The command says so, and emails that are due go out from the first run afterwards.
+
 ## Which Carts Are Picked Up
 
 A cart is picked up when it's an incomplete Commerce order with at least one item and an email address, and it has gone without changes for the **Abandoned After** time. Carts without an email address can't be emailed, so Abandoned Cart ignores them. Each run picks up at most 100 carts, and the next run continues where it left off. A run also stops picking up carts after a minute and a half, so it has time left to send emails, and the next run picks up the rest. A cart that has been quiet for longer than the **Abandoned After** and **Recovery Ends After** times together (seven days and an hour by default, or the longest of your sequences' overrides) is never picked up, so carts left during a long gap in the background run aren't emailed late. The [`maxEnrollmentsPerRun`](../get-started/configuration.md#maxenrollmentsperrun) setting changes that limit.
