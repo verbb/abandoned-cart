@@ -244,6 +244,8 @@ class Install extends Migration
         $this->createIndex(null, Table::RECOVERIES, ['recoveredOrderId']);
         $this->createIndex(null, Table::RECOVERIES, ['customerId']);
         $this->createIndex(null, Table::RECOVERIES, ['sequenceId']);
+        // The Carts list shows one sequence's newest carts first.
+        $this->createIndex(null, Table::RECOVERIES, ['sequenceId', 'abandonedAt']);
         $this->createIndex(null, Table::RECOVERIES, ['status', 'expiresAt']);
         // The Overview's revenue chart and Recent Recoveries read recovered carts by the date they were recovered.
         $this->createIndex(null, Table::RECOVERIES, ['status', 'recoveredAt']);
