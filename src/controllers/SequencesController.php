@@ -36,6 +36,11 @@ class SequencesController extends BaseCpController
         $plugin = AbandonedCart::$plugin;
         $sequences = $plugin->getSequences()->getAllSequences();
         $stats = $plugin->getReports()->getSequenceStats(new DateTime('-30 days'));
+
+        // The list's figures only cover 30 days, so a sequence with no carts in that window may still have had some before it.
+        $quietSequences = array_filter($sequences, static fn(Sequence $sequence): bool => $sequence->enabled && !isset($stats[$sequence->id]));
+        $usedSequenceIds = $plugin->getReports()->getUsedSequenceIds($quietSequences);
+
         $isFresh = count($sequences) === 1 && !$sequences[0]->enabled && !$plugin->getReports()->hasAnyRecoveries();
 
         return $this->renderTemplate('abandoned-cart/sequences/index', [
@@ -45,6 +50,7 @@ class SequencesController extends BaseCpController
                 'schedule' => $this->_schedule($sequence),
                 'stats' => $stats[$sequence->id] ?? null,
             ], $sequences),
+            'usedSequenceIds' => $usedSequenceIds,
             'presets' => $plugin->getPresets()->getAllPresets(),
             'isFresh' => $isFresh,
         ]);

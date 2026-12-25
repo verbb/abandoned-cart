@@ -34,6 +34,8 @@ A fresh install creates it as **All Other Carts**, with three emails, using the 
 
 Use the switch beside a sequence in the list, or **Sequence Is On** on its page. There's no separate publishing step, so what you've saved is what carts receive.
 
+The list shows each sequence's recovered revenue and recovery rate for carts abandoned in the last 30 days. A sequence that's on and has had carts before, but none in that time, says **No carts in the last 30 days**, and one with no carts in its history says **No carts yet**.
+
 ![The High-Value Carts sequence page, with Cart Value chosen under Who Gets This Sequence and a cart total of at least 200 USD, a timeline of three emails sent straight away, 1 day later and 2 days later with the share of each that was clicked, and a sidebar holding Sequence Is On, In Recovery Now, Last 30 Days, Last Changed, Handle, Override Recovery Defaults and Try It With a Real Cart](../../screenshots/sequence.png)
 
 Each email on the sequence page's timeline shows the share of the last 30 days' sends that were clicked. An email that has been sent before, but not in that time, says **None sent in the last 30 days**, and one that has never been sent says **Not sent yet**.

@@ -416,6 +416,7 @@ return [
   'No' => 'No',
   'No abandoned carts yet' => 'No abandoned carts yet',
   'No carts ended without an order' => 'No carts ended without an order',
+  'No carts in the last 30 days' => 'No carts in the last 30 days',
   'No carts yet' => 'No carts yet',
   'No carts yet.' => 'No carts yet.',
   'no changes for {time}' => 'no changes for {time}',

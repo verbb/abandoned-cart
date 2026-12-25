@@ -176,6 +176,23 @@ class Reports extends Component
         return $ids;
     }
 
+    /**
+     * IDs of the given sequences that have had at least one cart, at any time.
+     */
+    public function getUsedSequenceIds(array $sequences): array
+    {
+        $ids = [];
+
+        // One existence check per sequence, so each stops at its first cart rather than counting the whole history.
+        foreach ($sequences as $sequence) {
+            if ($sequence->id && (new Query())->from([Table::RECOVERIES])->where(['sequenceId' => $sequence->id])->exists()) {
+                $ids[] = $sequence->id;
+            }
+        }
+
+        return $ids;
+    }
+
     // Lists
     // =========================================================================
 

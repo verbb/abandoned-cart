@@ -186,6 +186,45 @@ function sequencePageEmailStats(Sequence $sequence): array
 }
 
 /**
+ * Renders the Sequences list as an admin and returns what each sequence's figures say, keyed by sequence ID.
+ */
+function sequenceListStats(): array
+{
+    $app = Craft::$app;
+    $user = new User(['username' => 'sequence-list-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+
+    $app->set('request', new Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]));
+    $app->set('response', new Response());
+    $app->getUser()->setIdentity($user);
+
+    try {
+        $page = (new SequencesController('sequences', AbandonedCart::$plugin))->actionIndex()->getBehavior(TemplateResponseBehavior::NAME);
+        $view = $app->getView();
+        $layout = $view->getTwig()->createTemplate('{% block main %}{% endblock %}');
+        $html = $view->renderTemplate($page->template, ['parentLayout' => $layout, 'currentUser' => $user] + $page->variables, View::TEMPLATE_MODE_CP);
+    } finally {
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+    }
+
+    preg_match_all('/<div class="ac-seq[^"]*" data-id="(\d+)">.*?<div class="ac-seq__stats">(.*?)<\/div>/s', $html, $matches, PREG_SET_ORDER);
+    $stats = [];
+
+    foreach ($matches as [, $sequenceId, $figures]) {
+        $stats[(int)$sequenceId] = trim(preg_replace('/\s+/', ' ', strip_tags($figures)));
+    }
+
+    return $stats;
+}
+
+/**
  * Posts the New Sequence dialog the way a browser does: a plain form, so a failure would set a flash and return null
  * rather than JSON. The console test app has no session, so the flash is kept on the controller.
  */
@@ -1080,6 +1119,29 @@ it('doesn’t call an email sent more than 30 days ago “Not sent yet” on the
         ->and($before[$second->id])->toBe('Not sent yet')
         ->and($after[$first->id])->toBe('None sent in the last 30 days')
         ->and($after[$second->id])->toBe('Not sent yet');
+});
+
+it('only says “No carts yet” in the Sequences list for a sequence that has never had a cart', function() {
+    $quiet = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $unused = $this->turnOn(saveSequence());
+    $off = saveSequence(['name' => 'Winter Sale Follow-Up']);
+    $this->createCart('quiet.list@example.test', idleMinutes: 90);
+
+    expect(AbandonedCart::$plugin->getRecoveries()->run())->toMatchArray(['enrolled' => 1, 'sent' => 1]);
+
+    $before = sequenceListStats();
+
+    // The sequence has since gone quiet: its only cart is now older than the list's 30-day window.
+    Db::update(Table::RECOVERIES, ['abandonedAt' => Db::prepareDateForDb(new DateTime('-31 days'))], ['sequenceId' => $quiet->id], [], false);
+
+    $after = sequenceListStats();
+
+    expect($before[$quiet->id])->toEndWith('recovered')
+        ->and($before[$unused->id])->toBe('No carts yet')
+        ->and($before[$off->id])->toBe('Off')
+        ->and($after[$quiet->id])->toBe('No carts in the last 30 days')
+        ->and($after[$unused->id])->toBe('No carts yet')
+        ->and($after[$off->id])->toBe('Off');
 });
 
 /**

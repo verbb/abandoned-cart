@@ -25,6 +25,7 @@
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed a cart’s page saying Commerce no longer has the cart when its items had all been removed.
+- Fixed the Sequences list showing “No carts yet” for a sequence that has had carts, but none in the last 30 days.
 - Fixed searches on the Carts screen getting slower as cart history built up.
 - Fixed changing the order of sequences setting a new **Last Changed** date on every sequence in the list, including those that hadn’t moved.
 - Fixed double-clicking a preset or **Blank Sequence** in the New Sequence dialog creating the sequence twice.
