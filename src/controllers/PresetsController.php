@@ -2,6 +2,7 @@
 namespace verbb\abandonedcart\controllers;
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\helpers\Duration;
 use verbb\abandonedcart\models\Email;
 use verbb\abandonedcart\models\Preset;
 use verbb\abandonedcart\models\Sequence;
@@ -151,9 +152,10 @@ class PresetsController extends BaseAdminController
         $emails = [];
 
         foreach (array_values($posted) as $email) {
-            $value = max(0, (int)($email['delayValue'] ?? 0));
-            $unit = self::UNIT_MINUTES[$email['delayUnit'] ?? 'hours'] ?? 60;
-            $row = ['delayMinutes' => $value * $unit];
+            // Convert the delay as the email editor does, so a decimal such as 0.5 days keeps its 720 minutes. An
+            // unknown unit still counts as hours.
+            $unit = isset(self::UNIT_MINUTES[$email['delayUnit'] ?? '']) ? $email['delayUnit'] : 'hours';
+            $row = ['delayMinutes' => Duration::toMinutes(['value' => $email['delayValue'] ?? '', 'unit' => $unit]) ?? 0];
 
             foreach (['subject', 'previewText', 'heading', 'message', 'buttonLabel', 'discountCode', 'emailTemplate'] as $field) {
                 $text = trim((string)($email[$field] ?? ''));

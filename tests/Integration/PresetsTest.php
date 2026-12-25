@@ -1,6 +1,7 @@
 <?php
 
 use verbb\abandonedcart\AbandonedCart;
+use verbb\abandonedcart\controllers\PresetsController;
 use verbb\abandonedcart\events\RegisterAudiencesEvent;
 use verbb\abandonedcart\events\RegisterPresetsEvent;
 use verbb\abandonedcart\models\Email;
@@ -165,4 +166,30 @@ it('doesn’t save a preset with email copy too long for a sequence, but still l
     $emails[1]['previewText'] = str_repeat('a', 255);
     $preset->emails = $emails;
     expect($presets->savePreset($preset))->toBeTrue();
+});
+
+it('converts a preset email’s decimal delay the way the email editor does', function() {
+    $controller = new PresetsController('presets', AbandonedCart::$plugin);
+    $method = new ReflectionMethod($controller, '_emails');
+
+    $emails = $method->invoke($controller, [
+        ['delayValue' => '1.5', 'delayUnit' => 'hours', 'subject' => 'One'],
+        ['delayValue' => '0.5', 'delayUnit' => 'days', 'subject' => 'Two'],
+        ['delayValue' => '2', 'delayUnit' => 'days', 'subject' => 'Three'],
+        ['delayValue' => '45', 'delayUnit' => 'minutes', 'subject' => 'Four'],
+        ['delayValue' => '', 'delayUnit' => 'hours', 'subject' => 'Five'],
+        ['delayValue' => '-1', 'delayUnit' => 'hours', 'subject' => 'Six'],
+        ['delayValue' => 'abc', 'delayUnit' => 'hours', 'subject' => 'Seven'],
+    ]);
+
+    expect(array_column($emails, 'delayMinutes'))->toBe([90, 720, 2880, 45, 0, 0, 0]);
+});
+
+it('still counts a preset email delay in an unknown unit as hours', function() {
+    $controller = new PresetsController('presets', AbandonedCart::$plugin);
+    $method = new ReflectionMethod($controller, '_emails');
+
+    $emails = $method->invoke($controller, [['delayValue' => '3', 'delayUnit' => 'weeks', 'subject' => 'One']]);
+
+    expect($emails[0]['delayMinutes'])->toBe(180);
 });
