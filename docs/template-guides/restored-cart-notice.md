@@ -50,6 +50,8 @@ Turn on a sequence on a development site, then add something to a cart and enter
 
 Follow the link in the email. If you abandoned the cart while signed in to an account, follow the link while signed in to that account, because a cart that belongs to an account only reopens for that account and anyone else is sent to the login page first. Your cart page should show the notice and, if the email has a discount code, the applied code.
 
+If your customers have accounts, try this with a cart you abandoned while signed in, then sign out and follow the link again. Once you've signed in, you should land on your cart page with the notice, as before. If you end up somewhere else, your sign-in form needs the change described in [Carts That Belong to an Account](../feature-tour/recovery-links.md#carts-that-belong-to-an-account).
+
 ## Change the Notice Wording
 
 The notice comes from Abandoned Cart's translations. To change it, create a site translation file for your language, such as `translations/en/abandoned-cart.php`, and return the original text with your replacement:

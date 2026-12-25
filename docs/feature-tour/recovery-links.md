@@ -12,7 +12,17 @@ The Return Page comes from **Abandoned Carts → Settings → General Settings**
 
 ### Carts That Belong to an Account
 
-Emails are sometimes forwarded, and recovery links shouldn't reveal one customer's cart to someone else. When a cart belongs to a customer who can sign in to their account, the link only restores it for that customer. That includes an account that hasn't been activated yet, such as one created when the customer registered at checkout, so that customer needs to activate their account and sign in before the link restores their cart. A visitor who isn't signed in, including the customer, is sent to your site's login page first and returns to the link once signed in. The login page is the one set by Craft's `loginPath` setting, or `login` when it's turned off, so your site needs a front-end login page at that path. Without one, account holders following a link see a page not found error. Someone already signed in to a different account, such as a customer with separate personal and work accounts, sees a page saying the cart belongs to another account instead. They can sign out and follow the link again to sign in as the cart's owner. Carts from guest checkouts restore for whoever follows the link.
+Emails are sometimes forwarded, and recovery links shouldn't reveal one customer's cart to someone else. When a cart belongs to a customer who can sign in to their account, the link only restores it for that customer. That includes an account that hasn't been activated yet, such as one created when the customer registered at checkout, so that customer needs to activate their account and sign in before the link restores their cart. A visitor who isn't signed in, including the customer, is sent to your site's login page first, and back to the link once signed in if your sign-in form allows it, as explained below. The login page is the one set by Craft's `loginPath` setting, or `login` when it's turned off, so your site needs a front-end login page at that path. Without one, account holders following a link see Craft's control panel sign-in page or a page not found error. Someone already signed in to a different account, such as a customer with separate personal and work accounts, sees a page saying the cart belongs to another account instead. They can sign out and follow the link again to sign in as the cart's owner. Carts from guest checkouts restore for whoever follows the link.
+
+Craft takes the customer back to the link after they sign in, unless your sign-in form sends them somewhere else with `redirectInput()`. If it does, they miss the notice and the email's discount code, and the click isn't recorded. The sign-in page in Commerce's example templates works this way. If your site uses it, change `redirectUrl` in `shop/customer/sign-in.twig`, where `shop` is the folder you generated the templates into:
+
+```twig
+{% include 'shop/customer/_includes/sign-in' with {
+    redirectUrl: craft.app.user.getReturnUrl(siteUrl('shop/customer'))
+} %}
+```
+
+Customers then go back to the page that asked them to sign in, such as a recovery link, or to `shop/customer` if none did. In a form of your own, pass the same `getReturnUrl()` call to `redirectInput()`, with the page you normally send customers to.
 
 ### When a Link Can't Restore the Cart
 
