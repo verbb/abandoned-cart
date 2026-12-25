@@ -75,9 +75,9 @@
         {# The checklist leaves once the first cart enters recovery, which is when this step happens, so on this page it's never done. #}
         <pk-setup-step heading="{{ 'Email your first abandoned cart' | t('abandoned-cart') }}">
             {% if enabled %}
-                {{ 'The first email goes out once a cart with an email address goes {time}.' | t('abandoned-cart', { time: abandonedAfter | lower }) }}
+                {{ 'The first email goes out once a cart with an email address goes {time}.' | t('abandoned-cart', { time: firstEmailAfter | lower }) }}
             {% else %}
-                {{ 'Once recovery is on, a cart with an email address that goes {time} gets the first email.' | t('abandoned-cart', { time: abandonedAfter | lower }) }}
+                {{ 'Once recovery is on, a cart with an email address that goes {time} gets the first email.' | t('abandoned-cart', { time: firstEmailAfter | lower }) }}
             {% endif %}
         </pk-setup-step>
 

@@ -44,12 +44,14 @@ class OverviewController extends BaseCpController
         if ($this->_showSetup()) {
             $state = $plugin->getState();
             $enabled = $sequences->getEnabledSequences();
+            // The first sequence on is the one a new cart most likely meets, so its timing describes what happens next.
+            $next = $enabled[0] ?? $fallback;
 
             return $this->renderTemplate('abandoned-cart/overview/_setup', [
                 'fallback' => $fallback,
                 'enabled' => $enabled,
-                // The first sequence on is the one a new cart most likely meets, so its timing describes what happens next.
-                'schedule' => $this->_schedule($enabled[0] ?? $fallback),
+                'schedule' => $this->_schedule($next),
+                'firstEmailAfter' => $next ? $this->_firstEmailAfter($next) : null,
                 'sending' => $this->_sendingCheck(),
                 'testSentAt' => $state->get(State::TEST_SENT_AT),
                 'emailsReviewed' => $state->get(State::EMAILS_REVIEWED_AT) || $this->_emailsEdited($fallback),
@@ -174,6 +176,18 @@ class OverviewController extends BaseCpController
         }
 
         return $steps;
+    }
+
+    /**
+     * How long a cart goes without changes before a sequence's first email, which is Abandoned After plus email 1's own
+     * delay, counted as `Attempts::scheduleAttempts()` counts it.
+     */
+    private function _firstEmailAfter(\verbb\abandonedcart\models\Sequence $sequence): string
+    {
+        $firstEmail = $sequence->getEmails()[0] ?? null;
+        $minutes = $sequence->getAbandonedAfterMinutes() + max(0, $firstEmail->delayMinutes ?? 0);
+
+        return Craft::t('abandoned-cart', '{time} without changes', ['time' => Duration::humanize($minutes)]);
     }
 
     /**

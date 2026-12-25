@@ -29,6 +29,7 @@
 - Fixed changing the order of sequences setting a new **Last Changed** date on every sequence in the list, including those that hadn’t moved.
 - Fixed double-clicking a preset or **Blank Sequence** in the New Sequence dialog creating the sequence twice.
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.
+- Fixed the Overview’s setup checklist leaving out the first email’s own delay when it says how long a cart goes without changes before that email.
 - Fixed the Carts and Customers sidebars not highlighting the selected source, or styling the “Sequences” heading, on Craft 5.6 and 5.7.
 - Fixed the drag handles on the Sequences page, and the “Recovery is off” icon on System Status, not showing on Craft 5.6 and 5.7.
 
