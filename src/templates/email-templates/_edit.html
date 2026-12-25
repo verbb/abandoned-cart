@@ -92,7 +92,7 @@
         name: 'isDefault',
         on: template.isDefault,
         errors: template.getErrors('isDefault'),
-        disabled: readOnly or template.isDefault,
+        disabled: readOnly or isCurrentDefault,
     }) }}
 
     <pk-alert class="ac-alert" variant="info">

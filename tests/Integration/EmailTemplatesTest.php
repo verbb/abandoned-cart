@@ -94,6 +94,119 @@ it('checks handles that differ only in case the way the database compares them',
     }
 });
 
+/**
+ * Saves the email template editor with `$fields`, as an admin. Returns null once it saves. When it doesn't, the editor is
+ * rendered again with what was posted, as Craft does, and this returns the fields a browser would post from that page.
+ * Browsers leave out disabled fields.
+ */
+function postEmailTemplateForm(array $fields): ?array
+{
+    $app = Craft::$app;
+    $user = new craft\elements\User(['username' => 'template-form-' . StringHelper::randomString(8), 'email' => StringHelper::randomString(8) . '@example.test', 'admin' => true]);
+
+    expect($app->getElements()->saveElement($user, false))->toBeTrue();
+
+    $request = new craft\web\Request(['cookieValidationKey' => 'abandoned-cart-tests', 'isConsoleRequest' => false]);
+    $request->setBodyParams($fields);
+    // A JSON request, because the console test app has no session for the flash message.
+    $request->getHeaders()->set('Accept', 'application/json')->set('X-Http-Method-Override', 'POST');
+    $originalRequest = $app->get('request');
+    $originalResponse = $app->get('response');
+    $originalIdentity = $app->getUser()->getIdentity();
+    $originalController = $app->controller;
+    $view = $app->getView();
+    $originalMode = $view->getTemplateMode();
+
+    try {
+        $app->set('request', $request);
+        $app->set('response', new craft\web\Response());
+        $app->getUser()->setIdentity($user);
+
+        // Keeps the template that couldn't be saved, which Craft passes on to `actionEdit()`.
+        $app->controller = new class('email-templates', AbandonedCart::$plugin) extends EmailTemplatesController {
+            public ?EmailTemplate $failed = null;
+
+            public function asModelFailure(yii\base\Model|craft\base\ModelInterface $model, ?string $message = null, ?string $modelName = null, array $data = [], array $routeParams = []): ?yii\web\Response
+            {
+                $this->failed = $model;
+
+                return null;
+            }
+        };
+
+        if ($app->controller->actionSave()) {
+            return null;
+        }
+
+        $response = $app->controller->actionEdit($app->controller->failed->id, $app->controller->failed);
+        $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+        $page = $response->getBehavior(craft\web\TemplateResponseBehavior::NAME);
+        // A console request can't render the full control panel layout, so the page renders inside a bare one.
+        $layout = $view->getTwig()->createTemplate('{% block content %}{% endblock %}');
+        $html = $view->renderTemplate($page->template, ['parentLayout' => $layout, 'currentUser' => $user] + $page->variables);
+    } finally {
+        $view->setTemplateMode($originalMode);
+        $app->controller = $originalController;
+        $app->getUser()->setIdentity($originalIdentity);
+        $app->set('request', $originalRequest);
+        $app->set('response', $originalResponse);
+        $app->getElements()->deleteElement($user, true);
+    }
+
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+    $posted = [];
+
+    foreach ((new DOMXPath($dom))->query('//input[@name][not(@disabled)]') as $input) {
+        $posted[$input->getAttribute('name')] = $input->getAttribute('value');
+    }
+
+    return array_intersect_key($posted, array_flip(['templateId', 'name', 'handle', 'isDefault']));
+}
+
+it('makes a template the default when that was chosen in a save that failed', function() {
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $existing = new EmailTemplate(['name' => 'Autumn', 'handle' => 'autumn']);
+
+    try {
+        // A new template, whose handle is already in use.
+        $page = postEmailTemplateForm(['name' => 'Winter', 'handle' => 'default', 'isDefault' => '1']);
+
+        expect($page)->toMatchArray(['name' => 'Winter', 'handle' => 'default'])
+            ->and($templates->getDefaultTemplate()?->handle)->toBe('default')
+            ->and(postEmailTemplateForm(array_merge($page, ['handle' => 'winter'])))->toBeNull()
+            ->and($templates->getDefaultTemplate()?->handle)->toBe('winter');
+
+        // A saved template that isn't the default.
+        expect($templates->saveTemplate($existing))->toBeTrue();
+        $page = postEmailTemplateForm(['templateId' => $existing->id, 'name' => 'Autumn', 'handle' => 'not a handle', 'isDefault' => '1']);
+
+        expect($page)->toMatchArray(['templateId' => (string)$existing->id, 'handle' => 'not a handle'])
+            ->and($templates->getDefaultTemplate()?->handle)->toBe('winter')
+            ->and(postEmailTemplateForm(array_merge($page, ['handle' => 'autumn'])))->toBeNull()
+            ->and($templates->getDefaultTemplate()?->handle)->toBe('autumn');
+    } finally {
+        restoreDefaultTemplate();
+    }
+});
+
+it('keeps Default Template locked on the current default after a save that failed', function() {
+    $templates = AbandonedCart::$plugin->getEmailTemplates();
+    $default = $templates->getTemplateByHandle('default');
+
+    try {
+        // The switch is locked on the page, so it isn't posted the first time either.
+        $page = postEmailTemplateForm(['templateId' => $default->id, 'name' => $default->name, 'handle' => 'not a handle']);
+
+        expect($page)->toHaveKey('handle', 'not a handle')
+            ->and($page)->not->toHaveKey('isDefault')
+            ->and(postEmailTemplateForm(array_merge($page, ['handle' => 'default'])))->toBeNull()
+            ->and($templates->getDefaultTemplate()?->id)->toBe($default->id);
+    } finally {
+        restoreDefaultTemplate();
+    }
+});
+
 it('keeps exactly one default template', function() {
     $templates = AbandonedCart::$plugin->getEmailTemplates();
     $editorial = new EmailTemplate(['name' => 'Editorial', 'handle' => 'editorial', 'isDefault' => true]);

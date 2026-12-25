@@ -45,9 +45,13 @@ class EmailTemplatesController extends BaseAdminController
             }
         }
 
+        $default = AbandonedCart::$plugin->getEmailTemplates()->getDefaultTemplate();
+
         return $this->renderTemplate('abandoned-cart/email-templates/_edit', [
             'template' => $template,
             'isNew' => !$template->id,
+            // After a failed save, `$template` holds what was posted, so its own `isDefault` may not be saved yet.
+            'isCurrentDefault' => $default && $default->id === $template->id,
         ]);
     }
 
