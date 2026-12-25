@@ -661,6 +661,7 @@ return [
   'They’ve also unsubscribed, so they stay unsubscribed if removed.' => 'They’ve also unsubscribed, so they stay unsubscribed if removed.',
   'This cart belongs to another account' => 'This cart belongs to another account',
   'This cart is empty' => 'This cart is empty',
+  'This cart is empty.' => 'This cart is empty.',
   'This cart’s remaining emails were deleted, so it receives nothing more.' => 'This cart’s remaining emails were deleted, so it receives nothing more.',
   'This code is added to your cart when you return' => 'This code is added to your cart when you return',
   'This customer hasn’t abandoned a cart.' => 'This customer hasn’t abandoned a cart.',

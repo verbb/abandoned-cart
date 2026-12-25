@@ -1,4 +1,5 @@
-{# Cart contents as the plugin saw them. `cart` is a CartSummary, or null when the Commerce cart was purged. #}
+{# Cart contents as the plugin saw them. `cart` is a CartSummary, or null when the Commerce cart was purged. A cart whose
+   items were all removed is still in Commerce, so it has a CartSummary with no `items`. #}
 <div class="ac-card">
     <div class="ac-card__head">
         <h2>{{ 'Cart Contents' | t('abandoned-cart') }}</h2>
@@ -21,6 +22,8 @@
             </tfoot>
         </table>
         {% js %}Craft.cp.elementThumbLoader.load($('.ac-items'));{% endjs %}
+    {% elseif cart %}
+        <p class="light">{{ 'This cart is empty.' | t('abandoned-cart') }}</p>
     {% else %}
         <p class="light">{{ 'Commerce no longer has this cart, so its contents can’t be shown. It was worth {value} when abandoned.' | t('abandoned-cart', { value: total }) }}</p>
     {% endif %}
