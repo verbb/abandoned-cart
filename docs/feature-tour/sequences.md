@@ -63,7 +63,7 @@ On a store that sells in more than one currency, the **Cart Value** amount is sh
 
 Developers can add audiences of their own with the [`registerAudiences` event](../developers/events.md#the-registeraudiences-event), and they appear in the same list.
 
-On a multi-site install, **Sites** limits the sequence to carts from the sites you tick. Leave every site unticked to include them all. An email's heading and message are written in one language, so a store with sites in several languages gives each language its own sequence and limits it to the matching sites. Subjects can also be translated with Twig, as [Emails & Email Templates](emails-email-templates.md#twig-in-subjects-and-preview-text) explains.
+On a multi-site install, **Sites** limits the sequence to carts from the sites you tick. Leave every site unticked to include them all. An email's heading and message are written in one language, so a store with sites in several languages gives each language its own sequence and limits it to the matching sites. The Sequences list and each cart's page show the sites after the audience. Subjects can also be translated with Twig, as [Emails & Email Templates](emails-email-templates.md#twig-in-subjects-and-preview-text) explains.
 
 If you delete a site, sequences limited to it keep it ticked under **Sites**, marked as deleted, so they don't start taking carts from your other sites. A sequence whose only ticked sites have been deleted gets no carts until you change its sites, and the sequence page warns you about it. Untick a deleted site to remove it, or leave every site unticked to include them all.
 

@@ -47,6 +47,7 @@
 - Fixed the notice after creating a sequence from a preset naming only the last email that falls back to the default template, when several of its emails use a template the site doesn’t have.
 - Fixed an email template not becoming the default when Default Template was switched on and the first save failed, such as for a handle that was already in use.
 - Fixed an error when an email template or sequence preset was saved with a blank name while Dev Mode was on.
+- Fixed the Sequences list and cart pages not saying which sites a sequence is limited to.
 - Fixed JavaScript errors when opening the default sequence.
 - Fixed clicking a field’s label in an email just added to a sequence preset putting the cursor in another added email, when more than one had been added since the preset was last saved.
 - Fixed the setup messages on the Overview and Sequences screens saying the default sequence has three reminders and uses the bundled design after its emails or their template had been changed.

@@ -169,6 +169,69 @@ it('keeps a sequence limited to a deleted site on that site when its page is sav
     }
 });
 
+/**
+ * What the Sequences list says each sequence is for, by sequence ID, from the variables its action passes to the template.
+ */
+function listedAudiences(User $user): array
+{
+    $variables = asSequenceManager($user, [], fn() => (new SequencesController('sequences', AbandonedCart::$plugin))->actionIndex()->getBehavior(TemplateResponseBehavior::NAME)->variables);
+    $audiences = [];
+
+    foreach ($variables['sequences'] as $item) {
+        $audiences[$item['sequence']->id] = $item['audience'];
+    }
+
+    return $audiences;
+}
+
+it('says which site a sequence is limited to in the Sequences list and on its carts’ pages', function() {
+    $primary = Craft::$app->getSites()->getPrimarySite();
+    $sequence = new Sequence(['name' => 'Primary Site', 'siteIds' => [$primary->id]]);
+
+    expect(AbandonedCart::$plugin->getSequences()->saveSequence($sequence))->toBeTrue();
+
+    $sequence = $this->turnOn($sequence);
+    $this->createCart('one.site@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+
+    $listed = listedAudiences(sequenceManager());
+    $limited = 'Every abandoned cart · Sites: ' . $primary->getName();
+
+    expect($listed[$sequence->id])->toBe($limited)
+        ->and($listed[AbandonedCart::$plugin->getSequences()->getFallbackSequence()->id])->toBe('Every cart that doesn’t match a sequence above')
+        ->and(cartPageVariables(recoveryFor('one.site@example.test'))['audience'])->toBe($limited);
+});
+
+it('names a sequence’s sites in the Sequences list, and says when they’ve all been deleted', function() {
+    $sites = [];
+
+    try {
+        foreach (['German' => false, 'French' => false, 'Italian' => false, 'Spanish' => false, 'Danish' => true] as $name => $deleted) {
+            $sites[$name] = addSiteRow($name, $deleted);
+        }
+
+        $manager = sequenceManager();
+        $sequence = new Sequence(['name' => 'Some Sites']);
+        $listed = function(array $names, string $audienceType = Sequence::AUDIENCE_ALL) use ($sequence, $sites, $manager): string {
+            $sequence->siteIds = array_map(fn(string $name): int => $sites[$name], $names);
+            $sequence->audienceType = $audienceType;
+
+            expect(AbandonedCart::$plugin->getSequences()->saveSequence($sequence))->toBeTrue();
+
+            return listedAudiences($manager)[$sequence->id];
+        };
+
+        expect($listed([]))->toBe('Every abandoned cart')
+            ->and($listed(['German', 'French', 'Italian']))->toBe('Every abandoned cart · Sites: German, French, Italian')
+            ->and($listed(['German', 'French', 'Italian', 'Spanish']))->toBe('Every abandoned cart · Sites: German, French, Italian, Spanish')
+            ->and($listed(['German', 'Danish']))->toBe('Every abandoned cart · Sites: German')
+            ->and($listed(['Danish']))->toBe('Every abandoned cart · Its sites have been deleted')
+            ->and($listed(['German'], Sequence::AUDIENCE_FIRST_TIME))->toBe('Customer hasn’t ordered yet · Sites: German');
+    } finally {
+        removeSiteRows(array_values($sites));
+    }
+});
+
 it('shows a deleted site on a single-site install and lets it be unticked', function() {
     $frenchId = addSiteRow('French', true);
     $goneId = $frenchId + 1000;

@@ -80,6 +80,26 @@ class Audiences extends Component
         };
     }
 
+    /**
+     * The audience's description followed by the sites the sequence is limited to, for screens that don't show its Sites
+     * field. On its own, "Every abandoned cart" isn't true of a sequence that only takes one site's carts.
+     */
+    public function describeWithSites(Sequence $sequence): string
+    {
+        $audience = $this->describe($sequence);
+
+        if (!$sequence->siteIds) {
+            return $audience;
+        }
+
+        // A deleted site has no name to show.
+        $names = array_filter(array_map(static fn(int $siteId): ?string => Craft::$app->getSites()->getSiteById($siteId, true)?->getName(), $sequence->siteIds));
+
+        return $names
+            ? Craft::t('abandoned-cart', '{audience} · Sites: {sites}', ['audience' => $audience, 'sites' => implode(', ', $names)])
+            : Craft::t('abandoned-cart', '{audience} · Its sites have been deleted', ['audience' => $audience]);
+    }
+
     public function matches(Sequence $sequence, Order $order): bool
     {
         if (!$this->matchesSites($sequence, $order)) {

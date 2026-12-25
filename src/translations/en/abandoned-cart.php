@@ -746,6 +746,8 @@ return [
   'You’re signed in to a different account from the one this cart belongs to. Sign out, then follow the link again to sign in to the right account.' => 'You’re signed in to a different account from the one this cart belongs to. Sign out, then follow the link again to sign in to the right account.',
   'You’re unsubscribed' => 'You’re unsubscribed',
   '[Test] {subject}' => '[Test] {subject}',
+  '{audience} · Its sites have been deleted' => '{audience} · Its sites have been deleted',
+  '{audience} · Sites: {sites}' => '{audience} · Sites: {sites}',
   '{count, plural, =0{no earlier orders} =1{1 earlier order} other{# earlier orders}}' => '{count, plural, =0{no earlier orders} =1{1 earlier order} other{# earlier orders}}',
   '{count, plural, =1{1 cart from a blocked domain isn’t} other{# carts from blocked domains aren’t}} counted.' => '{count, plural, =1{1 cart from a blocked domain isn’t} other{# carts from blocked domains aren’t}} counted.',
   '{count, plural, =1{1 cart was} other{# carts were}} skipped before any email.' => '{count, plural, =1{1 cart was} other{# carts were}} skipped before any email.',

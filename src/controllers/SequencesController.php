@@ -46,7 +46,7 @@ class SequencesController extends BaseCpController
         return $this->renderTemplate('abandoned-cart/sequences/index', [
             'sequences' => array_map(fn(Sequence $sequence): array => [
                 'sequence' => $sequence,
-                'audience' => $plugin->getAudiences()->describe($sequence),
+                'audience' => $plugin->getAudiences()->describeWithSites($sequence),
                 'schedule' => $this->_schedule($sequence),
                 'stats' => $stats[$sequence->id] ?? null,
             ], $sequences),

@@ -244,7 +244,7 @@ class CartsController extends BaseCpController
             // aren't earlier orders, and counting them would contradict the First order flag set when it was recovered.
             'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order, $recovery->abandonedAt) : null,
             'sequence' => $sequence,
-            'audience' => $sequence ? $plugin->getAudiences()->describe($sequence) : null,
+            'audience' => $sequence ? $plugin->getAudiences()->describeWithSites($sequence) : null,
             'clicked' => $this->_clickedAttemptIds($recovery, $activities),
             'continuedIn' => $this->_continuedIn($recovery, $activities),
         ]);
