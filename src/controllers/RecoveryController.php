@@ -285,8 +285,9 @@ class RecoveryController extends Controller
 
         // Inside the site's own layout when one is set, so these pages look like the rest of the store. It's rendered as
         // a page, like the site's own pages, because only then does Craft output the CSS, JS and head tags the layout
-        // registers. The wrapper template isn't registered for control panel requests (see AbandonedCart::init()).
-        $wrapper = 'abandoned-cart/_customer-page';
+        // registers. The wrapper template isn't registered for control panel requests (see AbandonedCart::init()). Its
+        // name includes `.twig`, because site pages only try the extensions in `defaultTemplateExtensions`, which can leave it out.
+        $wrapper = 'abandoned-cart/_customer-page.twig';
 
         if ($layout && $view->doesTemplateExist($layout, View::TEMPLATE_MODE_SITE) && $view->doesTemplateExist($wrapper, View::TEMPLATE_MODE_SITE)) {
             $html = $view->renderPageTemplate($wrapper, ['layout' => $layout, 'body' => $body], View::TEMPLATE_MODE_SITE);

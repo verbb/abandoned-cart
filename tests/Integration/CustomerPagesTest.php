@@ -3,16 +3,18 @@
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\RecoveryController;
 
+use craft\helpers\App;
+
 uses(verbb\abandonedcart\tests\Integration\TestCase::class);
 
 /**
  * Opens an invalid recovery link as a web request, with `$source` saved as the site layout set for Page Template.
  */
-function customerPageInLayout(string $source): craft\web\Response
+function customerPageInLayout(string $source, string $extension = 'twig'): craft\web\Response
 {
     $app = Craft::$app;
     $name = '_customer-pages-test/layout-' . bin2hex(random_bytes(4));
-    $path = $app->getPath()->getSiteTemplatesPath() . '/' . $name . '.twig';
+    $path = $app->getPath()->getSiteTemplatesPath() . '/' . $name . '.' . $extension;
     $original = ['request' => $app->get('request'), 'response' => $app->get('response')];
 
     @mkdir(dirname($path), 0775, true);
@@ -76,6 +78,26 @@ TWIG);
     'a layout like the docs’ example' => ['', '', ''],
     'a layout that calls head(), beginBody() and endBody()' => ['{{ head() }}', '{{ beginBody() }}', '{{ endBody() }}'],
 ]);
+
+it('shows customer pages in the Page Template on a site that leaves out .twig', function() {
+    $app = Craft::$app;
+    $general = $app->getConfig()->getGeneral();
+    $extensions = $general->defaultTemplateExtensions;
+    $view = $app->get('view');
+
+    try {
+        $general->defaultTemplateExtensions = ['html'];
+        // A new view, because a view keeps the extensions and template paths it has already looked up.
+        $app->set('view', App::viewConfig());
+        $response = customerPageInLayout('<header>Layout header</header><main>{% block content %}{% endblock %}</main>', 'html');
+    } finally {
+        $general->defaultTemplateExtensions = $extensions;
+        $app->set('view', $view);
+    }
+
+    expect((string)$response->data)->toContain('<header>Layout header</header>')
+        ->toContain('data-page="notFound"');
+});
 
 it('keeps the customer page wrapper from being requested as a site page', function() {
     // A fresh view, because a view caches resolved templates without regard to whether only public ones were wanted.
