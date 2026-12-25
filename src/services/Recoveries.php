@@ -649,11 +649,15 @@ class Recoveries extends Component
             return;
         }
 
+        // A recovery period can be over for a while before a run ends the recovery, so a change made by then can be the
+        // customer coming back, which is a new abandonment.
+        $isPeriodOver = in_array($reason, [Recovery::END_FINISHED, Recovery::END_EXPIRED], true);
+
         Db::update(Table::RECOVERIES, [
             'status' => Recovery::STATUS_ENDED,
             'endReason' => $reason,
             'endedAt' => Db::prepareDateForDb(new DateTime()),
-        ], ['id' => $recovery->id, 'status' => Recovery::STATUS_ACTIVE]);
+        ] + ($isPeriodOver ? [] : $this->_getUnseenCartChange($recovery)), ['id' => $recovery->id, 'status' => Recovery::STATUS_ACTIVE]);
 
         $label = Recovery::endReasonLabels()[$reason] ?? $reason;
         AbandonedCart::$plugin->getAttempts()->cancelScheduled($recovery, mb_strtolower($label));
@@ -1382,7 +1386,7 @@ class Recoveries extends Component
             'couponCode' => $order->couponCode,
             'endReason' => null,
             'endedAt' => null,
-        ], ['id' => $recovery->id]);
+        ] + ($recovery->getIsActive() ? $this->_getUnseenCartChange($recovery) : []), ['id' => $recovery->id]);
 
         AbandonedCart::$plugin->getAttempts()->cancelScheduled($recovery, Craft::t('abandoned-cart', 'the order was completed'));
         AbandonedCart::$plugin->getActivities()->log($recovery->id, Activities::TYPE_RECOVERED, $creditedId, ['number' => $order->reference ?: $order->getShortNumber(), 'position' => $credited?->position]);
@@ -1392,6 +1396,47 @@ class Recoveries extends Component
         }
 
         return true;
+    }
+
+    /**
+     * What to save on a recovery that's ending when the customer changed its cart after the last run: the cart's time and
+     * value, as `rescheduleChangedCarts()` saves for a recovery still under way. Without them the change would look like
+     * it came after the end, and the cart would be picked up again. A cart whose email address changed keeps the
+     * recovery's time, so it's still picked up for the new address.
+     */
+    private function _getUnseenCartChange(Recovery $recovery): array
+    {
+        if (!$recovery->orderId || !$recovery->abandonedAt) {
+            return [];
+        }
+
+        $abandonedAt = Db::prepareDateForDb($recovery->abandonedAt);
+
+        // Trashing a cart, restoring it and saving its addresses only move the element's date, and Commerce can update the
+        // order's row on its own, so a change is one that moved both.
+        $cart = (new Query())
+            ->select(['o.dateUpdated', 'o.total'])
+            ->from(['elements' => CraftTable::ELEMENTS])
+            ->innerJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[elements.id]]')
+            ->where(['elements.id' => $recovery->orderId, 'o.isCompleted' => false])
+            ->andWhere(['>', 'elements.dateUpdated', $abandonedAt])
+            ->andWhere(['>', 'o.dateUpdated', $abandonedAt])
+            ->one();
+
+        if (!$cart) {
+            return [];
+        }
+
+        $order = Order::find()->id($recovery->orderId)->status(null)->trashed(null)->one();
+
+        if (!$order || $this->hasCartEmailChanged($recovery, $order)) {
+            return [];
+        }
+
+        return [
+            'abandonedAt' => $cart['dateUpdated'],
+            'cartTotal' => (float)$cart['total'],
+        ];
     }
 
     private function _wasContactedRecently(Customer $customer, Sequence $sequence, DateTime $now, Order $order): bool
