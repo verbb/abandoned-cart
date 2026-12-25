@@ -1017,6 +1017,14 @@
     margin-top: 8px;
 }
 
+/* One of these holds an email's subject, which can be wider than the card. */
+.ac-chips .ac-chip {
+    height: auto;
+    padding-block: 1px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .ac-chip--good {
     background: #e3f5ec;
     color: #0f8a5f;
