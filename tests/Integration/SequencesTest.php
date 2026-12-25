@@ -316,6 +316,58 @@ it('keeps the default sequence last whatever order is saved', function() {
     expect($order)->toBe([$second->id, $first->id, $fallback->id]);
 });
 
+it('leaves Last Changed alone for sequences a reorder doesn’t move', function() {
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $deleted = saveSequence(['name' => 'Deleted']);
+    $first = saveSequence(['name' => 'First']);
+    $second = saveSequence(['name' => 'Second']);
+    $third = saveSequence(['name' => 'Third']);
+    $ids = [$first->id, $second->id, $third->id];
+    // Deleting the sequence above the rest leaves First at the top of the list, but not at the first `sortOrder`.
+    $sequences->deleteSequence($deleted);
+    $yesterday = Db::prepareDateForDb(new DateTime('-1 day'));
+    Db::update('{{%abandonedcart_sequences}}', ['dateUpdated' => $yesterday], ['id' => $ids], [], false);
+
+    // Third is dragged above Second, so First keeps its place.
+    $sequences->reorderSequences([$first->id, $third->id, $second->id]);
+    $dates = (new Query())->select(['id', 'dateUpdated'])->from('{{%abandonedcart_sequences}}')->where(['id' => $ids])->pairs();
+
+    expect(array_map(fn(Sequence $sequence) => $sequence->id, $sequences->getAllSequences()))->toBe([$first->id, $third->id, $second->id, $sequences->getFallbackSequence()->id])
+        ->and($dates[$first->id])->toBe($yesterday)
+        ->and($dates[$second->id])->not->toBe($yesterday)
+        ->and($dates[$third->id])->not->toBe($yesterday);
+});
+
+it('updates Last Changed for the sequences a reorder moves when the page is out of date', function() {
+    $sequences = AbandonedCart::$plugin->getSequences();
+    $first = saveSequence(['name' => 'First']);
+    $deleted = saveSequence(['name' => 'Deleted']);
+    $second = saveSequence(['name' => 'Second']);
+    $third = saveSequence(['name' => 'Third']);
+    $ids = [$first->id, $second->id, $third->id];
+    $yesterday = Db::prepareDateForDb(new DateTime('-1 day'));
+    $backdate = fn() => Db::update('{{%abandonedcart_sequences}}', ['dateUpdated' => $yesterday], ['id' => $ids], [], false);
+    $changed = fn(): array => array_map('intval', (new Query())->select(['id'])->from('{{%abandonedcart_sequences}}')->where(['id' => $ids])->andWhere(['not', ['dateUpdated' => $yesterday]])->orderBy(['id' => SORT_ASC])->column());
+
+    // Third is dragged above Second on a page that still lists a deleted sequence. It's third in both lists, but has
+    // moved up.
+    $sequences->deleteSequence($deleted);
+    $backdate();
+    $sequences->reorderSequences([$first->id, $deleted->id, $third->id, $second->id]);
+
+    expect(array_map(fn(Sequence $sequence) => $sequence->id, $sequences->getAllSequences()))->toBe([$first->id, $third->id, $second->id, $sequences->getFallbackSequence()->id])
+        ->and($changed())->toBe([$second->id, $third->id]);
+
+    // Second is dragged back above Third on a page opened before a new sequence was added and moved above them both.
+    // Third is third in both lists, but has moved down.
+    $added = saveSequence(['name' => 'Added']);
+    $sequences->reorderSequences([$first->id, $added->id, $third->id, $second->id]);
+    $backdate();
+    $sequences->reorderSequences([$first->id, $second->id, $third->id]);
+
+    expect($changed())->toBe([$second->id, $third->id]);
+});
+
 it('sets the enrolment start only when a sequence is turned on', function() {
     $sequence = saveSequence();
 

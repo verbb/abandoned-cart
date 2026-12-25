@@ -179,9 +179,17 @@ class Sequences extends Component
         $transaction = Craft::$app->getDb()->beginTransaction();
 
         try {
-            foreach (array_values($ids) as $index => $id) {
+            // The whole list is posted, so only sequences that change places get a new Last Changed. Places are compared
+            // rather than `sortOrder`, which has gaps once a sequence is deleted. An out-of-date page can post a deleted
+            // sequence or miss a new one, which would put the ones below it a place out, so only sequences in both the
+            // saved and the posted list count.
+            $saved = array_map('intval', $this->_createSequenceQuery()->select(['id'])->where(['isFallback' => false])->column());
+            $ids = array_values(array_intersect(array_map('intval', $ids), $saved));
+            $places = array_flip(array_values(array_intersect($saved, $ids)));
+
+            foreach ($ids as $index => $id) {
                 // The default sequence always stays last, whatever order is posted.
-                Db::update(Table::SEQUENCES, ['sortOrder' => $index + 1], ['id' => (int)$id, 'isFallback' => false]);
+                Db::update(Table::SEQUENCES, ['sortOrder' => $index + 1], ['id' => $id, 'isFallback' => false], [], $places[$id] !== $index);
             }
 
             $transaction->commit();
