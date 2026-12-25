@@ -2,6 +2,7 @@
 
 use verbb\abandonedcart\AbandonedCart;
 use verbb\abandonedcart\controllers\CustomersController;
+use verbb\abandonedcart\events\CustomerEvent;
 use verbb\abandonedcart\events\CustomerStatusEvent;
 use verbb\abandonedcart\models\Customer;
 use verbb\abandonedcart\services\Customers;
@@ -130,4 +131,52 @@ it('returns the new sidebar counts when an address is added to Do Not Email', fu
     [, $data] = postAddAddress(addAddressStaff(), 'sidebar.count@example.test');
 
     expect($data['sourceCounts']['doNotEmail'] ?? null)->toBe((string)($before + 1));
+});
+
+it('says Add Address failed when a plugin stops the change to Do Not Email', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $staff = addAddressStaff();
+    $existing = $customers->getOrCreateCustomer('kept.active@example.test');
+    $refuse = function(CustomerStatusEvent $event) {
+        $event->isValid = $event->status !== Customer::STATUS_DO_NOT_EMAIL;
+    };
+    $customers->on(Customers::EVENT_BEFORE_CHANGE_STATUS, $refuse);
+
+    try {
+        [$newStatus, $newData] = postAddAddress($staff, 'refused.new@example.test');
+        [$existingStatus, $existingData] = postAddAddress($staff, 'kept.active@example.test');
+    } finally {
+        $customers->off(Customers::EVENT_BEFORE_CHANGE_STATUS, $refuse);
+    }
+
+    expect($newStatus)->toBe(400)
+        ->and($newData['message'])->toBe('Couldn’t add refused.new@example.test to Do Not Email.')
+        ->and($customers->getCustomerByEmail('refused.new@example.test')->status)->toBe(Customer::STATUS_ACTIVE)
+        ->and($existingStatus)->toBe(400)
+        ->and($existingData['message'])->toBe('Couldn’t add kept.active@example.test to Do Not Email.')
+        ->and($customers->getCustomerById($existing->id)->status)->toBe(Customer::STATUS_ACTIVE);
+});
+
+it('says Add Address failed when a plugin stops the customer being saved', function() {
+    $customers = AbandonedCart::$plugin->getCustomers();
+    $staff = addAddressStaff();
+    $existing = $customers->getOrCreateCustomer('save.refused@example.test');
+    $refuse = function(CustomerEvent $event) {
+        $event->isValid = false;
+    };
+    $customers->on(Customers::EVENT_BEFORE_SAVE_CUSTOMER, $refuse);
+
+    try {
+        [$newStatus, $newData] = postAddAddress($staff, 'never.saved@example.test');
+        [$existingStatus, $existingData] = postAddAddress($staff, 'save.refused@example.test');
+    } finally {
+        $customers->off(Customers::EVENT_BEFORE_SAVE_CUSTOMER, $refuse);
+    }
+
+    expect($newStatus)->toBe(400)
+        ->and($newData['message'])->toBe('Couldn’t add never.saved@example.test to Do Not Email.')
+        ->and($customers->getCustomerByEmail('never.saved@example.test'))->toBeNull()
+        ->and($existingStatus)->toBe(400)
+        ->and($existingData['message'])->toBe('Couldn’t add save.refused@example.test to Do Not Email.')
+        ->and($customers->getCustomerById($existing->id)->status)->toBe(Customer::STATUS_ACTIVE);
 });

@@ -162,6 +162,7 @@ return [
   'Copy Templates' => 'Copy Templates',
   'Copy the bundled design to these paths, so you start from a working template. Existing files are never overwritten.' => 'Copy the bundled design to these paths, so you start from a working template. Existing files are never overwritten.',
   'Copy {label}' => 'Copy {label}',
+  'Couldn’t add {email} to Do Not Email.' => 'Couldn’t add {email} to Do Not Email.',
   'Couldn’t create the sequence: {error}' => 'Couldn’t create the sequence: {error}',
   'Couldn’t delete customer.' => 'Couldn’t delete customer.',
   'Couldn’t delete email.' => 'Couldn’t delete email.',

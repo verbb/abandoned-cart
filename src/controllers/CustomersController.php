@@ -11,6 +11,7 @@ use craft\helpers\DateTimeHelper;
 use craft\helpers\UrlHelper;
 
 use DateTime;
+use yii\base\InvalidArgumentException;
 use yii\web\NotFoundHttpException;
 use yii\web\Response;
 
@@ -177,7 +178,13 @@ class CustomersController extends BaseCpController
         }
 
         $customers = AbandonedCart::$plugin->getCustomers();
-        $customer = $customers->getOrCreateCustomer($email);
+
+        try {
+            $customer = $customers->getOrCreateCustomer($email);
+        } catch (InvalidArgumentException) {
+            // A plugin or module stopped the new customer being saved.
+            return $this->asFailure(Craft::t('abandoned-cart', 'Couldn’t add {email} to Do Not Email.', ['email' => $email]));
+        }
 
         // Adding the address again would replace the entry's note, and who added it and when, so leave it as it is,
         // as Add to Do Not Email does.
@@ -185,7 +192,9 @@ class CustomersController extends BaseCpController
             return $this->_customerListSuccess(Craft::t('abandoned-cart', '{email} is already on Do Not Email.', ['email' => $customer->email]));
         }
 
-        $customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, trim((string)$this->request->getBodyParam('note')) ?: null);
+        if (!$customers->changeStatus($customer, Customer::STATUS_DO_NOT_EMAIL, Customer::SOURCE_STAFF, trim((string)$this->request->getBodyParam('note')) ?: null)) {
+            return $this->asFailure($customer->getFirstError('status') ?? Craft::t('abandoned-cart', 'Couldn’t add {email} to Do Not Email.', ['email' => $customer->email]));
+        }
 
         return $this->_customerListSuccess(Craft::t('abandoned-cart', '{email} won’t be emailed.', ['email' => $customer->email]));
     }
