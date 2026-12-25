@@ -196,6 +196,9 @@ class Audiences extends Component
     public function createOrderCondition(array $config = []): OrderCondition
     {
         $config['class'] = OrderCondition::class;
+        // Commerce's order condition only sets its own element type from 5.1.1, and Craft leaves out the order's custom fields
+        // without one. A condition saved on an earlier version can hold a null type, so this replaces what was saved.
+        $config['elementType'] = Order::class;
         $condition = Craft::$app->getConditions()->createCondition($config);
         $condition->mainTag = 'div';
         $condition->name = 'audienceSettings[condition]';
