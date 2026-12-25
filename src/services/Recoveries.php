@@ -299,8 +299,8 @@ class Recoveries extends Component
 
         $minAbandon = min(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes(), $sequences));
         $maxReach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), $sequences));
-        $latest = (clone $now)->sub(new DateInterval('PT' . $minAbandon . 'M'));
-        $earliest = (clone $now)->sub(new DateInterval('PT' . $maxReach . 'M'));
+        $latest = $this->_getDateBefore($now, $minAbandon);
+        $earliest = $this->_getDateBefore($now, $maxReach);
 
         // Without its record, a cart that was stopped or skipped looks like one that was never picked up, so carts last
         // changed before the history purge's cutoff aren't read, even once a sequence's reach is made longer.
@@ -317,7 +317,7 @@ class Recoveries extends Component
 
         foreach ($sequences as $sequence) {
             if ($sequence->enrollmentStartedAt) {
-                $starts[] = (clone $sequence->enrollmentStartedAt)->sub(new DateInterval('PT' . $sequence->getAbandonedAfterMinutes() . 'M'));
+                $starts[] = $this->_getDateBefore($sequence->enrollmentStartedAt, $sequence->getAbandonedAfterMinutes());
             }
         }
 
@@ -924,13 +924,13 @@ class Recoveries extends Component
     {
         $now = new DateTime();
         $days = max(AbandonedCart::$plugin->getSettings()->historyRetentionDays, 30);
-        $cutoff = (clone $now)->sub(new DateInterval('P' . $days . 'D'));
+        $cutoff = $this->_getDateBefore($now, $days, 'days');
 
         // discover() only knows a cart was stopped, skipped or taken over while its record exists, so records are kept
         // while an unchanged cart is still within a sequence's reach. Switched-off sequences count, as they can be switched back on.
         $sequences = AbandonedCart::$plugin->getSequences()->getAllSequences();
         $reach = max(array_map(static fn(Sequence $sequence): int => $sequence->getAbandonedAfterMinutes() + $sequence->getRecoveryWindowMinutes(), $sequences) ?: [0]);
-        $cutoff = min($cutoff, (clone $now)->sub(new DateInterval('PT' . $reach . 'M')));
+        $cutoff = min($cutoff, $this->_getDateBefore($now, $reach));
 
         // `discover()` doesn't read carts last changed before the cutoff, so a reach made longer later can't bring back
         // carts whose records are gone. An earlier cutoff than one already used doesn't replace it, as those records
@@ -951,7 +951,7 @@ class Recoveries extends Component
             ->select(['recoveryId'])
             ->from(Table::ATTEMPTS)
             ->where(['status' => Attempt::STATUS_SENT])
-            ->andWhere(['>=', 'sentAt', Db::prepareDateForDb((clone $now)->sub(new DateInterval('PT' . $contactMinutes . 'M')))]);
+            ->andWhere(['>=', 'sentAt', Db::prepareDateForDb($this->_getDateBefore($now, $contactMinutes))]);
 
         Db::delete(Table::RECOVERIES, ['and', ['not', ['status' => Recovery::STATUS_ACTIVE]], ['<', 'abandonedAt', $cutoff], ['not in', 'id', $recentlySent]]);
         Db::delete(Table::SKIPPED_CARTS, ['<', 'abandonedAt', $cutoff]);
@@ -961,6 +961,19 @@ class Recoveries extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The date a setting's length of time before `$date`, but no earlier than 1970, which is before any cart. A very
+     * long time, such as 999,999 days to keep history for good, would otherwise give a date before the year 1, which
+     * databases refuse.
+     */
+    private function _getDateBefore(DateTime $date, int $amount, string $unit = 'minutes'): DateTime
+    {
+        [$seconds, $format] = $unit === 'days' ? [86400, 'P%dD'] : [60, 'PT%dM'];
+        $amount = min($amount, intdiv($date->getTimestamp(), $seconds));
+
+        return (clone $date)->sub(new DateInterval(sprintf($format, $amount)));
+    }
 
     /**
      * Runs `$save` on the order without the cart looking changed. The scheduler treats a newer `dateUpdated` as the
@@ -1389,7 +1402,7 @@ class Recoveries extends Component
             return false;
         }
 
-        $since = (clone $now)->sub(new DateInterval('PT' . $minutes . 'M'));
+        $since = $this->_getDateBefore($now, $minutes);
 
         // Only an email that actually went out counts as contact. A recovery whose cart was deleted has no order ID, and
         // `NOT (orderId = :id)` is never true for null, so it's matched separately to keep counting the email it sent,

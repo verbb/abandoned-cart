@@ -473,6 +473,62 @@ it('keeps an old recovery while its delivery still counts towards another cartâ€
     expect(engine()->getRecoveryById($first->id))->toBeNull();
 });
 
+it('finishes the history purge, and removes nothing extra, when a setting reaches back before any date a database takes', function(string $setting, int $value, bool $keepsRecovery, bool $keepsSkipped) {
+    $settings = AbandonedCart::$plugin->getSettings();
+    $settings->historyRetentionDays = 30;
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-500 days');
+
+    // Left 400 days ago. One was sent email 1 and then stopped, and the other was skipped.
+    $this->createCart('long.setting@example.test', idleMinutes: 400 * 1440);
+    engine()->run(new DateTime('-' . (400 * 1440 - 90) . ' minutes'));
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('long.setting@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    engine()->endRecovery($recovery, Recovery::END_STOPPED);
+    $skipped = $this->createCart('long.setting.skipped@example.test', idleMinutes: 400 * 1440);
+    engine()->skip($skipped, null, new DateTime('-400 days'), SkippedCart::REASON_NO_SEQUENCE);
+
+    expect($recovery->getAttempts()[0]->status)->toBe(Attempt::STATUS_SENT);
+
+    $settings->$setting = $value;
+    engine()->purgeHistory();
+
+    expect(engine()->getRecoveryById($recovery->id) !== null)->toBe($keepsRecovery)
+        ->and((new craft\db\Query())->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $skipped->id])->exists())->toBe($keepsSkipped);
+})->with([
+    'Keep History For, 365 days' => ['historyRetentionDays', 365, false, false],
+    'Keep History For, 999999 days' => ['historyRetentionDays', 999999, true, true],
+    'Keep History For, the largest number' => ['historyRetentionDays', PHP_INT_MAX, true, true],
+    'Contact Limit, 999999 days' => ['contactLimitMinutes', 999999 * 1440, true, false],
+    'Recovery Ends After, 999999 days' => ['recoveryWindowMinutes', 999999 * 1440, true, true],
+]);
+
+it('finishes a run, and counts every earlier email, when the Contact Limit is 999999 days', function() {
+    AbandonedCart::$plugin->getSettings()->contactLimitMinutes = 999999 * 1440;
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('emailed.once@example.test', idleMinutes: 90);
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 1, 'sent' => 1]);
+
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('emailed.once@example.test');
+    $recovery = engine()->getRecoveriesByCustomerId($customer->id)[0];
+    engine()->endRecovery($recovery, Recovery::END_STOPPED);
+    craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['sentAt' => craft\helpers\Db::prepareDateForDb(new DateTime('-3000 days'))], ['id' => $recovery->getAttempts()[0]->id]);
+    $second = $this->createCart('emailed.once@example.test', idleMinutes: 70);
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 0, 'skipped' => 1, 'sent' => 0])
+        ->and((new craft\db\Query())->select(['reason'])->from('{{%abandonedcart_skippedcarts}}')->where(['orderId' => $second->id])->scalar())->toBe(SkippedCart::REASON_CONTACT_LIMIT);
+});
+
+it('still picks up carts for other sequences when one sequenceâ€™s Abandoned After is 999999 days', function() {
+    $presets = AbandonedCart::$plugin->getPresets();
+    $highValue = $presets->createSequenceFromPreset($presets->getPresetByHandle(Presets::PRESET_HIGH_VALUE_CARTS), ['audienceSettings' => ['operator' => 'atLeast', 'amount' => 200], 'abandonedAfterMinutes' => 999999 * 1440]);
+    $this->turnOn($highValue);
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $this->createCart('other.sequence@example.test', idleMinutes: 90);
+
+    expect(engine()->run())->toMatchArray(['enrolled' => 1, 'sent' => 1]);
+});
+
 it('ends recoveries once their recovery period is over', function() {
     $sequence = $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-30 days');
     $sequence->recoveryWindowMinutes = 120;

@@ -9,6 +9,7 @@
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
 
 ### Fixed
+- Fixed Craft’s garbage collection failing, and scheduled runs stopping before they sent any emails, when a setting such as Keep History For or Contact Limit was set to a very large number of days.
 - Fixed carts whose emails had finished or been stopped entering recovery again, and being sent every overdue email at once, when Recovery Ends After or Abandoned After was made longer after Keep History For had removed their records.
 - Fixed a cart in recovery entering recovery a second time, and its customer getting the sequence’s emails twice, when more than 500 carts in recovery had changed since the last run, such as after the scheduler had stopped for a while.
 - Fixed the Returning Customers menu saving the position of the chosen number rather than the number itself, so a sequence set to at least 2, 3, 5 or 10 completed orders took customers with 1, 2, 3 or 4, and a number above 4 set by a preset became 1 when the page was saved. The page now shows the number each sequence really uses, so check each Returning Customers sequence’s **Who Gets This Sequence** setting.
