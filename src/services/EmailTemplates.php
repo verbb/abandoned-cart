@@ -36,6 +36,10 @@ class EmailTemplates extends Component
 
     private ?MemoizableArray $_templates = null;
 
+    // How many template changes are being applied inside each other, and the ones saved so far, as UID => is new.
+    private int $_changeDepth = 0;
+    private array $_changedTemplates = [];
+
 
     // Public Methods
     // =========================================================================
@@ -117,6 +121,7 @@ class EmailTemplates extends Component
         $data = $event->newValue;
 
         $transaction = Craft::$app->getDb()->beginTransaction();
+        $this->_changeDepth++;
 
         try {
             $record = EmailTemplateRecord::findOne(['uid' => $uid]) ?? new EmailTemplateRecord();
@@ -129,22 +134,51 @@ class EmailTemplates extends Component
             $record->isDefault = (bool)($data['isDefault'] ?? false);
             $record->sortOrder = (int)($data['sortOrder'] ?? 0);
             $record->uid = $uid;
+
+            // Craft applies a deploy's changes one at a time, so another template can still have this handle until its own
+            // change is applied. Apply that one first. Until then this template is saved under its UID, which no handle can
+            // match, so the two can also swap handles.
+            if ($previousUid = $this->_getUidGivingUpHandle($record->handle, $uid)) {
+                $record->handle = $uid;
+                $record->save(false);
+
+                Craft::$app->getProjectConfig()->processConfigChanges(self::CONFIG_KEY . '.' . $previousUid);
+
+                $record->handle = $data['handle'];
+            }
+
             $record->save(false);
 
             $transaction->commit();
         } catch (Throwable $e) {
             $transaction->rollBack();
 
+            $this->_templates = null;
+            $this->_changedTemplates = [];
+
             throw $e;
+        } finally {
+            $this->_changeDepth--;
         }
 
         $this->_templates = null;
+        $this->_changedTemplates[$uid] = $isNew;
+
+        // A change applied from inside another one isn't committed until that one is, so its event waits.
+        if ($this->_changeDepth) {
+            return;
+        }
+
+        $changedTemplates = $this->_changedTemplates;
+        $this->_changedTemplates = [];
 
         if ($this->hasEventHandlers(self::EVENT_AFTER_SAVE_EMAIL_TEMPLATE)) {
-            $this->trigger(self::EVENT_AFTER_SAVE_EMAIL_TEMPLATE, new EmailTemplateEvent([
-                'template' => $this->getTemplateById($record->id),
-                'isNew' => $isNew,
-            ]));
+            foreach ($changedTemplates as $changedUid => $isNew) {
+                $this->trigger(self::EVENT_AFTER_SAVE_EMAIL_TEMPLATE, new EmailTemplateEvent([
+                    'template' => $this->getTemplateByUid($changedUid),
+                    'isNew' => $isNew,
+                ]));
+            }
         }
     }
 
@@ -216,6 +250,44 @@ class EmailTemplates extends Component
     private function _copy(?EmailTemplate $template): ?EmailTemplate
     {
         return $template ? clone $template : null;
+    }
+
+    /**
+     * Returns the UID of the template that has a handle now but gives it up in the project config being applied.
+     */
+    private function _getUidGivingUpHandle(string $handle, string $uid): ?string
+    {
+        $projectConfig = Craft::$app->getProjectConfig();
+
+        if (!$projectConfig->getIsApplyingExternalChanges()) {
+            return null;
+        }
+
+        // Compared by the database, so it finds what the unique index would refuse.
+        $previousUid = (new Query())
+            ->select(['uid'])
+            ->from([Table::EMAIL_TEMPLATES])
+            ->where(['handle' => $handle])
+            ->andWhere(['not', ['uid' => $uid]])
+            ->scalar();
+
+        if (!$previousUid) {
+            return null;
+        }
+
+        $isMysql = Craft::$app->getDb()->getIsMysql();
+
+        // When two incoming templates have the same handle, nothing is given up. The save then fails on the unique index
+        // before Craft records any change as applied.
+        foreach ((array)$projectConfig->get(self::CONFIG_KEY, true) as $incomingUid => $config) {
+            $incomingHandle = (string)($config['handle'] ?? '');
+
+            if ($incomingUid !== $uid && ($incomingHandle === $handle || ($isMysql && strcasecmp($incomingHandle, $handle) === 0))) {
+                return null;
+            }
+        }
+
+        return $previousUid;
     }
 
     private function _templates(): MemoizableArray

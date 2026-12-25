@@ -21,6 +21,7 @@
 - Fixed Recovery Ends After, Attribution Window and Contact Limit showing a value that isn’t a whole number of hours, such as 90 minutes, as 90 hours, so saving General Settings or a sequence again stored it 60 times longer.
 - Fixed sequence presets dropping the decimal part of an email’s delay, so 0.5 days was saved as “Straight away” and 1.5 hours as 1 hour.
 - Fixed a discount code typed into an email’s **Discount Code** field not being saved, and a deleted one being kept, when **Save** or **Add Email** was clicked straight after typing.
+- Fixed an error when deploying project config changes where one email template takes over a handle that another one gives up.
 - Fixed a customer being unsubscribed without confirming, when another form in the Page Template’s layout, such as a login form, failed on the unsubscribe page.
 - Fixed recovery links in emails sent by 4.x showing a “This link isn’t valid” page once the customer had signed in, on Craft Commerce 5.7.10 and later.
 - Fixed customer pages not using the Page Template on sites that leave `twig` out of Craft’s `defaultTemplateExtensions` config setting.
