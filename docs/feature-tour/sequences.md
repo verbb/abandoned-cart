@@ -91,6 +91,8 @@ Every email must be due before the **Recovery Ends After** time, seven days afte
 
 Leave more time than the gap between background runs, so a run falls between the last email being due and the period ending. Otherwise an email due just before the end may not be sent.
 
+A sequence that's on with no emails still takes the carts it matches, so they don't go on to the sequences below it and their customers are sent nothing. Adding an email later doesn't help the carts it already has. The sequence page and System Status warn you about this, so add a new sequence's emails before you switch it on.
+
 ## Overriding the Recovery Defaults
 
 Each sequence uses the Recovery Defaults from **Abandoned Carts → Settings → General Settings** unless you switch on **Override Recovery Defaults** on its page. You can then set a different **Abandoned After**, **Return Page**, **Recovery Ends After**, **Attribution Window** and **Contact Limit** for this sequence alone. [Configuration](../get-started/configuration.md#recovery-defaults) explains each one.

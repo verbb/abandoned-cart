@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Added a warning on a sequence’s page and in System Status when a sequence is on with no emails, because it still takes the carts it matches and their customers are sent nothing.
+
 ### Changed
 - Query parameters added to a recovery link, such as campaign tracking from the `defineUrls` event, are now passed on to the Return Page.
 - **Recent Recoveries** on the Overview now shows customers with an account in a colour of their own, or with their photo, and guests with an outline, as in Verbb’s other plugins.

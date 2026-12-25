@@ -235,6 +235,15 @@
             </li>
         </ol>
 
+        {# It still takes every cart it matches, so those carts don't reach the sequences below it. #}
+        {% if sequence.enabled and not schedule %}
+            <p class="warning has-icon mt-s">
+                <span class="icon" aria-hidden="true"></span>
+                <span class="visually-hidden">{{ 'Warning:' | t('app') }} </span>
+                <span>{{ 'While this sequence is on with no emails, it still takes the carts it matches, and those customers are sent nothing. Add an email, or switch the sequence off.' | t('abandoned-cart') }}</span>
+            </p>
+        {% endif %}
+
         {# The timeline only shows each email's wait, so say which emails are due too late to ever be sent. #}
         {% for late in emailsAfterRecoveryEnds %}
             <p class="warning has-icon mt-s">
