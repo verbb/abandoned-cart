@@ -50,12 +50,18 @@
             {% if recoveredOrder and canViewOrders %}<a class="btn" href="{{ recoveredOrder.cpEditUrl }}">{{ 'View Order' | t('abandoned-cart') }}</a>{% endif %}
         </div>
     {% elseif recovery.isActive %}
+        {% set periodOver = recovery.expiresAt <= now %}
         <div class="ac-outcome ac-outcome--live">
             <span class="ac-outcome__icon" aria-hidden="true">{{ svg('@appicons/clock.svg') }}</span>
             <div>
                 {% if nextAttempt %}
+                    {# The run ends the recovery before it sends anything, so an email due when the recovery period ends, or later,
+                       is never sent, held or not. Neither is one still waiting once that period is over. #}
+                    {% set wontBeSent = periodOver or nextAttempt.dueAt >= recovery.expiresAt %}
                     {# The run holds every email while sending is paused, and a switched-off sequence's emails until it's on again. #}
-                    {% if sendingPaused %}
+                    {% if wontBeSent %}
+                        <h2>{{ 'Email {position} won’t be sent' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
+                    {% elseif sendingPaused %}
                         <h2>{{ 'Email {position} is held while sending is paused' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
                     {% elseif sequence and not sequence.enabled %}
                         <h2>{{ 'Email {position} is held while the sequence is off' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
@@ -64,7 +70,11 @@
                     {% else %}
                         <h2>{{ 'Email {position} sends on the next run' | t('abandoned-cart', { position: nextAttempt.position }) }}</h2>
                     {% endif %}
-                    <p>{{ '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.' | t('abandoned-cart', { subject: nextAttempt.email.subject ?? '', date: nextAttempt.dueAt | datetime('short') }) }}</p>
+                    {% if wontBeSent %}
+                        <p>{{ '“{subject}” is due {date}. Emails that haven’t been sent when the recovery period ends, {end}, are cancelled.' | t('abandoned-cart', { subject: nextAttempt.email.subject ?? '', date: nextAttempt.dueAt | datetime('short'), end: recovery.expiresAt | datetime('short') }) }}</p>
+                    {% else %}
+                        <p>{{ '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.' | t('abandoned-cart', { subject: nextAttempt.email.subject ?? '', date: nextAttempt.dueAt | datetime('short') }) }}</p>
+                    {% endif %}
                 {% else %}
                     {# Nothing is scheduled, but an email that failed wasn't sent, and staff can still retry it. A failure comes first, because it can still be retried. #}
                     {% set failedAttempts = attempts | filter(attempt => attempt.status == 'failed') %}
@@ -92,7 +102,8 @@
                     {% endif %}
                 {% endif %}
             </div>
-            {% if canManage and nextAttempt %}
+            {# Send Now can't send anything once the recovery period is over. Until then it can, even an email due too late. #}
+            {% if canManage and nextAttempt and not periodOver %}
                 <form method="post" class="ac-inline-form">
                     {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/send-now') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ hiddenInput('attemptId', nextAttempt.id) }}{{ redirectInput(recovery.cpEditUrl) }}
                     <button type="submit" class="btn">{{ 'Send Now' | t('abandoned-cart') }}</button>
@@ -121,9 +132,11 @@
                 {% set clickedThis = attempt.id in clicked %}
                 {# A scheduled email deleted from its sequence is only cancelled once it's due, so until then it's shown the way it will be afterwards. #}
                 {% set deleted = attempt.status == 'scheduled' and attempt.emailId is null %}
+                {% set dueTooLate = attempt.dueAt >= recovery.expiresAt %}
+                {% set wontBeSent = attempt.status == 'scheduled' and not deleted and (dueTooLate or recovery.expiresAt <= now) %}
                 <li class="ac-journey--{{ clickedThis ? 'click' : (deleted ? 'cancelled' : attempt.status) }}">
-                    <strong>{{ clickedThis ? 'Clicked email {position}' | t('abandoned-cart', { position: attempt.position }) : 'Email {position} {status}' | t('abandoned-cart', { position: attempt.position, status: (deleted ? 'Not sent' | t('abandoned-cart') : attempt.statusLabel) | lower }) }}</strong>
-                    <span>{{ attempt.sentAt ? attempt.sentAt | datetime('short') : (deleted ? 'the email was deleted from its sequence' | t('abandoned-cart') : (attempt.status == 'scheduled' ? 'Due {date}' | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '')) }}</span>
+                    <strong>{{ clickedThis ? 'Clicked email {position}' | t('abandoned-cart', { position: attempt.position }) : (wontBeSent ? 'Email {position} won’t be sent' | t('abandoned-cart', { position: attempt.position }) : 'Email {position} {status}' | t('abandoned-cart', { position: attempt.position, status: (deleted ? 'Not sent' | t('abandoned-cart') : attempt.statusLabel) | lower })) }}</strong>
+                    <span>{{ attempt.sentAt ? attempt.sentAt | datetime('short') : (deleted ? 'the email was deleted from its sequence' | t('abandoned-cart') : (attempt.status == 'scheduled' ? (dueTooLate ? 'Due {date}, once the recovery period has ended' : 'Due {date}') | t('abandoned-cart', { date: attempt.dueAt | datetime('short') }) : attempt.failureReason ?? '')) }}</span>
                     {% if attempt.status == 'failed' and recovery.isActive and canManage %}
                         <form method="post" class="ac-inline-form">
                             {{ csrfInput() }}{{ actionInput('abandoned-cart/carts/retry') }}{{ hiddenInput('recoveryId', recovery.id) }}{{ hiddenInput('attemptId', attempt.id) }}{{ redirectInput(recovery.cpEditUrl) }}

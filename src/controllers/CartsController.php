@@ -404,6 +404,8 @@ class CartsController extends BaseCpController
     /**
      * The Carts list's detail for a cart in recovery. It follows what the next run will do, so a held email says why
      * it's held, and a scheduled email deleted from its sequence, which is cancelled rather than sent, is passed over.
+     * An email due when the recovery period ends, or later, or still waiting once that period is over, says it won't
+     * be sent, held or not, as on the cart page.
      * A cart whose emails after its last sent one were all deleted, whether still scheduled or already cancelled, has
      * no more emails to send.
      */
@@ -426,6 +428,13 @@ class CartsController extends BaseCpController
             }
 
             if ($step['status'] === Attempt::STATUS_SCHEDULED) {
+                $dueAt = DateTimeHelper::toDateTime($step['dueAt']);
+                $expiresAt = DateTimeHelper::toDateTime($step['expiresAt']);
+
+                if ($expiresAt <= DateTimeHelper::now() || ($dueAt && $dueAt >= $expiresAt)) {
+                    return Craft::t('abandoned-cart', 'Email {position} won’t be sent', ['position' => $step['position']]);
+                }
+
                 if ($paused) {
                     return Craft::t('abandoned-cart', 'Email {position} is held while sending is paused', ['position' => $step['position']]);
                 }
@@ -433,8 +442,6 @@ class CartsController extends BaseCpController
                 if ($sequenceOff) {
                     return Craft::t('abandoned-cart', 'Email {position} is held while the sequence is off', ['position' => $step['position']]);
                 }
-
-                $dueAt = DateTimeHelper::toDateTime($step['dueAt']);
 
                 if (!$dueAt || $dueAt <= DateTimeHelper::now()) {
                     return Craft::t('abandoned-cart', 'Email {position} on the next run', ['position' => $step['position']]);

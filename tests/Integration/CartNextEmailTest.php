@@ -246,3 +246,121 @@ it('shows an email deleted from its sequence as not sent in the Journey, before 
     expect(AbandonedCart::$plugin->getAttempts()->getAttemptsByRecoveryId($recovery->id)[1]->status)->toBe(Attempt::STATUS_CANCELLED)
         ->and(nextEmailJourney($admin, $recovery)[1])->toBe($journey[1]);
 });
+
+it('doesn’t promise an email due as the recovery period ends, and still offers Send Now for it', function() {
+    $admin = nextEmailAdmin();
+    $plugin = AbandonedCart::$plugin;
+    $sequence = $plugin->getSequences()->getFallbackSequence();
+    // Email 2 is due 1 day after email 1, the moment a 1-day recovery period ends.
+    $sequence->recoveryWindowMinutes = 1440;
+    $sequence = $this->turnOn($sequence);
+    $this->createCart('late.window@example.test', idleMinutes: 90);
+    $plugin->getRecoveries()->run();
+    $recovery = nextEmailRecovery('late.window@example.test');
+    $second = $recovery->getAttempts()[1];
+    $moveSecond = fn(DateTime $dueAt) => Db::update(Table::ATTEMPTS, ['dueAt' => Db::prepareDateForDb($dueAt)], ['id' => $second->id]);
+
+    expect($second->dueAt->getTimestamp())->toBe($recovery->expiresAt->getTimestamp());
+
+    // Due a minute sooner, it can still go out.
+    $moveSecond((clone $recovery->expiresAt)->modify('-1 minute'));
+    expect(nextEmailCartPage($admin, $recovery))->toStartWith('Email 2 sends in')
+        ->and(nextEmailJourney($admin, $recovery)[1])->toStartWith('scheduled: Email 2 scheduled Due ')
+        ->and(nextEmailListDetail($admin, $recovery))->toStartWith('Email 2 in');
+
+    $moveSecond($recovery->expiresAt);
+    $page = nextEmailCartPage($admin, $recovery);
+    $journey = nextEmailJourney($admin, $recovery);
+
+    expect($page)->toStartWith('Email 2 won’t be sent “' . $sequence->getEmails()[1]->subject . '” is due ')
+        ->and($page)->toContain('Emails that haven’t been sent when the recovery period ends, ')
+        ->and($page)->toEndWith('Send Now')
+        ->and($journey[0])->toStartWith('sent: Email 1 sent ')
+        ->and($journey[1])->toStartWith('scheduled: Email 2 won’t be sent Due ')
+        ->and($journey[1])->toEndWith(', once the recovery period has ended')
+        ->and($journey[2])->toStartWith('scheduled: Email 3 won’t be sent Due ')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 2 won’t be sent');
+
+    // Sending again after a pause wouldn't send it either, so it isn't described as held.
+    $plugin->getSettings()->deliveryPaused = true;
+    expect(nextEmailCartPage($admin, $recovery))->toStartWith('Email 2 won’t be sent')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 2 won’t be sent');
+    $plugin->getSettings()->deliveryPaused = false;
+
+    expect($plugin->getAttempts()->sendNow($recovery, $second))->toBe('sent');
+});
+
+it('doesn’t promise an email that cart changes moved past the end of the recovery period', function() {
+    $admin = nextEmailAdmin();
+    $recoveries = AbandonedCart::$plugin->getRecoveries();
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    $day = 24 * 60;
+
+    // Left 6 days ago with the default 7-day recovery period, and changed 3 days and 5 days after that.
+    $order = $this->createCart('late.changes@example.test', idleMinutes: 6 * $day);
+    $recoveries->run(new DateTime('-6 days +65 minutes'));
+    $recoveries->run(new DateTime('-5 days +65 minutes'));
+    $this->backdateCart($order, 3 * $day);
+    $recoveries->run(new DateTime('-3 days +5 minutes'));
+    $this->backdateCart($order, $day);
+    $recoveries->run();
+    $recovery = nextEmailRecovery('late.changes@example.test');
+    $statuses = array_map(static fn(Attempt $attempt): string => $attempt->status, $recovery->getAttempts());
+
+    expect($statuses)->toBe([Attempt::STATUS_SENT, Attempt::STATUS_SENT, Attempt::STATUS_SCHEDULED])
+        ->and($recovery->getAttempts()[2]->dueAt > $recovery->expiresAt)->toBeTrue()
+        ->and(nextEmailCartPage($admin, $recovery))->toStartWith('Email 3 won’t be sent')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 3 won’t be sent');
+
+    // The run ends the recovery instead of sending it.
+    $summary = $recoveries->run(new DateTime('+26 hours'));
+
+    expect($summary)->toMatchArray(['ended' => 1, 'sent' => 0])
+        ->and($recoveries->getRecoveryById($recovery->id)->getAttempts()[2]->status)->toBe(Attempt::STATUS_CANCELLED);
+});
+
+it('doesn’t promise an email still waiting once the recovery period is over, or offer Send Now for it', function() {
+    $admin = nextEmailAdmin();
+    $plugin = AbandonedCart::$plugin;
+    $sequence = $this->turnOn($plugin->getSequences()->getFallbackSequence());
+    $this->createCart('period.over@example.test', idleMinutes: 90);
+    $plugin->getRecoveries()->run();
+    $recovery = nextEmailRecovery('period.over@example.test');
+    $endPeriod = fn(string $when) => Db::update(Table::RECOVERIES, ['expiresAt' => Db::prepareDateForDb(new DateTime($when))], ['id' => $recovery->id]);
+    $setEnabled = function(bool $enabled) use ($plugin, $sequence): void {
+        $sequence->enabled = $enabled;
+        $plugin->getSequences()->saveSequence($sequence);
+    };
+
+    // Email 2 fell due while nothing was running. A run before the period ends still sends it.
+    nextEmailMakeDue($recovery, 2);
+    $endPeriod('+1 hour');
+
+    expect(nextEmailCartPage($admin, $recovery))->toStartWith('Email 2 sends on the next run')
+        ->and(nextEmailCartPage($admin, $recovery))->toEndWith('Send Now')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 2 on the next run')
+        ->and($plugin->getReports()->getRightNow()['scheduled'])->toBe(1);
+
+    // The period ends after the email was due, and no run has ended the recovery yet.
+    $endPeriod('-1 minute');
+    $page = nextEmailCartPage($admin, $recovery);
+    $journey = nextEmailJourney($admin, $recovery);
+
+    expect($page)->toStartWith('Email 2 won’t be sent')
+        ->and($page)->not->toContain('Send Now')
+        ->and($journey[1])->toStartWith('scheduled: Email 2 won’t be sent Due ')
+        ->and($journey[1])->not->toContain('once the recovery period has ended')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 2 won’t be sent')
+        ->and($plugin->getReports()->getRightNow()['scheduled'])->toBe(0);
+
+    // With the sequence off, turning it on again wouldn't send it either.
+    $setEnabled(false);
+    expect(nextEmailCartPage($admin, $recovery))->toStartWith('Email 2 won’t be sent')
+        ->and(nextEmailListDetail($admin, $recovery))->toBe('Email 2 won’t be sent');
+    $setEnabled(true);
+
+    $summary = $plugin->getRecoveries()->run();
+
+    expect($summary)->toMatchArray(['ended' => 1, 'sent' => 0])
+        ->and($plugin->getRecoveries()->getRecoveryById($recovery->id)->getAttempts()[1]->status)->toBe(Attempt::STATUS_CANCELLED);
+});

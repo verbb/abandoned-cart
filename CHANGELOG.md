@@ -28,6 +28,7 @@
 - Fixed Add Address on the Customers screen saying an address won’t be emailed when a plugin or module had stopped the change, or failing with an error when one stopped a new address being saved.
 - Fixed **Add to Do Not Email** on the Customers screen keeping customers selected after the view stopped listing them, so using it again counted customers that weren’t shown.
 - Fixed the Overview’s Next 24 Hours count, and the Journey on a cart’s page, showing emails that had been deleted from their sequence as still scheduled.
+- Fixed a cart’s page, the Carts list and the Overview’s Next 24 Hours count showing an email as still to be sent when the cart’s recovery period ends before it can be.
 - Fixed a recovered cart’s page dropping the number of the order that recovered it, and the line saying the customer completed a different cart, once that order was deleted from Commerce’s Orders screen.
 - Fixed a cart’s page saying Commerce no longer has the cart when its items had all been removed.
 - Fixed the Sequences list showing “No carts yet” for a sequence that has had carts, but none in the last 30 days.

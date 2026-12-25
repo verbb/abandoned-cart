@@ -432,10 +432,11 @@ class Reports extends Component
 
         $clicked = (new Query())->select(['attemptId'])->from([Table::VISITS])->where(['recoveryId' => $recoveryIds, 'result' => 'restored'])->column();
         $rows = (new Query())
-            ->select(['id', 'recoveryId', 'emailId', 'position', 'status', 'dueAt'])
-            ->from([Table::ATTEMPTS])
-            ->where(['recoveryId' => $recoveryIds])
-            ->orderBy(['position' => SORT_ASC])
+            ->select(['a.id', 'a.recoveryId', 'a.emailId', 'a.position', 'a.status', 'a.dueAt', 'r.expiresAt'])
+            ->from(['a' => Table::ATTEMPTS])
+            ->innerJoin(['r' => Table::RECOVERIES], '[[r.id]] = [[a.recoveryId]]')
+            ->where(['a.recoveryId' => $recoveryIds])
+            ->orderBy(['a.position' => SORT_ASC])
             ->all();
 
         $progress = [];
@@ -445,6 +446,8 @@ class Reports extends Component
                 'position' => (int)$row['position'],
                 'status' => in_array($row['id'], $clicked) ? 'clicked' : $row['status'],
                 'dueAt' => $row['dueAt'],
+                // When the recovery period ends. An email due or still waiting then is never sent.
+                'expiresAt' => $row['expiresAt'],
                 // Null once the email has been deleted from its sequence.
                 'emailId' => $row['emailId'] !== null ? (int)$row['emailId'] : null,
             ];
@@ -720,6 +723,10 @@ class Reports extends Component
             // An email deleted from its sequence is cancelled once it's due, never sent.
             ->andWhere(['not', ['a.emailId' => null]])
             ->andWhere(['<=', 'a.dueAt', Db::prepareDateForDb(new DateTime('+24 hours'))])
+            // An email due when the recovery period ends, or later, is never sent, and neither is one still waiting
+            // once that period is over.
+            ->andWhere('[[a.dueAt]] < [[r.expiresAt]]')
+            ->andWhere(['>', 'r.expiresAt', Db::prepareDateForDb(new DateTime())])
             ->count();
         $failed = (new Query())
             ->from([Table::ATTEMPTS])

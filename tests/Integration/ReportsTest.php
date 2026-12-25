@@ -151,6 +151,31 @@ it('counts recoveries that ran out after a failed email as failed', function() {
         ->and($reasons['ended'][Recovery::END_FINISHED])->toBe(2);
 });
 
+it('leaves emails due as the recovery period ends, or later, out of the Overview’s next 24 hours', function() {
+    $plugin = AbandonedCart::$plugin;
+    $sequence = $plugin->getSequences()->getFallbackSequence();
+    // Email 2 is due 1 day after email 1, the moment a 1-day recovery period ends.
+    $sequence->recoveryWindowMinutes = 1440;
+    $this->turnOn($sequence);
+    $this->createCart('late.count@example.test', idleMinutes: 90);
+    $plugin->getRecoveries()->run();
+
+    $customer = $plugin->getCustomers()->getCustomerByEmail('late.count@example.test');
+    $recovery = $plugin->getRecoveries()->getRecoveriesByCustomerId($customer->id)[0];
+    $second = $recovery->getAttempts()[1];
+    $scheduled = function(string $change) use ($plugin, $recovery, $second): int {
+        craft\helpers\Db::update(verbb\abandonedcart\db\Table::ATTEMPTS, ['dueAt' => craft\helpers\Db::prepareDateForDb((clone $recovery->expiresAt)->modify($change))], ['id' => $second->id]);
+
+        return $plugin->getReports()->getRightNow()['scheduled'];
+    };
+
+    expect($second->dueAt->getTimestamp())->toBe($recovery->expiresAt->getTimestamp())
+        ->and($scheduled('-1 minute'))->toBe(1)
+        ->and($scheduled('+0 minutes'))->toBe(0)
+        ->and($scheduled('+1 minute'))->toBe(0)
+        ->and($plugin->getReports()->getRightNow()['inRecovery'])->toBe(1);
+});
+
 it('counts a restored visit as a click on the sent email it came from', function() {
     $sequence = AbandonedCart::$plugin->getSequences()->getFallbackSequence();
     $this->turnOn($sequence);

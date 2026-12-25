@@ -238,6 +238,7 @@ return [
   'Drag to reorder, or use the Up and Down arrow keys.' => 'Drag to reorder, or use the Up and Down arrow keys.',
   'Drag to reorder, or use Up and Down. Home moves to the start of this page; End moves to the end. Escape cancels a drag.' => 'Drag to reorder, or use Up and Down. Home moves to the start of this page; End moves to the end. Escape cancels a drag.',
   'Due {date}' => 'Due {date}',
+  'Due {date}, once the recovery period has ended' => 'Due {date}, once the recovery period has ended',
   'Each abandoned cart gets one sequence' => 'Each abandoned cart gets one sequence',
   'Edit' => 'Edit',
   'Email address changed' => 'Email address changed',
@@ -285,6 +286,7 @@ return [
   'Email {position} sent: “{subject}”' => 'Email {position} sent: “{subject}”',
   'Email {position} wasn’t sent: {reason}' => 'Email {position} wasn’t sent: {reason}',
   'Email {position} was sent.' => 'Email {position} was sent.',
+  'Email {position} won’t be sent' => 'Email {position} won’t be sent',
   'Email {position} {status}' => 'Email {position} {status}',
   'Email {position} {time}' => 'Email {position} {time}',
   'Email {position} · {subject}' => 'Email {position} · {subject}',
@@ -817,4 +819,5 @@ return [
   '“{name}” is off. Its unsent emails wait until it’s on again.' => '“{name}” is off. Its unsent emails wait until it’s on again.',
   '“{name}” is on. It takes carts abandoned from now.' => '“{name}” is on. It takes carts abandoned from now.',
   '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.' => '“{subject}” is due {date}. Emails stop by themselves if the customer orders or unsubscribes.',
+  '“{subject}” is due {date}. Emails that haven’t been sent when the recovery period ends, {end}, are cancelled.' => '“{subject}” is due {date}. Emails that haven’t been sent when the recovery period ends, {end}, are cancelled.',
 ];
