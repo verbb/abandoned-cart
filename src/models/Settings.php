@@ -13,6 +13,8 @@ class Settings extends Model
 
     public const MIN_HISTORY_RETENTION_DAYS = 30;
 
+    private const DEFAULT_MAX_ENROLLMENTS_PER_RUN = 100;
+
 
     // Properties
     // =========================================================================
@@ -37,7 +39,7 @@ class Settings extends Model
     public int $historyRetentionDays = 365;
 
     // Config file only.
-    public int $maxEnrollmentsPerRun = 100;
+    public int $maxEnrollmentsPerRun = self::DEFAULT_MAX_ENROLLMENTS_PER_RUN;
     public bool $compatibilityMode = true;
 
     // Carried over from 4.x for its scheduler URL, which works while compatibility mode is on.
@@ -58,6 +60,15 @@ class Settings extends Model
         // null from the config file would fail to assign. An unset variable means sending isn't paused.
         if (is_array($values) && array_key_exists('deliveryPaused', $values) && $values['deliveryPaused'] === null) {
             $values['deliveryPaused'] = false;
+        }
+
+        // Craft would turn an environment variable reference or a null from the config file into 0, which stops every run.
+        // As in 4.x, a reference is resolved, and anything but a whole number of at least 1 means the default.
+        if (is_array($values) && array_key_exists('maxEnrollmentsPerRun', $values)) {
+            $limit = $values['maxEnrollmentsPerRun'];
+            $limit = is_string($limit) ? App::parseEnv($limit) : $limit;
+            $limit = is_bool($limit) ? false : filter_var($limit, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $values['maxEnrollmentsPerRun'] = $limit ?: self::DEFAULT_MAX_ENROLLMENTS_PER_RUN;
         }
 
         parent::setAttributes($values, $safeOnly);

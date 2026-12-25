@@ -99,6 +99,41 @@ function postSettingsForm(array $settings): Response
     }
 }
 
+it('saves General Settings while the config file sets maxEnrollmentsPerRun to an environment variable, and keeps the stored number', function() {
+    $plugins = Craft::$app->getPlugins();
+    $projectConfig = Craft::$app->getProjectConfig();
+    $path = 'plugins.abandoned-cart.settings';
+    $originalConfig = $projectConfig->get($path);
+    $pluginInfo = new ReflectionProperty(craft\services\Plugins::class, '_storedPluginInfo');
+    $originalInfo = $pluginInfo->getValue($plugins);
+    // The upgrade from 4.x stores a number.
+    $stored = ['maxEnrollmentsPerRun' => 40] + ($originalConfig ?? []);
+
+    try {
+        // Craft reads the stored settings as it loads the plugin, and applies the config file's values over them.
+        $projectConfig->set($path, $stored);
+        $pluginInfo->setValue($plugins, ['abandoned-cart' => ['settings' => $stored] + $originalInfo['abandoned-cart']] + $originalInfo);
+        $_SERVER['ABANDONED_CART_TEST_MAX'] = '250';
+        AbandonedCart::$plugin->setSettings(['maxEnrollmentsPerRun' => '$ABANDONED_CART_TEST_MAX'] + $stored);
+
+        $response = postSettingsForm(['historyRetentionDays' => '210']);
+
+        expect($response->getStatusCode())->toBe(200)
+            ->and($projectConfig->get("$path.historyRetentionDays"))->toBe(210)
+            ->and($projectConfig->get("$path.maxEnrollmentsPerRun"))->toBe(40);
+    } finally {
+        unset($_SERVER['ABANDONED_CART_TEST_MAX']);
+        $pluginInfo->setValue($plugins, $originalInfo);
+
+        // The transaction is rolled back, but the project config Craft holds in memory isn't.
+        if ($originalConfig === null) {
+            $projectConfig->remove($path);
+        } else {
+            $projectConfig->set($path, $originalConfig);
+        }
+    }
+});
+
 it('refuses a blank or zero recovery period, which would stop every cart being emailed', function() {
     $stored = Craft::$app->getPlugins()->getStoredPluginInfo('abandoned-cart')['settings']['recoveryWindowMinutes'] ?? null;
 

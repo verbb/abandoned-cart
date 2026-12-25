@@ -10,6 +10,7 @@
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
 
 ### Fixed
+- Fixed every run stopping with an error, so no recovery emails were sent, when `config/abandoned-cart.php` set `maxEnrollmentsPerRun` to a reference to an environment variable, such as `'$MAX_ENROLLMENTS'`, as 4.x allowed, or to `null`, such as from `App::env()` when the variable isn’t set. The variable’s value is now used, or the default of 100 if it isn’t a whole number of at least 1.
 - Fixed an error on Craft versions before 5.8.21 with PHP 8.4 or later that stopped every recovery email and the General Settings page once Blocked Domains had a domain in it, and that could stop Add Address and the upgrade from 4.x on a blank or unfinished email address. With PHP 8.2 or 8.3 on those Craft versions, a blocked domain entered in its `xn--` form now blocks its customers.
 - Fixed the remaining recovery emails failing for carts left on a site that was deleted while they were in recovery.
 - Fixed Craft’s garbage collection failing, and scheduled runs stopping before they sent any emails, when a setting such as Keep History For or Contact Limit was set to a very large number of days.
