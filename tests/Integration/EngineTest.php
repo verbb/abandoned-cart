@@ -1151,6 +1151,47 @@ it('keeps a recovery’s cart value up to date when the customer changes the car
         ->and($reports->getRightNow()['value'])->toEqual(420.0);
 });
 
+it('keeps one recovery for each cart when more carts in recovery changed than a run moves', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence(), '-10 days');
+    // Sending isn't what's checked here, and would only slow the test down.
+    AbandonedCart::$plugin->getSettings()->deliveryPaused = true;
+    $variant = $this->createVariant();
+    $ids = [];
+
+    for ($i = 0; $i < 501; $i++) {
+        $ids[] = $this->createCart("many.changed.{$i}@example.test", $variant, idleMinutes: 30 * 60)->id;
+    }
+
+    foreach (craft\commerce\elements\Order::find()->id($ids)->status(null)->all() as $order) {
+        engine()->enroll($order, new DateTime('-28 hours'));
+    }
+
+    // Each customer then changes their cart, which moves both of its dates.
+    $changed = craft\helpers\Db::prepareDateForDb(new DateTime('-2 hours'));
+    craft\helpers\Db::update('{{%elements}}', ['dateUpdated' => $changed], ['id' => $ids], [], false);
+    craft\helpers\Db::update('{{%commerce_orders}}', ['dateUpdated' => $changed], ['id' => $ids], [], false);
+
+    $active = fn(): array => (new craft\db\Query())->select(['orderId'])->from('{{%abandonedcart_recoveries}}')->where(['orderId' => $ids, 'status' => Recovery::STATUS_ACTIVE])->column();
+    $rescheduled = fn(): int => (int)(new craft\db\Query())
+        ->from(['a' => '{{%abandonedcart_activities}}'])
+        ->innerJoin(['r' => '{{%abandonedcart_recoveries}}'], '[[r.id]] = [[a.recoveryId]]')
+        ->where(['a.type' => verbb\abandonedcart\services\Activities::TYPE_RESCHEDULED, 'r.orderId' => $ids])
+        ->count();
+
+    $summary = engine()->run();
+
+    expect($summary)->toMatchArray(['enrolled' => 0])
+        ->and($active())->toHaveCount(501)
+        ->and($rescheduled())->toBe(500);
+
+    // The next run moves the one left over.
+    $next = engine()->run(new DateTime('+5 minutes'));
+
+    expect($next)->toMatchArray(['enrolled' => 0])
+        ->and($active())->toHaveCount(501)
+        ->and($rescheduled())->toBe(501);
+});
+
 it('doesn’t move later emails back when a recovery link is followed from another device', function() {
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
     $order = $this->createCart('other.device@example.test', idleMinutes: 90);

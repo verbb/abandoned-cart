@@ -326,6 +326,9 @@ class Recoveries extends Component
             // is read on each run. Commerce only gives an order a status when it's completed, and indexes that column,
             // so this finds the carts through the index.
             ->andWhere(['commerce_orders.orderStatusId' => null])
+            // A cart in recovery that changes moves its emails later instead. Only so many are moved each run, so one
+            // still waiting for that stays out, rather than entering recovery a second time.
+            ->andWhere(['not exists', (new Query())->from(['a' => Table::RECOVERIES])->where('[[a.orderId]] = [[elements.id]]')->andWhere(['a.status' => Recovery::STATUS_ACTIVE])])
             ->dateUpdated(['and', '<= ' . $latest->format(DATE_ATOM), '>= ' . $earliest->format(DATE_ATOM)])
             ->andWhere(['not exists', $handled(Table::RECOVERIES)])
             ->andWhere(['not exists', $handled(Table::SKIPPED_CARTS)])
