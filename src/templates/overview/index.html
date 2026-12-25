@@ -156,7 +156,7 @@
                     {% for row in recent %}
                         {% set name = row.name ?: row.email %}
                         <li>
-                            <span class="ac-avatar" aria-hidden="true">{{ name | split(' ') | map(part => part | slice(0, 1)) | join('') | slice(0, 2) | upper }}</span>
+                            {{ verbbAvatar(name, row.accountId, { photo: row.photoUrl }) }}
                             <a href="{{ url('abandoned-cart/carts/' ~ row.id) }}">
                                 <span><strong>{{ name }}</strong>{% if row.isFirstOrder %} <span class="ac-chip ac-chip--accent">{{ 'First order' | t('abandoned-cart') }}</span>{% endif %}</span>
                                 <span class="light">

@@ -10,6 +10,7 @@ use verbb\abandonedcart\models\SkippedCart;
 use Craft;
 use craft\base\Component;
 use craft\db\Query;
+use craft\elements\User;
 use craft\helpers\Db;
 
 use yii\db\Expression;
@@ -18,6 +19,8 @@ use DateTime;
 
 use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\Plugin as Commerce;
+
+use verbb\base\helpers\Avatar;
 
 /**
  * Read-only queries behind the Overview, Carts, Customers and Sequences screens.
@@ -900,12 +903,13 @@ class Reports extends Component
 
     /**
      * The latest recovered carts. `currency` is the cart's, and `orderCurrency` the recovering order's, which can
-     * differ when the customer bought from another store. It's null once Commerce has deleted the order.
+     * differ when the customer bought from another store. It's null once Commerce has deleted the order. `accountId`
+     * is the customer's user ID while they have an account, and null for guests, who can still have an inactive user.
      */
     public function getRecentRecoveries(int $limit = 6): array
     {
-        return (new Query())
-            ->select(['r.id', 'r.orderTotal', 'r.currency', 'orderCurrency' => 'o.currency', 'r.recoveredAt', 'r.isFirstOrder', 'r.creditedAttemptId', 'r.clickedBeforeOrder', 'r.couponCode', 'c.email', 'name' => 'u.fullName', 'subject' => 'a.subject'])
+        $rows = (new Query())
+            ->select(['r.id', 'r.orderTotal', 'r.currency', 'orderCurrency' => 'o.currency', 'r.recoveredAt', 'r.isFirstOrder', 'r.creditedAttemptId', 'r.clickedBeforeOrder', 'r.couponCode', 'c.email', 'c.userId', 'name' => 'u.fullName', 'subject' => 'a.subject'])
             ->from(['r' => Table::RECOVERIES])
             ->leftJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[r.recoveredOrderId]]')
             ->leftJoin(['c' => Table::CUSTOMERS], '[[c.id]] = [[r.customerId]]')
@@ -915,6 +919,20 @@ class Reports extends Component
             ->orderBy(['r.recoveredAt' => SORT_DESC])
             ->limit($limit)
             ->all();
+
+        $userIds = array_values(array_unique(array_filter(array_column($rows, 'userId'))));
+        $users = $userIds ? User::find()->id($userIds)->status(null)->with(['photo'])->indexBy('id')->all() : [];
+
+        return array_map(static function(array $row) use ($users): array {
+            $user = $users[$row['userId']] ?? null;
+            $photo = $user?->getPhoto();
+            unset($row['userId']);
+
+            return $row + [
+                'accountId' => Avatar::accountId($user),
+                'photoUrl' => $photo ? Craft::$app->getAssets()->getThumbUrl($photo, 64, iconFallback: false) : null,
+            ];
+        }, $rows);
     }
 
     public function countFrequentAbandoners(DateTime $since, int $minimum = 3): int

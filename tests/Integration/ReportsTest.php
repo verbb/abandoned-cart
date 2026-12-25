@@ -87,6 +87,31 @@ it('runs every report with carts in each state', function() {
         ->and($results['history'])->not->toBeEmpty();
 });
 
+it('gives a recovered cart’s customer an account ID only while they have an account', function() {
+    $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());
+    $recovered = $this->createCart('report.account@example.test', idleMinutes: 90);
+    AbandonedCart::$plugin->getRecoveries()->run();
+    $this->completeOrder($recovered);
+
+    $reports = AbandonedCart::$plugin->getReports();
+    // Commerce gives every guest an inactive user.
+    $user = Craft::$app->getUsers()->getUserByUsernameOrEmail('report.account@example.test');
+    $customer = AbandonedCart::$plugin->getCustomers()->getCustomerByEmail('report.account@example.test');
+    $linkTo = fn(?int $userId) => Craft::$app->getDb()->createCommand()->update(verbb\abandonedcart\db\Table::CUSTOMERS, ['userId' => $userId], ['id' => $customer->id])->execute();
+
+    foreach ([null, $user->id] as $userId) {
+        $linkTo($userId);
+        expect($reports->getRecentRecoveries()[0])->toMatchArray(['accountId' => null, 'photoUrl' => null]);
+    }
+
+    $user->username = $user->email;
+    Craft::$app->getUsers()->activateUser($user);
+    expect($reports->getRecentRecoveries()[0])->toMatchArray(['accountId' => $user->id, 'photoUrl' => null]);
+
+    Craft::$app->getUsers()->deactivateUser($user);
+    expect($reports->getRecentRecoveries()[0]['accountId'])->toBeNull();
+});
+
 it('leaves blocked-domain carts out of the Overview but lists them as skipped', function() {
     AbandonedCart::$plugin->getSettings()->blockedDomains = ['bots.example'];
     $this->turnOn(AbandonedCart::$plugin->getSequences()->getFallbackSequence());

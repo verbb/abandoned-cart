@@ -1680,18 +1680,6 @@ tr.ac-toggle-row-host:hover > * {
     font-size: 12px;
 }
 
-.ac-avatar {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--gray-100, #e4edf6);
-    color: var(--medium-text-color, #4f5d6b);
-    font-size: 12px;
-    font-weight: 700;
-}
-
 /* First run */
 .ac-setup__aside-heading {
     margin: 0;
