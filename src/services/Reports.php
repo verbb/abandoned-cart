@@ -24,6 +24,15 @@ use craft\commerce\Plugin as Commerce;
  */
 class Reports extends Component
 {
+    // Constants
+    // =========================================================================
+
+    /**
+     * A searched part of the Carts list with up to this many matching carts is read whole and sorted with the page. One
+     * with more is read in list order until the page is full.
+     */
+    private const CART_SEARCH_WHOLE_LIMIT = 1000;
+
     // Public Methods
     // =========================================================================
 
@@ -173,9 +182,9 @@ class Reports extends Component
     /**
      * One page of the Carts list: carts in recovery, recovered, not recovered, and skipped, newest first by default.
      *
-     * Recoveries and skipped carts live in separate tables. Each table is counted, sorted and limited to the rows up to
-     * the end of the page on its own, so an index can serve it, and only those rows are merged and sorted again for the
-     * page. Merging both tables in full first would read and sort the whole history on every request.
+     * Recoveries and skipped carts live in separate tables. Each table, or part of one, is counted and read up to the end
+     * of the page on its own, so an index can serve it, and only those rows are merged and sorted again for the page.
+     * Merging both tables in full first would read and sort the whole history on every request.
      *
      * @return array{rows: array, total: int}
      */
@@ -242,34 +251,95 @@ class Reports extends Component
         $email = 'COALESCE([[c.email]], LOWER([[o.email]]))';
         $like = $this->_caseInsensitiveLike();
 
-        foreach ($parts as $alias => $part) {
-            // Customers are only joined per table when the search or the sort needs their email.
-            if ($search !== '' || $sort === 'customer') {
+        // A search matches the customer's email, or the order's for a skipped cart with no customer, so skipped carts
+        // without a customer are searched as a part of their own. Matching either email in one condition stops the
+        // database from starting with the customers whose email matches, so it would read the whole history with a
+        // lookup per row. A recovery always has a customer, so its table only searches the customer's email.
+        if ($search !== '' && isset($parts['s'])) {
+            $parts['sOrder'] = clone $parts['s'];
+        }
+
+        $partEmails = [];
+        $limit = $offset + $pageSize;
+
+        foreach ($parts as $key => $part) {
+            $alias = $key === 'r' ? 'r' : 's';
+            $partEmails[$key] = $email;
+            $matched = null;
+
+            // Each column is searched on its own, and each part only joins the table it searches. On MySQL, the
+            // plugin's tables and Commerce's can have different collations (common after a Craft 4 upgrade), and
+            // comparing the combined value with `LIKE` then fails. The order's email is lowered here too, so searching
+            // for the address a row shows finds it.
+            if ($search !== '' && $key === 'sOrder') {
+                $matched = 'LOWER([[o.email]])';
+                $part
+                    ->leftJoin(['o' => CommerceTable::ORDERS], '[[o.id]] = [[s.orderId]]')
+                    ->andWhere(['s.customerId' => null]);
+            } elseif ($search !== '') {
+                $matched = '[[c.email]]';
+                $part->leftJoin(['c' => Table::CUSTOMERS], "[[c.id]] = [[{$alias}.customerId]]");
+            } elseif ($sort === 'customer') {
+                // Customers are only joined per table when the search or the sort needs their email.
                 $part
                     ->leftJoin(['c' => Table::CUSTOMERS], "[[c.id]] = [[{$alias}.customerId]]")
                     ->leftJoin(['o' => CommerceTable::ORDERS], "[[o.id]] = [[{$alias}.orderId]] AND [[{$alias}.customerId]] IS NULL");
-
-                // Each column is searched on its own. On MySQL, the plugin's tables and Commerce's can have different
-                // collations (common after a Craft 4 upgrade), and comparing the combined value with `LIKE` then
-                // fails. The order's email is lowered here too, so searching for the address a row shows finds it.
-                if ($search !== '') {
-                    $part->andWhere(['or', [$like, 'c.email', $search], [$like, 'LOWER([[o.email]])', $search]]);
-                }
             }
 
-            $total += (int)(clone $part)->count();
+            if ($matched !== null) {
+                $partEmails[$key] = $matched;
+                $count = (int)(clone $part)->andWhere([$like, $matched, $search])->count();
+                $total += $count;
 
-            // The page can only hold rows within the first `offset + pageSize` of each table in the same order.
+                // How a searched part is read for the page depends on how many carts it matched, as the database can't
+                // tell. A part with no matches is left out, and one with a few is read whole, starting from the
+                // customers (or orders) whose email matches. A part where many carts match, such as a search for a
+                // common domain or the first letter typed, is read in list order until the page is full, as each
+                // match is soon found. Reading it from the matching emails would sort every matching cart.
+                if ($count === 0) {
+                    unset($parts[$key]);
+
+                    continue;
+                }
+
+                if ($count <= max($limit, self::CART_SEARCH_WHOLE_LIMIT)) {
+                    $part->andWhere([$like, $matched, $search]);
+
+                    continue;
+                }
+
+                // A null email never matches either way, but the database only reads the cart table first, in list
+                // order, when the condition could also match a missing email.
+                $part->andWhere([$like, "COALESCE({$matched}, '')", $search]);
+
+                // The Customer sort orders the part by the page's own expression, so the part keeps the rows the page
+                // shows. When the plugin's tables and Commerce's have different collations, MySQL compares that
+                // expression in binary, which can order addresses differently from either column. Every row the part
+                // keeps has its email in the table it searched, so the other table only gives the expression its type,
+                // and is joined on a condition that matches nothing rather than looked up for each row.
+                if ($sort === 'customer') {
+                    $partEmails[$key] = $email;
+                    $part->leftJoin($key === 'sOrder' ? ['c' => Table::CUSTOMERS] : ['o' => CommerceTable::ORDERS], '0 = 1');
+                }
+            } else {
+                $total += (int)(clone $part)->count();
+            }
+
+            // The page can only hold rows within the first `offset + pageSize` of each part in the same order.
             $part
                 ->orderBy([
                     match ($sort) {
                         'cartTotal' => "{$alias}.cartTotal",
-                        'customer' => $email,
+                        'customer' => $partEmails[$key],
                         default => "{$alias}.abandonedAt",
                     } => $sortDirection,
                     "{$alias}.id" => SORT_DESC,
                 ])
-                ->limit($offset + $pageSize);
+                ->limit($limit);
+        }
+
+        if (!$parts) {
+            return ['rows' => [], 'total' => $total];
         }
 
         $union = array_shift($parts);

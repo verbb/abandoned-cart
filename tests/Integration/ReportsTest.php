@@ -170,6 +170,25 @@ it('searches carts and customers regardless of letter case', function() {
 });
 
 /**
+ * A Commerce order for skipped carts without a customer, which are listed under its email. Commerce keeps the address as
+ * it was entered, so it can have capitals.
+ */
+function createGuestOrder(string $email): int
+{
+    $commerce = craft\commerce\Plugin::getInstance();
+    $order = new craft\commerce\elements\Order([
+        'number' => $commerce->getCarts()->generateCartNumber(),
+        'orderSiteId' => Craft::$app->getSites()->getPrimarySite()->id,
+        'storeId' => $commerce->getStores()->getPrimaryStore()->id,
+    ]);
+    $order->setCustomer(Craft::$app->getUsers()->ensureUserByEmail(strtolower($email)));
+    Craft::$app->getElements()->saveElement($order, false);
+    craft\helpers\Db::update(craft\commerce\db\Table::ORDERS, ['email' => $email], ['id' => $order->id], [], false);
+
+    return $order->id;
+}
+
+/**
  * Recoveries and skipped carts for the list tests. Times and totals never tie across the two tables (their IDs can),
  * so each list order has one right answer; they do tie within a table, where the ID breaks the tie.
  */
@@ -197,9 +216,13 @@ function seedListHistory(): void
         ])->execute();
     }
 
+    // The skipped cart without a customer keeps its Commerce order, which gives the list its email.
+    $guestOrderId = createGuestOrder('Amber.Guest@List.test');
+
     foreach ([[15, 'noConsent', 15], [25, 'noConsent', 35], [25, 'contactLimit', 35], [35, 'noConsent', 55], [45, 'contactLimit', 75], [55, 'noConsent', 15], [65, 'noConsent', 95], [75, 'contactLimit', 55], [85, 'noConsent', 35]] as $i => [$minutes, $reason, $total]) {
         $db->createCommand()->insert(verbb\abandonedcart\db\Table::SKIPPED_CARTS, [
             'customerId' => $i === 4 ? null : $customer(($i % 2 ? 'amber' : 'birch') . ".s{$i}@list.test"),
+            'orderId' => $i === 4 ? $guestOrderId : null,
             'reason' => $reason,
             'cartTotal' => $total,
             'currency' => 'USD',
@@ -238,9 +261,10 @@ function expectedCartList(string $status, string $search, string $sort, string $
         ->leftJoin(['c' => verbb\abandonedcart\db\Table::CUSTOMERS], '[[c.id]] = [[r.customerId]]')
         ->all();
     $skipped = (new craft\db\Query())
-        ->select(['s.id', 's.cartTotal', 's.abandonedAt', 'c.email'])
+        ->select(['s.id', 's.cartTotal', 's.abandonedAt', 'c.email', 'orderEmail' => 'o.email'])
         ->from(['s' => verbb\abandonedcart\db\Table::SKIPPED_CARTS])
         ->leftJoin(['c' => verbb\abandonedcart\db\Table::CUSTOMERS], '[[c.id]] = [[s.customerId]]')
+        ->leftJoin(['o' => craft\commerce\db\Table::ORDERS], '[[o.id]] = [[s.orderId]]')
         ->all();
     $rows = [];
 
@@ -253,6 +277,9 @@ function expectedCartList(string $status, string $search, string $sort, string $
     }
 
     foreach ($skipped as $row) {
+        // A skipped cart without a customer is listed under its order's email, in lower case.
+        $row['email'] ??= $row['orderEmail'] === null ? null : strtolower($row['orderEmail']);
+        unset($row['orderEmail']);
         $rows[] = ['kind' => 'skipped', 'state' => 'skipped'] + $row;
     }
 
@@ -354,6 +381,72 @@ it('reads only the rows up to the page from each table for the Carts list, not t
 
     expect($skipped)->toHaveCount(2)
         ->and(substr_count($skipped[1], 'LIMIT 10'))->toBe(1);
+});
+
+it('searches each part of the Carts list for one email column, so a search can start from the matching customers', function() {
+    seedListHistory();
+    $reports = AbandonedCart::$plugin->getReports();
+    $statements = reportStatements(fn() => $reports->getCartList(['status' => 'all', 'search' => 'amber'], 1, 4));
+    $counts = array_values(array_filter($statements, static fn(string $sql): bool => str_contains($sql, 'COUNT(')));
+    $likes = array_map(static fn(string $sql): int => preg_match_all('/\bi?like\b/i', $sql), $counts);
+
+    // Recoveries, skipped carts with a customer, and skipped carts without one, each counted with a single match. One
+    // condition matching the customer's email or the order's would read every cart in the history.
+    expect($counts)->toHaveCount(3)
+        ->and($likes)->toBe([1, 1, 1])
+        ->and($reports->getCartList(['status' => 'all', 'search' => 'amber'], 1, 4)['total'])->toBe(count(expectedCartList('all', 'amber', 'abandonedAt', 'desc')));
+});
+
+it('reads a Carts search that matches many carts in list order, and leaves out the parts that match none', function() {
+    seedListHistory();
+    $db = Craft::$app->getDb();
+    $db->createCommand()->insert(verbb\abandonedcart\db\Table::CUSTOMERS, ['email' => 'dense@list.test', 'status' => 'active'])->execute();
+    $customerId = (int)$db->getLastInsertID();
+    $orderId = createGuestOrder('Crowd@List.test');
+    $now = new DateTime();
+    $rows = [];
+
+    // More matching carts than a part reads whole, two to a minute so the ID breaks ties. One search matches carts with a
+    // customer, and the other carts without one, which are found by their order's email.
+    foreach ([[$customerId, null], [null, $orderId]] as [$cartCustomerId, $cartOrderId]) {
+        for ($i = 0; $i < 1001; $i++) {
+            $rows[] = [$cartCustomerId, $cartOrderId, 'noConsent', 10 + $i % 7, 'USD', craft\helpers\Db::prepareDateForDb((clone $now)->modify('-' . (90 + intdiv($i, 2)) . ' minutes'))];
+        }
+    }
+
+    craft\helpers\Db::batchInsert(verbb\abandonedcart\db\Table::SKIPPED_CARTS, ['customerId', 'orderId', 'reason', 'cartTotal', 'currency', 'abandonedAt'], $rows);
+    $reports = AbandonedCart::$plugin->getReports();
+    $page = static fn(array $result): array => array_map(static fn(array $row): string => $row['kind'] . '-' . $row['id'], $result['rows']);
+    $pageStatements = static fn(string $search, string $sort): array => array_values(array_filter(
+        reportStatements(fn() => $reports->getCartList(['status' => 'all', 'search' => $search], 2, 3, $sort)),
+        static fn(string $sql): bool => !str_contains($sql, 'COUNT('),
+    ));
+    $pages = $pageStatements('dense', 'abandonedAt');
+    $guestPages = $pageStatements('crowd', 'customer');
+    $none = reportStatements(fn() => $reports->getCartList(['status' => 'all', 'search' => 'nobody'], 1, 3));
+
+    // Only the skipped carts match, so the page reads that part alone, in list order up to the end of the page.
+    expect($pages)->toHaveCount(1)
+        ->and($pages[0])->toMatch("/COALESCE\\([^)]*, ''\\)/")
+        ->and(substr_count($pages[0], 'LIMIT 6'))->toBe(1)
+        ->and($guestPages)->toHaveCount(1)
+        ->and($guestPages[0])->toMatch("/COALESCE\\(LOWER\\([^)]*\\), ''\\)/")
+        ->and(substr_count($guestPages[0], 'LIMIT 6'))->toBe(1)
+        ->and($none)->toHaveCount(3)
+        ->and($reports->getCartList(['status' => 'all', 'search' => 'nobody'], 1, 3))->toBe(['rows' => [], 'total' => 0]);
+
+    foreach (['dense', 'crowd'] as $search) {
+        foreach (['abandonedAt' => 'desc', 'cartTotal' => 'asc', 'customer' => 'asc'] as $sort => $direction) {
+            $expected = expectedCartList('all', $search, $sort, $direction);
+
+            foreach ([1, 2, 40] as $number) {
+                $result = $reports->getCartList(['status' => 'all', 'search' => $search], $number, 3, $sort, $direction);
+
+                expect($result['total'])->toBe(1001)
+                    ->and($page($result))->toBe(array_slice($expected, ($number - 1) * 3, 3), "{$search}/{$sort}/{$direction} page {$number}");
+            }
+        }
+    }
 });
 
 it('aggregates the history once for a page of the Customers list, and still totals a page past the end', function() {
@@ -466,6 +559,96 @@ it('searches and sorts carts when the plugin’s tables and Commerce’s have di
     expect($during)->toBe($mixed)->not->toBe($orderEmail)
         ->and(array_column($found, 'email'))->toBe(['refused.mixed@example.test'])
         ->and(array_column($sorted, 'email'))->toBe(['listed.mixed@example.test', 'refused.mixed@example.test'])
+        ->and($columns($customers))->toBe($before);
+});
+
+it('sorts a Carts search with many matches by Customer as the page does when the tables have different collations', function() {
+    $db = Craft::$app->getDb();
+
+    if (!$db->getIsMysql()) {
+        $this->markTestSkipped('Only MySQL compares values with different collations strictly.');
+    }
+
+    // As in the test above, the customers table is converted to a collation that differs from the order email's. MySQL
+    // then compares the list's combined email in binary, where `m1@` sorts before `m@`, while either collation puts
+    // `m@` first.
+    $customers = $db->getSchema()->getRawTableName(verbb\abandonedcart\db\Table::CUSTOMERS);
+    $orders = $db->getSchema()->getRawTableName(craft\commerce\db\Table::ORDERS);
+    $columns = fn(string $table) => (new craft\db\Query())
+        ->select(['COLUMN_NAME', 'COLLATION_NAME'])
+        ->from('information_schema.COLUMNS')
+        ->where(['TABLE_SCHEMA' => new yii\db\Expression('DATABASE()'), 'TABLE_NAME' => $table])
+        ->pairs($db);
+    $tableCollation = (new craft\db\Query())
+        ->select(['TABLE_COLLATION'])
+        ->from('information_schema.TABLES')
+        ->where(['TABLE_SCHEMA' => new yii\db\Expression('DATABASE()'), 'TABLE_NAME' => $customers])
+        ->scalar($db);
+    $orderEmail = $columns($orders)['email'];
+    $mixed = $orderEmail === 'utf8mb4_unicode_ci' ? 'utf8mb4_0900_ai_ci' : 'utf8mb4_unicode_ci';
+    $convert = fn(string $collation) => $db->createCommand('ALTER TABLE ' . $db->quoteTableName($customers) . ' CONVERT TO CHARACTER SET utf8mb4 COLLATE ' . $collation)->execute();
+    $before = $columns($customers);
+    $email = 'COALESCE([[c.email]], LOWER([[o.email]]))';
+    $pages = [];
+    $expected = [];
+    $first = [];
+
+    $db->getTransaction()?->rollBack();
+    $converted = false;
+    $transaction = null;
+
+    try {
+        $convert($mixed);
+        $converted = true;
+        $during = $columns($customers)['email'];
+        $transaction = $db->beginTransaction();
+        $now = new DateTime();
+        $rows = [];
+
+        // More matching carts than a part reads whole, 600 for each customer.
+        foreach (['m@sort.test', 'm1@sort.test'] as $address) {
+            $db->createCommand()->insert(verbb\abandonedcart\db\Table::CUSTOMERS, ['email' => $address, 'status' => 'active'])->execute();
+            $customerId = (int)$db->getLastInsertID();
+
+            for ($i = 0; $i < 600; $i++) {
+                $rows[] = [$customerId, 'noConsent', 10, 'USD', craft\helpers\Db::prepareDateForDb((clone $now)->modify('-' . (90 + $i) . ' minutes'))];
+            }
+        }
+
+        craft\helpers\Db::batchInsert(verbb\abandonedcart\db\Table::SKIPPED_CARTS, ['customerId', 'reason', 'cartTotal', 'currency', 'abandonedAt'], $rows);
+        $reports = AbandonedCart::$plugin->getReports();
+
+        foreach (['asc' => SORT_ASC, 'desc' => SORT_DESC] as $direction => $order) {
+            // Every match sorted by the page's own expression, with no limit per part.
+            $all = (new craft\db\Query())
+                ->select(['s.id', 'c.email'])
+                ->from(['s' => verbb\abandonedcart\db\Table::SKIPPED_CARTS])
+                ->leftJoin(['c' => verbb\abandonedcart\db\Table::CUSTOMERS], '[[c.id]] = [[s.customerId]]')
+                ->leftJoin(['o' => craft\commerce\db\Table::ORDERS], '[[o.id]] = [[s.orderId]] AND [[s.customerId]] IS NULL')
+                ->where(['like', 'c.email', 'sort.test'])
+                ->orderBy([$email => $order, 's.id' => SORT_DESC])
+                ->all();
+            $first[$direction] = $all[0]['email'];
+
+            // Page 120 ends with the first customer's last carts, and page 121 starts with the other's.
+            foreach ([1, 2, 120, 121] as $number) {
+                $result = $reports->getCartList(['status' => 'all', 'search' => 'sort.test'], $number, 5, 'customer', $direction);
+                $pages["{$direction} {$number}"] = [$result['total'], array_map(static fn(array $row): string => $row['kind'] . '-' . $row['id'], $result['rows'])];
+                $expected["{$direction} {$number}"] = [1200, array_map(static fn(array $row): string => 'skipped-' . $row['id'], array_slice($all, ($number - 1) * 5, 5))];
+            }
+        }
+    } finally {
+        $transaction?->rollBack();
+
+        if ($converted) {
+            $convert($tableCollation);
+        }
+    }
+
+    // The page's order has to be the binary one, or the parts could be cut in either order without a difference.
+    expect($during)->toBe($mixed)->not->toBe($orderEmail)
+        ->and($first)->toBe(['asc' => 'm1@sort.test', 'desc' => 'm@sort.test'])
+        ->and($pages)->toBe($expected)
         ->and($columns($customers))->toBe($before);
 });
 
