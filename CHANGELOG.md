@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.3.0 - 2026-12-28
 
 ### Added
 - Added a warning on a sequence’s page and in System Status when a sequence is on with no emails, because it still takes the carts it matches and their customers are sent nothing.
