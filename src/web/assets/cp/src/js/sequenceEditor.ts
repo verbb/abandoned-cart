@@ -509,7 +509,7 @@ function mountAudiences(): void {
         document.querySelectorAll<HTMLElement>('[data-ac-audience-detail]').forEach((detail) => {
             detail.hidden = detail.dataset.acAudienceDetail !== type;
             detail.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea').forEach((field) => {
-                field.disabled = detail.hidden;
+                field.disabled = Boolean(detail.hidden);
             });
         });
     }));
@@ -518,7 +518,7 @@ function mountAudiences(): void {
     input?.form?.addEventListener('submit', () => {
         document.querySelectorAll<HTMLElement>('[data-ac-audience-detail]').forEach((detail) => {
             detail.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea').forEach((field) => {
-                field.disabled = detail.hidden;
+                field.disabled = Boolean(detail.hidden);
             });
         });
     });
