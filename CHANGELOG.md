@@ -16,7 +16,7 @@
 - Improved how quickly the Overview loads for the last 90 days on MySQL, on stores with tens of thousands of abandoned carts.
 - Improved how quickly the Carts screen shows a sequence that hasn’t taken any carts for a while, on MySQL stores with a long cart history.
 - Improved how quickly **Try It With a Real Cart** and the email editor’s **Previewing with** menu find carts on stores with a long order history.
-- Updated Plugin Kit to 2.6.1 and the frontend build toolchain to Vite 8.3.8.
+- Updated Plugin Kit to 2.6.2 and the frontend build toolchain to Vite 8.4.6.
 
 ### Fixed
 - Fixed every run stopping with an error, so no recovery emails were sent, when `config/abandoned-cart.php` set `maxEnrollmentsPerRun` to a reference to an environment variable, such as `'$MAX_ENROLLMENTS'`, as 4.x allowed, or to `null`, such as from `App::env()` when the variable isn’t set. The variable’s value is now used, or the default of 100 if it isn’t a whole number of at least 1.
