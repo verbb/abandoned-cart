@@ -241,7 +241,7 @@ class CartsController extends BaseCpController
             'creditedAttempt' => $recovery->creditedAttemptId ? $plugin->getAttempts()->getAttemptById($recovery->creditedAttemptId) : null,
             'activities' => array_map(static fn(array $activity): array => $activity + ['label' => $plugin->getActivities()->describe($activity)], $activities),
             'customer' => $customer,
-            'customerName' => $customer?->getUser()?->getFullName(),
+            'customerName' => $customer?->getUser()?->fullName,
             // Orders from before the cart was abandoned. Later ones, including the order that recovered or ended it,
             // aren't earlier orders, and counting them would contradict the First order flag set when it was recovered.
             'previousOrders' => $order ? $plugin->getAudiences()->countPreviousOrders($order, $recovery->abandonedAt) : null,
@@ -269,7 +269,7 @@ class CartsController extends BaseCpController
             'order' => $order,
             'cart' => $order ? CartSummary::fromOrder($order) : null,
             'customer' => $customer,
-            'customerName' => $customer?->getUser()?->getFullName(),
+            'customerName' => $customer?->getUser()?->fullName,
             'consentField' => $plugin->getSettings()->consentFieldHandle,
         ]);
     }

@@ -27,7 +27,7 @@
                 <span class="ac-status-banner__icon" aria-hidden="true">{{ iconSvg('triangle-exclamation') }}</span>
                 <div>
                     <h2>{{ '{count, plural, =1{1 thing needs attention} other{# things need attention}}' | t('abandoned-cart', { count: issues | length }) }}</h2>
-                    <p>{{ issues | map(item => item.issue ?? item.message) | join(' ') }}</p>
+                    <p>{{ issues | map(item => (item.issue ?? item.message)) | join(' ') }}</p>
                 </div>
             </div>
         {% elseif not sequencesOn %}

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Updated Craft API usage to avoid deprecated calls.
+
+### Fixed
+- Fixed code that’s deprecated in PHP 8.5 on the Email Templates page.
+
 ## 5.3.0 - 2026-12-28
 
 ### Added

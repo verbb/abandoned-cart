@@ -24,13 +24,20 @@ class EmailTemplatesController extends BaseAdminController
             ->select(['emailTemplateId', 'count' => 'COUNT(*)'])
             ->from([Table::EMAILS])
             ->groupBy(['emailTemplateId'])
-            ->pairs();
+            ->all();
+
+        // Emails without a template use the default, so they count towards it.
+        $counts = ['' => 0];
+
+        foreach ($usage as $row) {
+            $counts[$row['emailTemplateId'] ?? ''] = (int)$row['count'];
+        }
+
         $default = AbandonedCart::$plugin->getEmailTemplates()->getDefaultTemplate();
 
         return $this->renderTemplate('abandoned-cart/email-templates/index', [
             'templates' => AbandonedCart::$plugin->getEmailTemplates()->getAllTemplates(),
-            // Emails without a template use the default, so they count towards it.
-            'usage' => array_map('intval', $usage) + ['' => 0],
+            'usage' => $counts,
             'defaultId' => $default?->id,
         ]);
     }

@@ -95,7 +95,7 @@
             <h2>{{ 'Sequence Performance' | t('abandoned-cart') }}</h2>
             <span class="light">{{ 'A recovered order counts for the last email clicked, or else the last one sent' | t('abandoned-cart') }}</span>
         </div>
-        {% set bestRate = sequences | map(item => item.stats.rate ?? 0) | reduce((carry, v) => max(carry, v), 0) %}
+        {% set bestRate = sequences | map(item => (item.stats.rate ?? 0)) | reduce((carry, v) => max(carry, v), 0) %}
         {% set meterMax = max(0.05, (bestRate * 20) | round(0, 'ceil') / 20) %}
         <div class="ac-table-scroll">
             <table class="fullwidth ac-performance">
